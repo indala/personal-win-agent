@@ -250,3 +250,13 @@ def test_run_agent_stateless_uses_cache(tmp_path, monkeypatch):
     assert r1 == "result-3"
     assert r2 == "result-3"
     assert calls["n"] == 3
+
+
+def test_raphael_cli_config(capsys):
+    from raphael.cli import main
+
+    main(["config"])
+    out = capsys.readouterr().out
+    data = json.loads(out)
+    assert "raphael" in data
+    assert data["raphael"]["args"] == ["-m", "raphael.server"]
