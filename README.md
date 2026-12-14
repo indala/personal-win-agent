@@ -1,152 +1,34 @@
-# Stock Monitor - ADANIENSOL and BEL
+# Raphael
 
-A real-time stock monitoring tool that alerts you when ADANIENSOL or BEL stocks experience significant price movements (>2%) or volume spikes (>30%).
+**Raphael** is a Windows voice-first AI desktop assistant built with Python 3.11+/3.14, a PyQt6 HUD, multi-LLM backend routing, specialized agents, pure-Python Win32 native controls, and bidirectional MCP support.
 
-## Features
-
-✅ **Real-time Monitoring**: Checks stocks every 30 seconds
-✅ **Price Alerts**: Notifies when price changes exceed 2%
-✅ **Volume Alerts**: Notifies when volume spikes exceed 30%
-✅ **Desktop Notifications**: Instant alerts with all relevant details
-✅ **Robust Error Handling**: Gracefully handles API failures
-✅ **Logging**: Detailed logs for monitoring and debugging
-✅ **Continuous Operation**: Runs in background until manually stopped
-
-## Installation
-
-### Prerequisites
-- Python 3.7+
-- pip package manager
-
-### Install Dependencies
+## Quick Start
 
 ```bash
-pip install -r requirements.txt
+# Launch the PyQt6 HUD
+python main.py
+python main.py --dev        # run startup dependency checks
+python main.py --mcp        # run as an MCP gateway server (stdio)
+
+# Run tests & lint
+python -m pytest tests/ -v --tb=short
+ruff check .
 ```
 
-## Usage
+## Architecture
 
-### Quick Start
+- **Entry & Config**: `main.py` initializes `config.py` (layered with `_user_settings/settings.toml` and environment variables) and launches either the PyQt6 HUD or `--mcp` gateway mode.
+- **Orchestrator & LLM Routing**: `orchestrator/core.py` handles LLM failover (`endpoint_registry.py`, `error_classifier.py`), `ToolExecutor` (with mtime-invalidated file caching and TTL caching for read-only tools), and `orchestrator/tool_orchestrator.py` handles domain-based schema selection.
+- **Pure-Python Windows Native Layer**: `modules/win32_native.py` provides `ctypes` (`SendInput`, `PowrProf`, `User32`), `pywin32`, `comtypes` (UI Automation, Explorer), `psutil`, `pycaw`, and `plyer` desktop/window/input control with no external `.NET` bridge.
+- **Agents**: `agents/` (`researcher`, `coding`, `browser`, `desktop`, `executor`, `librarian`, `manager`, `tool_manager`) routed via `orchestrator/agent_orchestrator.py`.
 
-```bash
-python stock_monitor.py
-```
+## MCP Ecosystem & Boundaries
 
-### Running in Background (Windows)
+Raphael supports two distinct execution modes:
 
-```bash
-# Run in background using Pythonw
-pythonw stock_monitor.py
+| Mode | User Memory (`memory/` / `knowledge/` / `goals/`) | External MCP (`mws`, etc.) | Notes |
+| :--- | :--- | :--- | :--- |
+| **Normal Desktop Agents** | Enabled | Enabled (filtered by domain; `mws`→Raphael loops & native duplicates stripped) | Interactive confirmation policy |
+| **Raphael MCP Gateway** (`raphael_mcp_server.py`, `gateway` profile) | **Blocked** | **Blocked** (prevents `mws`↔Raphael recursion) | Exposes `search_raphael_tools`, `describe_raphael_tool`, `call_raphael_tool`, and CRUD/run for stateless agent profiles (`list_raphael_agents`, `create_raphael_agent`, `edit_raphael_agent`, `delete_raphael_agent`, `run_raphael_agent`) |
 
-# Or use start command
-start /B python stock_monitor.py
-```
-
-### Stopping the Monitor
-
-Press `Ctrl+C` in the terminal where the script is running to stop monitoring.
-
-## Configuration
-
-You can easily modify the script to monitor different stocks or change the thresholds:
-
-### Change Stocks
-Edit the `tickers` list in the `main()` function:
-
-```python
-# Change this line in stock_monitor.py
-tickers = ['ADANIENSOL.NS', 'BEL.NS']
-```
-
-### Adjust Thresholds
-Modify the condition checks in the `check_conditions()` method:
-
-```python
-# Change these values to adjust sensitivity
-price_condition = abs(current_data['price_change_pct']) > 2.0  # 2% threshold
-volume_condition = current_data['volume_change_pct'] > 30.0    # 30% threshold
-```
-
-### Change Check Interval
-Modify the `check_interval` parameter when creating the StockMonitor:
-
-```python
-monitor = StockMonitor(tickers=tickers, check_interval=30)  # 30 seconds
-```
-
-## Alert Information
-
-When an alert is triggered, you'll receive a desktop notification with:
-
-- **Stock Name**: ADANIENSOL or BEL
-- **Movement Type**: Price or Volume
-- **Percentage Change**: The exact percentage change
-- **Current Price**: Latest stock price
-- **Current Volume**: Latest trading volume
-- **Timestamp**: When the alert occurred
-
-## Logs
-
-The script creates a `stock_monitor.log` file that records:
-- Monitoring start/stop times
-- Data fetch attempts
-- Alert triggers
-- Errors and exceptions
-
-## Troubleshooting
-
-### Common Issues
-
-**1. No data being fetched**
-- Check your internet connection
-- Verify Yahoo Finance is accessible
-- Ensure the ticker symbols are correct
-
-**2. Notifications not appearing**
-- Make sure you have notification permissions enabled
-- Check if other notification apps are blocking the alerts
-- Try restarting the script
-
-**3. High CPU usage**
-- The script is lightweight and shouldn't cause high CPU usage
-- If it does, try increasing the check interval
-
-### Viewing Logs
-
-```bash
-# View the log file
-type stock_monitor.log
-
-# Or tail the log file
-Get-Content stock_monitor.log -Wait -Tail 20
-```
-
-## Technical Details
-
-### Libraries Used
-
-- **yfinance**: Fetches stock data from Yahoo Finance API
-- **plyer**: Provides cross-platform desktop notifications
-- **logging**: Handles application logging
-- **time**: Manages delays between checks
-- **datetime**: Handles timestamps
-
-### Error Handling
-
-The script includes comprehensive error handling for:
-- API failures and rate limits
-- Network connectivity issues
-- Invalid data responses
-- Notification system failures
-
-## License
-
-This project is open-source and free to use.
-
-## Support
-
-For issues or questions, check the logs or modify the script as needed.
-
----
-
-**Note**: This script uses Yahoo Finance data which may have limitations. For critical trading decisions, use official financial data sources.
+External MCP servers (such as `mws` / `mcp-win-stdio`) are configured via **Settings → MCP Servers** and persisted in `settings.toml`.

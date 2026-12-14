@@ -36,6 +36,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("raphael_mcp_server")
 
+from agents.base_agent import is_stateless_tool_blocked  # noqa: E402
 from orchestrator.policy import (  # noqa: E402
     ConfirmationRequest,
     evaluate_tool_call,
@@ -63,16 +64,11 @@ EXPORT_PROFILES: dict[str, set[str] | None] = {
     "core": set(CORE_FALLBACK_TOOLS) | set(UNIVERSAL_CONTROL_TOOLS),
 }
 
-_GATEWAY_BLOCKED_PREFIXES = ("memory_", "knowledge_", "mcp_")
-_GATEWAY_BLOCKED_TOOLS = frozenset({"remember", "recall", "forget"})
-
 
 def _is_gateway_allowed_tool(name: str) -> bool:
-    return (
-        bool(name)
-        and not name.startswith(_GATEWAY_BLOCKED_PREFIXES)
-        and name not in _GATEWAY_BLOCKED_TOOLS
-    )
+    reg = get_tool_registrations().get(name)
+    src = str(getattr(reg, "source", "") or "") if reg is not None else ""
+    return not is_stateless_tool_blocked(name, src)
 
 
 def _resolve_export_schemas(
@@ -246,7 +242,7 @@ def _build_gateway_tools() -> list[types.Tool]:
             name="run_raphael_agent",
             description=(
                 "Run a stateless Raphael built-in or custom-profiled agent. "
-                "Isolated from user memory, supports result caching (use_cache=true), and cannot recurse into MCP."
+                "Isolated from user memory, cannot call MCP tools, and caching is opt-in (use_cache=false by default)."
             ),
             inputSchema={
                 "type": "object",
@@ -254,7 +250,7 @@ def _build_gateway_tools() -> list[types.Tool]:
                     "agent": {"type": "string", "description": "Agent or profile name from list_raphael_agents."},
                     "task": {"type": "string", "description": "Clear task description for the agent."},
                     "timeout_s": {"type": "integer", "description": "Timeout in seconds (default 60, max 300)."},
-                    "use_cache": {"type": "boolean", "description": "Reuse cached result for identical (agent, profile_version, task). Default true."},
+                    "use_cache": {"type": "boolean", "description": "Opt-in cache for pure/idempotent tasks. Default false."},
                 },
                 "required": ["agent", "task"],
             },
@@ -522,7 +518,7 @@ class RaphaelToolsMCP:
                     is_error=True,
                 )
             timeout_s = max(5, min(300, int(args.get("timeout_s") or 60)))
-            use_cache = bool(args.get("use_cache", True))
+            use_cache = bool(args.get("use_cache", False))
             try:
                 out = await asyncio.wait_for(
                     asyncio.to_thread(run_agent_stateless, agent_name, task, use_cache=use_cache),

@@ -24,10 +24,29 @@ _stateless_agent_mode: ContextVar[bool] = ContextVar("_stateless_agent_mode", de
 
 # Tools stripped from stateless MCP agent runs (no user memory, no knowledge store, no nested delegation)
 _STATELESS_BLOCKED_PREFIXES = ("memory_", "knowledge_", "mcp_")
+_STATELESS_BLOCKED_MODULES = (
+    "orchestrator.tools.native.memory",
+    "orchestrator.tools.native.knowledge",
+    "orchestrator.tools.native.goals",
+)
 _STATELESS_BLOCKED_TOOLS = frozenset({
-    "remember", "recall", "forget", "list_agents", "delegate_to_agent",
-    "delegate_background", "delegate_parallel", "check_task",
+    "remember", "recall", "forget",
+    "recall_memory", "save_memory", "list_memories", "delete_memory_entry",
+    "flush_memory", "learn_from_feedback",
+    "list_knowledge_files", "read_knowledge_file",
+    "create_goal", "list_goals", "update_goal", "archive_goal",
+    "list_agents", "delegate_to_agent", "delegate_background",
+    "delegate_parallel", "check_task",
 })
+
+
+def is_stateless_tool_blocked(name: str, source: str = "") -> bool:
+    """Return True if a tool must never be exposed in stateless MCP mode."""
+    if not name:
+        return True
+    if name.startswith(_STATELESS_BLOCKED_PREFIXES) or name in _STATELESS_BLOCKED_TOOLS:
+        return True
+    return bool(source and source.startswith(_STATELESS_BLOCKED_MODULES))
 
 
 def is_stateless_agent_mode() -> bool:
@@ -83,13 +102,17 @@ class BaseAgent(ABC):
 
         if not stateless:
             return schemas
-        return [
-            s
-            for s in schemas
-            if (name := (s.get("function") or {}).get("name", ""))
-            and not name.startswith(_STATELESS_BLOCKED_PREFIXES)
-            and name not in _STATELESS_BLOCKED_TOOLS
-        ]
+        from orchestrator.tools import get_tool_registrations
+
+        regs = get_tool_registrations()
+        out = []
+        for s in schemas:
+            name = (s.get("function") or {}).get("name", "")
+            reg = regs.get(name)
+            src = str(getattr(reg, "source", "") or "") if reg is not None else ""
+            if not is_stateless_tool_blocked(name, src):
+                out.append(s)
+        return out
 
     def can_handle(self, query: str) -> float:
         """

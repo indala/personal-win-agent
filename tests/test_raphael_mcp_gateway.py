@@ -24,7 +24,20 @@ def test_gateway_exposes_compact_tools_without_memory():
     ]
     catalog_names = set(server._catalog_tools or {})
     assert not any(n.startswith(("memory_", "knowledge_", "mcp_")) for n in catalog_names)
-    assert not ({"remember", "recall", "forget"} & catalog_names)
+    blocked = {
+        "remember", "recall", "forget",
+        "recall_memory", "save_memory", "list_memories", "delete_memory_entry",
+        "flush_memory", "learn_from_feedback",
+        "list_knowledge_files", "read_knowledge_file",
+        "create_goal", "list_goals", "update_goal", "archive_goal",
+    }
+    assert not (blocked & catalog_names)
+    assert not (blocked & set(server._tool_map or {}))
+
+    res_mem = asyncio.run(
+        server._handle_gateway_call("call_raphael_tool", {"name": "recall_memory", "arguments": {"query": "x"}})
+    )
+    assert res_mem.is_error
 
 
 def test_gateway_search_describe_and_list_agents():
@@ -87,6 +100,10 @@ def test_stateless_agent_mode_blocks_memory_and_mcp(monkeypatch):
         schemas = agent.select_schemas("remember something")
         schema_names = {s["function"]["name"] for s in schemas}
         assert not any(n.startswith(("memory_", "knowledge_", "mcp_")) for n in schema_names)
+        assert "recall_memory" not in schema_names
+        assert "save_memory" not in schema_names
+        assert "read_knowledge_file" not in schema_names
+        assert "create_goal" not in schema_names
         assert "delegate_to_agent" not in schema_names
 
     assert called["load"] is False
@@ -221,8 +238,15 @@ def test_run_agent_stateless_uses_cache(tmp_path, monkeypatch):
         _FakeAgent(),
     )
 
+    # Default is opt-in (use_cache=False): each call executes fresh
+    d1 = run_agent_stateless("coding", "check cache")
+    d2 = run_agent_stateless("coding", "check cache")
+    assert d1 == "result-1"
+    assert d2 == "result-2"
+
+    # Explicit opt-in (use_cache=True): second call reuses cached result
     r1 = run_agent_stateless("coding", "check cache", use_cache=True)
     r2 = run_agent_stateless("coding", "check cache", use_cache=True)
-    assert r1 == "result-1"
-    assert r2 == "result-1"
-    assert calls["n"] == 1
+    assert r1 == "result-3"
+    assert r2 == "result-3"
+    assert calls["n"] == 3

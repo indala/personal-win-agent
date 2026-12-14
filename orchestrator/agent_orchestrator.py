@@ -209,7 +209,7 @@ def list_stateless_agents() -> list[dict]:
     return items
 
 
-def run_agent_stateless(agent_name: str, query: str, *, use_cache: bool = True) -> str:
+def run_agent_stateless(agent_name: str, query: str, *, use_cache: bool = False) -> str:
     """Run a built-in or client-profiled Raphael agent in stateless, memory-free mode."""
     ensure_discovered()
     name = (agent_name or "").strip().lower()
@@ -260,23 +260,26 @@ def run_agent_stateless(agent_name: str, query: str, *, use_cache: bool = True) 
 
     from agents import _AGENT_REGISTRY
     from agents.base_agent import (
-        _STATELESS_BLOCKED_PREFIXES,
-        _STATELESS_BLOCKED_TOOLS,
+        is_stateless_tool_blocked,
         stateless_agent_mode,
     )
     from orchestrator.agent_models import create_agent_llm
     from orchestrator.core import ToolExecutor
+    from orchestrator.tools import get_tool_registrations
 
     agent = _AGENT_REGISTRY.get(base_name)
     if agent is None:
         raise ValueError(f"Agent '{base_name}' is not registered.")
 
+    regs = get_tool_registrations()
     executor = ToolExecutor(confirmation_provider=None)
     executor.tool_map = {
         tname: fn
         for tname, fn in executor.tool_map.items()
-        if not tname.startswith(_STATELESS_BLOCKED_PREFIXES)
-        and tname not in _STATELESS_BLOCKED_TOOLS
+        if not is_stateless_tool_blocked(
+            tname,
+            str(getattr(regs.get(tname), "source", "") or "") if regs.get(tname) else "",
+        )
         and (allowed_override is None or tname in allowed_override)
     }
     agent_llm = create_agent_llm(base_name, query=effective_query)
