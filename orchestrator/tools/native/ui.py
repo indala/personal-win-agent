@@ -36,7 +36,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "ui_double_click",
-                "description": "Double-click at screen coordinates using Win32 SendInput",
+                "description": "Double-click at screen coordinates using Win32 SendInput to open items or select text.",
                 "parameters": {
                     "type": "object",
                     "properties": {
