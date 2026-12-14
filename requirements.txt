@@ -53,9 +53,7 @@ ffmpeg-python>=0.2.0
 # Scheduling & Cron
 croniter>=6.0.0
 
-# Stock Monitor & Extra Standalone Scripts
-yfinance>=1.7.0
+# Notifications & Data
 plyer>=2.0.0
 pandas>=3.0.0
 schedule>=1.2.0
-seaborn>=0.13.0
