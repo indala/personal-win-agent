@@ -12,6 +12,7 @@ Agents now have evolution hooks (agent memory):
 - _get_dynamic_confidence(query, base) → adjusts confidence from experience
 """
 
+import threading
 from abc import ABC, abstractmethod
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -21,6 +22,8 @@ if TYPE_CHECKING:
     from orchestrator.core import LLMClient, ToolExecutor
 
 _stateless_agent_mode: ContextVar[bool] = ContextVar("_stateless_agent_mode", default=False)
+_stateless_read_only: ContextVar[bool] = ContextVar("_stateless_read_only", default=False)
+_cancel_event_var: ContextVar[threading.Event | None] = ContextVar("_cancel_event_var", default=None)
 
 # Tools stripped from stateless MCP agent runs (no user memory, no knowledge store, no nested delegation)
 _STATELESS_BLOCKED_PREFIXES = ("memory_", "knowledge_", "mcp_")
@@ -54,14 +57,28 @@ def is_stateless_agent_mode() -> bool:
     return _stateless_agent_mode.get()
 
 
+def is_stateless_cancelled() -> bool:
+    """Return True if the current execution context has been cancelled."""
+    ev = _cancel_event_var.get()
+    return ev is not None and ev.is_set()
+
+
 @contextmanager
-def stateless_agent_mode():
+def stateless_agent_mode(
+    *,
+    read_only: bool = False,
+    cancel_event: threading.Event | None = None,
+):
     """Run an agent without loading/writing user/agent memory or calling MCP tools."""
-    token = _stateless_agent_mode.set(True)
+    t_mode = _stateless_agent_mode.set(True)
+    t_ro = _stateless_read_only.set(read_only)
+    t_ev = _cancel_event_var.set(cancel_event)
     try:
         yield
     finally:
-        _stateless_agent_mode.reset(token)
+        _cancel_event_var.reset(t_ev)
+        _stateless_read_only.reset(t_ro)
+        _stateless_agent_mode.reset(t_mode)
 
 
 class BaseAgent(ABC):
@@ -102,16 +119,21 @@ class BaseAgent(ABC):
 
         if not stateless:
             return schemas
+        from orchestrator.policy import RISK_READ, get_tool_risk_tier
         from orchestrator.tools import get_tool_registrations
 
         regs = get_tool_registrations()
+        read_only = _stateless_read_only.get()
         out = []
         for s in schemas:
             name = (s.get("function") or {}).get("name", "")
             reg = regs.get(name)
             src = str(getattr(reg, "source", "") or "") if reg is not None else ""
-            if not is_stateless_tool_blocked(name, src):
-                out.append(s)
+            if is_stateless_tool_blocked(name, src):
+                continue
+            if read_only and get_tool_risk_tier(name, tool_kind=getattr(reg, "kind", None)) != RISK_READ:
+                continue
+            out.append(s)
         return out
 
     def can_handle(self, query: str) -> float:

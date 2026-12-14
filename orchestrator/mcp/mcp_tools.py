@@ -186,6 +186,14 @@ class MCPToolAdapter:
                 self._consecutive_failures += 1
                 self._last_failure_ts = time.monotonic()
 
+    def refresh_tools(self) -> list[dict]:
+        """Invalidate cached schemas and re-discover tools from the MCP server."""
+        with self._refresh_lock:
+            self._initialized = False
+            self._tools = []
+            self._schemas = None
+        return self.get_schemas()
+
     def _make_executor(self, tool_name: str) -> Callable:
         """Create a sync callable that invokes the MCP tool via asyncio."""
 

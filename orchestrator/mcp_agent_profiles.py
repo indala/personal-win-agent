@@ -89,12 +89,17 @@ def create_profile(
             "instruction": instruction.strip(),
             "tips": _normalize_tips(tips),
             "base_agent": (base_agent or "executor").strip().lower(),
-            "allowed_tools": [str(t).strip() for t in (allowed_tools or []) if str(t).strip()],
+            "allowed_tools": (
+                [str(t).strip() for t in allowed_tools if str(t).strip()]
+                if allowed_tools is not None
+                else None
+            ),
             "version": 1,
             "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         }
         profiles[key] = entry
         _save_all(profiles)
+        _sync_registry()
         return dict(entry)
 
 
@@ -127,6 +132,7 @@ def edit_profile(
         entry["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         profiles[key] = entry
         _save_all(profiles)
+        _sync_registry()
         return dict(entry)
 
 
@@ -139,4 +145,19 @@ def delete_profile(name: str) -> bool:
             return False
         del profiles[key]
         _save_all(profiles)
+        _sync_registry(removed=key)
         return True
+
+
+def _sync_registry(removed: str | None = None) -> None:
+    """Keep agents._AGENT_REGISTRY in sync with dynamic profiles."""
+    try:
+        from agents import _AGENT_REGISTRY
+        from agents.dynamic_agent import DynamicProfileAgent
+
+        if removed:
+            _AGENT_REGISTRY.pop(removed, None)
+        for prof in list_profiles():
+            _AGENT_REGISTRY[prof["name"]] = DynamicProfileAgent(prof)
+    except Exception:
+        pass

@@ -11,11 +11,12 @@ Task 14: Routing cache with SHA-256 keying for result memoization
 Falls back to the default LLM loop if no agent exceeds the threshold.
 """
 
+import concurrent.futures
 import hashlib
 import logging
 import os
+import threading
 from typing import TYPE_CHECKING
-import concurrent.futures
 
 if TYPE_CHECKING:
     from orchestrator.core import LLMClient, ToolExecutor
@@ -43,7 +44,7 @@ def ensure_discovered():
 
 def _get_routing_cache_key(query: str) -> str:
     """Generate SHA-256 cache key for routing result (Task 14).
-    
+
     Key includes query normalization and agent registry version.
     """
     from agents import _AGENT_REGISTRY
@@ -63,7 +64,7 @@ def _get_routing_cache_key(query: str) -> str:
 
 def select_agent(query: str) -> tuple[str, float] | None:
     """Find the best agent for a query using evolved (memory-adjusted) confidence.
-    
+
     Task 13: Parallel evaluation of all agents with concurrency limit.
     Task 14: Result cached with SHA-256 key, invalidated on registry changes.
     """
@@ -209,7 +210,14 @@ def list_stateless_agents() -> list[dict]:
     return items
 
 
-def run_agent_stateless(agent_name: str, query: str, *, use_cache: bool = False) -> str:
+def run_agent_stateless(
+    agent_name: str,
+    query: str,
+    *,
+    use_cache: bool = False,
+    read_only: bool = False,
+    cancel_event: threading.Event | None = None,
+) -> str:
     """Run a built-in or client-profiled Raphael agent in stateless, memory-free mode."""
     ensure_discovered()
     name = (agent_name or "").strip().lower()
@@ -236,7 +244,11 @@ def run_agent_stateless(agent_name: str, query: str, *, use_cache: bool = False)
             f"Tips:\n{tips_block}\n\n"
             f"Task:\n{query}"
         )
-        allowed_override = profile.get("allowed_tools") or None
+        # Distinguish None (inherit) vs [] (no tools) vs [...] (explicit allowlist)
+        raw_allowed = profile.get("allowed_tools")
+        allowed_override: set[str] | None = (
+            set(raw_allowed) if isinstance(raw_allowed, list) else None
+        )
     elif name in STATELESS_MCP_AGENTS:
         base_name = name
         profile_version = 0
@@ -251,7 +263,9 @@ def run_agent_stateless(agent_name: str, query: str, *, use_cache: bool = False)
     from orchestrator.cache_manager import get_cache_manager
 
     cache = get_cache_manager()
-    cache_key = hashlib.sha256(f"{name}:{profile_version}:{query}".encode()).hexdigest()[:24]
+    cache_key = hashlib.sha256(
+        f"{name}:{profile_version}:{int(read_only)}:{query}".encode()
+    ).hexdigest()[:24]
     if use_cache:
         cached = cache.get("mcp_agent", cache_key)
         if cached is not None:
@@ -265,6 +279,7 @@ def run_agent_stateless(agent_name: str, query: str, *, use_cache: bool = False)
     )
     from orchestrator.agent_models import create_agent_llm
     from orchestrator.core import ToolExecutor
+    from orchestrator.policy import RISK_READ, get_tool_risk_tier
     from orchestrator.tools import get_tool_registrations
 
     agent = _AGENT_REGISTRY.get(base_name)
@@ -273,21 +288,24 @@ def run_agent_stateless(agent_name: str, query: str, *, use_cache: bool = False)
 
     regs = get_tool_registrations()
     executor = ToolExecutor(confirmation_provider=None)
-    executor.tool_map = {
-        tname: fn
-        for tname, fn in executor.tool_map.items()
-        if not is_stateless_tool_blocked(
-            tname,
-            str(getattr(regs.get(tname), "source", "") or "") if regs.get(tname) else "",
-        )
-        and (allowed_override is None or tname in allowed_override)
-    }
+    filtered_map: dict = {}
+    for tname, fn in executor.tool_map.items():
+        reg = regs.get(tname)
+        src = str(getattr(reg, "source", "") or "") if reg is not None else ""
+        if is_stateless_tool_blocked(tname, src):
+            continue
+        if allowed_override is not None and tname not in allowed_override:
+            continue
+        if read_only and get_tool_risk_tier(tname, tool_kind=getattr(reg, "kind", None)) != RISK_READ:
+            continue
+        filtered_map[tname] = fn
+    executor.tool_map = filtered_map
     agent_llm = create_agent_llm(base_name, query=effective_query)
 
-    with stateless_agent_mode():
+    with stateless_agent_mode(read_only=read_only, cancel_event=cancel_event):
         result = agent.run(query=effective_query, llm=agent_llm, executor=executor)
     out = str(result) if result is not None else ""
-    if use_cache and out:
+    if use_cache and out and not (cancel_event and cancel_event.is_set()):
         cache.set("mcp_agent", cache_key, out, ttl_seconds=300)
     return out
 

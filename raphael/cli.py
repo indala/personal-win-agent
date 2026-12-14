@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -44,6 +43,17 @@ def main(argv: list[str] | None = None) -> None:
         default=None,
         help="MCP export profile (default: gateway).",
     )
+    mcp_mode = mcp_p.add_mutually_exclusive_group()
+    mcp_mode.add_argument(
+        "--read-only",
+        action="store_true",
+        help="Disallow mutating/write tools over MCP (default).",
+    )
+    mcp_mode.add_argument(
+        "--read-write",
+        action="store_true",
+        help="Allow mutating/write tools over MCP.",
+    )
     sub.add_parser("config", help="Print MCP client JSON config for mws / Cursor / Claude.")
 
     args = parser.parse_args(argv)
@@ -53,12 +63,17 @@ def main(argv: list[str] | None = None) -> None:
         return
 
     if args.mcp or args.command == "mcp":
+        server_argv: list[str] = []
         profile = getattr(args, "profile", None)
         if profile:
-            os.environ["RAPHAEL_MCP_EXPORT_PROFILE"] = profile
+            server_argv.extend(["--profile", profile])
+        if getattr(args, "read_write", False):
+            server_argv.append("--read-write")
+        elif getattr(args, "read_only", False):
+            server_argv.append("--read-only")
         from raphael.server import main as server_main
 
-        server_main()
+        server_main(server_argv)
         return
 
     from main import main as app_main

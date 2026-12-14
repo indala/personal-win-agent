@@ -429,6 +429,10 @@ class LLMClient:
         if main_id and TaskManager.is_cancelled(main_id):
             raise RuntimeError("Task cancelled by user")
 
+        from agents.base_agent import is_stateless_cancelled
+        if is_stateless_cancelled():
+            raise RuntimeError("Task cancelled by timeout")
+
         # Task 19: If the active endpoint is currently rate-limited/unavailable,
         # proactively switch to the highest-priority available endpoint before calling.
         if MODEL_STATE_TRACKING_ENABLED:
@@ -1246,6 +1250,10 @@ class ToolExecutor:
         main_id = TaskManager.get_main_task_id()
         if main_id and TaskManager.is_cancelled(main_id):
             raise RuntimeError("Task cancelled by user")
+
+        from agents.base_agent import is_stateless_cancelled
+        if is_stateless_cancelled():
+            raise RuntimeError("Task cancelled by timeout")
 
         from orchestrator.tools import get_tool_registrations
 

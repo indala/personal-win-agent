@@ -21,7 +21,7 @@ from orchestrator.tools import (
 logger = logging.getLogger(__name__)
 
 
-class ToolDomain(str, enum.Enum):
+class ToolDomain(enum.StrEnum):
     AUDIO = "audio"
     MUSIC = "music"
     FILES = "files"

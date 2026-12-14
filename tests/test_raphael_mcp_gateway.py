@@ -260,3 +260,55 @@ def test_raphael_cli_config(capsys):
     data = json.loads(out)
     assert "raphael" in data
     assert data["raphael"]["args"] == ["-m", "raphael.server"]
+
+
+def test_read_only_mode_blocks_mutating_tools(tmp_path):
+    from raphael_mcp_server import RaphaelToolsMCP
+
+    target = tmp_path / "ro_test.txt"
+    server = RaphaelToolsMCP("RaphaelRO", export_profile="gateway", permission_mode="read_only")
+    server._ensure_loaded()
+
+    res = asyncio.run(
+        server._handle_gateway_call(
+            "call_raphael_tool",
+            {"name": "write_file", "arguments": {"file_path": str(target), "content": "nope"}},
+        )
+    )
+    assert res.is_error
+    assert "--read-only" in res.content[0].text
+    assert not target.exists()
+
+
+def test_cooperative_cancellation_stops_tool_executor(tmp_path):
+    import threading
+
+    from agents.base_agent import stateless_agent_mode
+    from orchestrator.core import ToolExecutor
+
+    ev = threading.Event()
+    ev.set()
+    ex = ToolExecutor()
+    with stateless_agent_mode(cancel_event=ev), pytest.raises(RuntimeError, match="cancelled by timeout"):
+        ex.execute("read_file", {"file_path": str(tmp_path / "x.txt")})
+
+
+def test_dynamic_profile_agent_registers_and_honors_empty_tools(tmp_path, monkeypatch):
+    import config
+    from agents import _AGENT_REGISTRY, discover_agents
+    from orchestrator.mcp_agent_profiles import create_profile, delete_profile
+
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    discover_agents()
+
+    create_profile(
+        name="pure_thinker",
+        role="Thinker",
+        instruction="Answer without tools.",
+        allowed_tools=[],
+    )
+    assert "pure_thinker" in _AGENT_REGISTRY
+    assert _AGENT_REGISTRY["pure_thinker"].select_schemas("anything") == []
+
+    assert delete_profile("pure_thinker") is True
+    assert "pure_thinker" not in _AGENT_REGISTRY

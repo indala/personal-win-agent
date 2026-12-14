@@ -3,7 +3,7 @@
 import asyncio
 import json
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from mcp.types import TextContent
@@ -32,7 +32,6 @@ class TestMCPConfigConsolidation:
                     "command": "python",
                     "args": ["-m", "srv_a"],
                     "cwd": "C:/work",
-                    "max_retries": 3,
                 },
                 {"name": "srv_disabled", "command": "python", "enabled": False},
             ],
@@ -53,7 +52,6 @@ class TestMCPConfigConsolidation:
 
         assert "srv_a" in active
         assert active["srv_a"].cwd == "C:/work"
-        assert active["srv_a"].max_retries == 3
         assert "srv_disabled" not in active
         assert "srv_b" in active
         assert active["srv_b"].env == {"TOKEN": "x"}
@@ -98,7 +96,7 @@ class TestMCPAdapterRetries:
         conn.initialize = AsyncMock(side_effect=[False, True])
         conn.list_tools = AsyncMock(return_value=[{"name": "ping", "description": "p", "inputSchema": {}}])
 
-        adapter = MCPToolAdapter("demo", conn, retry_cooldown_seconds=0.0)
+        adapter = MCPToolAdapter("demo", conn, retry_cooldown_s=0.0)
 
         # First attempt fails init -> returns [], stays uninitialized
         assert adapter.get_schemas() == []
@@ -117,58 +115,20 @@ class TestMCPAdapterRetries:
         conn._initialized = False
         conn.initialize = AsyncMock(return_value=False)
 
-        adapter = MCPToolAdapter("demo", conn, retry_cooldown_seconds=60.0)
+        adapter = MCPToolAdapter("demo", conn, retry_cooldown_s=60.0)
         assert adapter.get_schemas() == []
         assert adapter.get_schemas() == []
         assert conn.initialize.call_count == 1
 
 
 class TestMCPConnectionReconnectAndCleanup:
-    def test_initialize_retries_and_recovers(self):
-        conn = MCPServerConnection("demo", "python", ["x.py"], max_retries=1, retry_backoff_seconds=0.0)
+    def test_list_tools_reconnects_once_and_recovers(self):
+        conn = MCPServerConnection("demo", "python", ["x.py"])
 
-        session_ok = MagicMock()
-        session_ok.initialize = AsyncMock()
-
-        calls = {"n": 0}
-
-        class _Ctx:
-            def __init__(self, value):
-                self._value = value
-
-            async def __aenter__(self):
-                return self._value
-
-            async def __aexit__(self, *args):
-                return False
-
-        def fake_stdio(_params):
-            calls["n"] += 1
-            if calls["n"] == 1:
-                raise OSError("spawn failed")
-            return _Ctx((MagicMock(), MagicMock()))
-
-        with (
-            patch("orchestrator.mcp.client.stdio_client", side_effect=fake_stdio),
-            patch("orchestrator.mcp.client.ClientSession", return_value=_Ctx(session_ok)),
-        ):
-            ok = asyncio.run(conn.initialize())
-            assert ok is True
-            assert conn._initialized is True
-            asyncio.run(conn.close())
-
-    def test_call_tool_reconnects_on_transport_error(self):
-        conn = MCPServerConnection("demo", "python", ["x.py"], max_retries=0, retry_backoff_seconds=0.0)
         bad_session = MagicMock()
-        bad_session.call_tool = AsyncMock(side_effect=BrokenPipeError("pipe closed"))
-
+        bad_session.list_tools = AsyncMock(side_effect=BrokenPipeError("pipe closed"))
         good_session = MagicMock()
-        good_session.call_tool = AsyncMock(
-            return_value=SimpleNamespace(
-                content=[TextContent(type="text", text="ok")],
-                isError=False,
-            )
-        )
+        good_session.list_tools = AsyncMock(return_value=SimpleNamespace(tools=[]))
 
         conn._session = bad_session
         conn._initialized = True
@@ -178,11 +138,24 @@ class TestMCPConnectionReconnectAndCleanup:
             conn._initialized = True
             return True
 
-        conn.reconnect = AsyncMock(side_effect=fake_reconnect)
+        conn._reconnect = AsyncMock(side_effect=fake_reconnect)
 
-        res = asyncio.run(conn.call_tool("echo", {"x": 1}))
-        assert res == "ok"
-        conn.reconnect.assert_awaited_once()
+        tools = asyncio.run(conn.list_tools())
+        assert tools == []
+        conn._reconnect.assert_awaited_once()
+
+    def test_call_tool_does_not_replay_on_transport_error(self):
+        conn = MCPServerConnection("demo", "python", ["x.py"])
+        bad_session = MagicMock()
+        bad_session.call_tool = AsyncMock(side_effect=BrokenPipeError("pipe closed"))
+
+        conn._session = bad_session
+        conn._initialized = True
+        conn._reconnect = AsyncMock(return_value=True)
+
+        with pytest.raises(ConnectionError, match="outcome unknown"):
+            asyncio.run(conn.call_tool("echo", {"x": 1}))
+        conn._reconnect.assert_awaited_once()
 
     def test_call_tool_does_not_reconnect_on_tool_error(self):
         conn = MCPServerConnection("demo", "python", ["x.py"])
@@ -195,27 +168,22 @@ class TestMCPConnectionReconnectAndCleanup:
         )
         conn._session = session
         conn._initialized = True
-        conn.reconnect = AsyncMock()
+        conn._reconnect = AsyncMock()
 
         with pytest.raises(RuntimeError, match="MCP tool error: bad input"):
             asyncio.run(conn.call_tool("echo", {}))
-        conn.reconnect.assert_not_awaited()
+        conn._reconnect.assert_not_awaited()
 
-    def test_cleanup_resets_exit_stack_and_kills_windows_tree_on_timeout(self):
-        conn = MCPServerConnection("demo", "python", ["x.py"], cleanup_timeout_seconds=0.5)
+    def test_cleanup_resets_exit_stack_and_state(self):
+        conn = MCPServerConnection("demo", "python", ["x.py"])
         old_stack = MagicMock()
         old_stack.aclose = AsyncMock(side_effect=TimeoutError())
         conn._exit_stack = old_stack
-        conn._pid = 43210
+        conn._session = MagicMock()
         conn._initialized = True
 
-        with (
-            patch("orchestrator.mcp.client.sys.platform", "win32"),
-            patch("orchestrator.mcp.client._kill_windows_process_tree") as kill_mock,
-        ):
-            asyncio.run(conn.close())
+        asyncio.run(conn.close())
 
-        kill_mock.assert_called_once_with(43210)
         assert conn._exit_stack is not old_stack
+        assert conn._session is None
         assert conn._initialized is False
-        assert conn._pid is None

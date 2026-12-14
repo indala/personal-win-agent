@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import sys
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -38,8 +39,10 @@ logger = logging.getLogger("raphael_mcp_server")
 
 from agents.base_agent import is_stateless_tool_blocked  # noqa: E402
 from orchestrator.policy import (  # noqa: E402
+    RISK_READ,
     ConfirmationRequest,
     evaluate_tool_call,
+    get_tool_risk_tier,
     permission_message,
 )
 from orchestrator.tool_orchestrator import (  # noqa: E402
@@ -267,9 +270,15 @@ class RaphaelToolsMCP:
         export_profile: str | None = None,
         export_allowlist: list[str] | set[str] | None = None,
         confirmation_provider: Callable[[ConfirmationRequest], bool] | None = None,
+        permission_mode: str | None = None,
     ) -> None:
         self.server = Server(name)
         self.confirmation_provider = confirmation_provider
+        raw_mode = (
+            permission_mode
+            or os.environ.get("RAPHAEL_MCP_PERMISSION_MODE", "read_write")
+        ).strip().lower()
+        self.permission_mode = raw_mode if raw_mode in ("read_only", "read_write") else "read_write"
         self.export_profile = (
             export_profile
             or os.environ.get("RAPHAEL_MCP_EXPORT_PROFILE", "gateway").strip().lower()
@@ -338,6 +347,28 @@ class RaphaelToolsMCP:
             )
 
         decision = evaluate_tool_call(tool_name, args, tool_kind=tool_kind)
+        if self.permission_mode == "read_only":
+            tier = get_tool_risk_tier(tool_name, tool_kind=tool_kind)
+            if tier != RISK_READ:
+                record_tool_usage(
+                    tool_name,
+                    caller_surface="raphael_mcp_server",
+                    provider_kind=provider_kind,
+                    outcome=OUTCOME_DENIED,
+                    duration_ms=0.0,
+                )
+                return types.CallToolResult(
+                    content=[
+                        types.TextContent(
+                            type="text",
+                            text=(
+                                f"Denied: '{tool_name}' (tier={tier}) is blocked in --read-only mode. "
+                                "Start server with --read-write to allow mutating tools."
+                            ),
+                        )
+                    ],
+                    is_error=True,
+                )
         if not decision.allowed:
             granted = False
             if decision.requires_confirmation and self.confirmation_provider is not None:
@@ -519,13 +550,23 @@ class RaphaelToolsMCP:
                 )
             timeout_s = max(5, min(300, int(args.get("timeout_s") or 60)))
             use_cache = bool(args.get("use_cache", False))
+            cancel_event = threading.Event()
+            read_only = self.permission_mode == "read_only"
             try:
                 out = await asyncio.wait_for(
-                    asyncio.to_thread(run_agent_stateless, agent_name, task, use_cache=use_cache),
+                    asyncio.to_thread(
+                        run_agent_stateless,
+                        agent_name,
+                        task,
+                        use_cache=use_cache,
+                        read_only=read_only,
+                        cancel_event=cancel_event,
+                    ),
                     timeout=timeout_s,
                 )
                 return types.CallToolResult(content=[types.TextContent(type="text", text=out)])
             except TimeoutError:
+                cancel_event.set()
                 return types.CallToolResult(
                     content=[
                         types.TextContent(
