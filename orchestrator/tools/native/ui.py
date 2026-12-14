@@ -10,7 +10,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "ui_click",
-                "description": "Click at the given screen coordinates by simulating a mouse click via the C# SendInput (Win32) bridge. Use when the user asks to click somewhere on their screen without a mouse.",
+                "description": "Click at the given screen coordinates by simulating a mouse click via Win32 SendInput. Use when the user asks to click somewhere on their screen without a mouse.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -36,7 +36,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "ui_double_click",
-                "description": "Double-click at screen coordinates using C# SendInput (Win32)",
+                "description": "Double-click at screen coordinates using Win32 SendInput",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -62,7 +62,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "ui_smooth_move",
-                "description": "Animate cursor smoothly to screen coordinates using C# SendInput (Win32). "
+                "description": "Animate cursor smoothly to screen coordinates using Win32 SendInput. "
                                "Useful when a teleporting cursor would look suspicious or trigger anti-bot detection.",
                 "parameters": {
                     "type": "object",
@@ -88,7 +88,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "ui_drag",
-                "description": "Drag from one point to another holding the specified mouse button using C# SendInput",
+                "description": "Drag from one point to another holding the specified mouse button using Win32 SendInput",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -110,7 +110,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "ui_scroll",
-                "description": "Scroll the mouse wheel at the current cursor position via C# SendInput. "
+                "description": "Scroll the mouse wheel at the current cursor position via Win32 SendInput. "
                                "Positive clicks = scroll down, negative = scroll up.",
                 "parameters": {
                     "type": "object",
@@ -128,7 +128,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "ui_scroll_at",
-                "description": "Move to screen coordinates then scroll the mouse wheel via C# SendInput. "
+                "description": "Move to screen coordinates then scroll the mouse wheel via Win32 SendInput. "
                                "Positive clicks = scroll down, negative = scroll up.",
                 "parameters": {
                     "type": "object",
@@ -148,7 +148,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "ui_type_text",
-                "description": "Type text at the current cursor position using C# SendInput (Win32)",
+                "description": "Type text at the current cursor position using Win32 SendInput",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -205,7 +205,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "ui_get_mouse_position",
-                "description": "Get current mouse coordinates on the screen via C# SendInput",
+                "description": "Get current mouse coordinates on the screen via Win32 SendInput",
                 "parameters": {
                     "type": "object",
                     "properties": {},
@@ -216,7 +216,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "ui_get_screen_size",
-                "description": "Get the primary screen dimensions (width, height) in pixels via the C# bridge. Use when you need to compute coordinates or check the available screen area.",
+                "description": "Get the primary screen dimensions (width, height) in pixels via Win32 API. Use when you need to compute coordinates or check the available screen area.",
                 "parameters": {
                     "type": "object",
                     "properties": {},
@@ -227,7 +227,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "ui_focus_window",
-                "description": "Bring a window to the foreground by matching a partial title string using the C# bridge. Use when the user asks to switch to or focus a specific application window.",
+                "description": "Bring a window to the foreground by matching a partial title string using Win32 API. Use when the user asks to switch to or focus a specific application window.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -725,7 +725,7 @@ def ui_get_mouse_position() -> str:
     """Get current mouse coordinates."""
     pos = _ui_control.get_mouse_position()
     if pos is None:
-        return "Failed to get mouse position (C# bridge unavailable)."
+        return "Failed to get mouse position (Win32 API unavailable)."
     return f"Current mouse position: X={pos[0]}, Y={pos[1]}"
 
 
@@ -733,7 +733,7 @@ def ui_get_screen_size() -> str:
     """Get screen dimensions."""
     size = _ui_control.get_screen_size()
     if size is None:
-        return "Failed to get screen size (C# bridge unavailable)."
+        return "Failed to get screen size (Win32 API unavailable)."
     return f"Screen size: {size[0]}x{size[1]}"
 
 
@@ -909,7 +909,7 @@ def monitor_get_dpi() -> str:
     """Get the primary monitor's effective DPI."""
     dpi = _ui_control.monitor_get_dpi()
     if not dpi:
-        return "Failed to get monitor DPI (C# bridge unavailable)."
+        return "Failed to get monitor DPI (Win32 API unavailable)."
     if "error" in dpi:
         return f"Failed to get monitor DPI: {dpi['error']}"
     return f"Primary monitor DPI: {dpi.get('dpi_x')} x {dpi.get('dpi_y')}"
@@ -919,7 +919,7 @@ def get_brightness() -> str:
     """Get the primary monitor's current brightness."""
     b = _ui_control.get_brightness()
     if not b:
-        return "Failed to get monitor brightness (C# bridge unavailable)."
+        return "Failed to get monitor brightness (Win32 API unavailable)."
     if "error" in b:
         return f"Failed to get monitor brightness: {b['error']}"
     return f"Brightness: {b.get('current')}% (range {b.get('min')}-{b.get('max')})"
@@ -929,7 +929,7 @@ def set_brightness(level: int) -> str:
     """Set the primary monitor's brightness to a level in [0, 100]."""
     result = _ui_control.set_brightness(level)
     if not result:
-        return "Failed to set monitor brightness (C# bridge unavailable)."
+        return "Failed to set monitor brightness (Win32 API unavailable)."
     if "error" in result:
         return f"Failed to set brightness: {result['error']}"
     return f"Brightness set to {level}%."

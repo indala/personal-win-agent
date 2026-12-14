@@ -104,21 +104,21 @@ def power_sleep() -> str:
     """Put the computer to sleep."""
     if _ui_control.power_sleep():
         return "Computer put to sleep."
-    return "Failed to put the computer to sleep (C# bridge unavailable or call failed)."
+    return "Failed to put the computer to sleep (Win32 API unavailable or call failed)."
 
 
 def power_hibernate() -> str:
     """Hibernate the computer."""
     if _ui_control.power_hibernate():
         return "Computer hibernated."
-    return "Failed to hibernate the computer (C# bridge unavailable or call failed)."
+    return "Failed to hibernate the computer (Win32 API unavailable or call failed)."
 
 
 def power_lock() -> str:
     """Lock the workstation."""
     if _ui_control.power_lock():
         return "Workstation locked."
-    return "Failed to lock the workstation (C# bridge unavailable or call failed)."
+    return "Failed to lock the workstation (Win32 API unavailable or call failed)."
 
 
 def power_shutdown(confirm: bool = False) -> str:
@@ -127,7 +127,7 @@ def power_shutdown(confirm: bool = False) -> str:
         return "Refusing to shut down: confirm flag not set. Pass confirm=true only after the user explicitly asks to shut down the computer."
     if _ui_control.power_shutdown(True):
         return "Shutting down the computer."
-    return "Failed to shut down the computer (C# bridge unavailable or call failed)."
+    return "Failed to shut down the computer (Win32 API unavailable or call failed)."
 
 
 def power_reboot(confirm: bool = False) -> str:
@@ -136,11 +136,11 @@ def power_reboot(confirm: bool = False) -> str:
         return "Refusing to restart: confirm flag not set. Pass confirm=true only after the user explicitly asks to restart the computer."
     if _ui_control.power_reboot(True):
         return "Restarting the computer."
-    return "Failed to restart the computer (C# bridge unavailable or call failed)."
+    return "Failed to restart the computer (Win32 API unavailable or call failed)."
 
 
 def show_toast(title: str, message: str) -> str:
     """Show a desktop toast notification."""
     if _ui_control.toast_show(title, message):
         return f"Toast shown: '{title}' — {message}"
-    return "Failed to show toast (C# bridge unavailable or call failed)."
+    return "Failed to show toast (Win32 API unavailable or call failed)."

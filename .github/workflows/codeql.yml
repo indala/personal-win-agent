@@ -45,8 +45,6 @@ jobs:
         include:
         - language: actions
           build-mode: none
-        - language: csharp
-          build-mode: none
         - language: python
           build-mode: none
         - language: rust

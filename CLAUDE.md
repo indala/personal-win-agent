@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Raphael is a **Windows voice-first AI desktop assistant** (formerly CEIL). Python 3.11+/3.14, PyQt6 HUD, multi-LLM backend routing, specialized agents, tools, a C# hybrid bridge, and PyInstaller/Inno Setup packaging. Only runs on Windows (Win32/WinRT, .NET 8+ for the bridge).
+Raphael is a **Windows voice-first AI desktop assistant** (formerly CEIL). Python 3.11+/3.14, PyQt6 HUD, multi-LLM backend routing, specialized agents, tools, pure-Python Win32 native controls (`modules/win32_native.py`), and PyInstaller/Inno Setup packaging. Only runs on Windows.
 
 ## Common commands
 
@@ -33,8 +33,6 @@ python -m compileall -q .
 # Build (two-step: executable, then installer)
 python build_app.py                # PyInstaller -> dist/Raphael/
 python build_app.py --clean       # wipe PyInstaller cache first
-python build_app.py --skip-hybrid # don't recompile the C# bridge
-python build_hybrid.py            # compiles the C# RaphaelBridge.exe
 iscc raphael.iss                  # Inno Setup -> installer/Raphael_Setup.exe
 ```
 
@@ -64,10 +62,9 @@ iscc raphael.iss                  # Inno Setup -> installer/Raphael_Setup.exe
 - Optional VAD gate (Rhasspy-style wake -> VAD -> ASR); streaming-only backends like WinRT are excluded from it (`STT_PREFERRED_BACKENDS`, `STT_WAKE_WORDS`).
 - TTS via `tts_engines.py`/`tts_registry.py` (default edge-tts).
 
-### C# hybrid bridge (`hybrid/`)
+### Windows native layer (`modules/win32_native.py`)
 
-- Python talks to native Windows code through `RaphaelBridge.exe`, a JSON stdin/stdout subprocess (`hybrid/bridge.py`, `LazyBridge.call`). Native modules: speech rec, TTS, screen capture, audio device state, system monitoring.
-- Caveat: today `LazyBridge.call` swallows exceptions and returns `None`, and several C# methods (e.g. `desktop_tray_icons`) have no Python wrapper — so a `None`/missing feature does NOT mean the bridge works. `docs/architecture/bridge-framework.md` is a **draft** describing the intended manifest/provider-registry contract the current code does NOT fully implement yet.
+- Pure-Python Windows native helpers using `ctypes` (`SendInput`, `PowrProf`, `User32`, `GetLastInputInfo`), `pywin32`, `comtypes` (UI Automation, Shell.Application), `psutil`, `pycaw`, `winreg`, and `plyer`.
 
 ### Memory (`memory/`)
 

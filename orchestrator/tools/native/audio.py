@@ -39,7 +39,7 @@ def get_schemas() -> list[dict]:
 
 
 def play_audio_file(path: str) -> str:
-    """Play a local audio file via the C# bridge."""
+    """Play a local audio file via Windows MCI."""
     expanded = os.path.expanduser(path)
     if not os.path.isfile(expanded):
         return f"Error: File not found: {path}"
@@ -49,7 +49,7 @@ def play_audio_file(path: str) -> str:
 
 
 def stop_audio() -> str:
-    """Stop all C# bridge audio playback."""
+    """Stop all Windows MCI audio playback."""
     if _audio_playback.stop():
         return "Stopped all audio playback."
     return "Failed to stop audio playback (bridge unavailable or a playback error occurred)."

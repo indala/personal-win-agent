@@ -79,7 +79,7 @@ def test_ui_control_basics():
     """Test basic UI control functions (like getting mouse position)."""
     pos = ui_control.get_mouse_position()
     if pos is None:
-        pytest.skip("C# bridge not available in this environment")
+        pytest.skip("Win32 mouse position unavailable in this environment")
     assert isinstance(pos, tuple)
     assert len(pos) == 2
     assert isinstance(pos[0], int)
