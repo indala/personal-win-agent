@@ -32,3 +32,5 @@ Raphael supports two distinct execution modes:
 | **Raphael MCP Gateway** (`raphael_mcp_server.py`, `gateway` profile) | **Blocked** | **Blocked** (prevents `mws`↔Raphael recursion) | Exposes `search_raphael_tools`, `describe_raphael_tool`, `call_raphael_tool`, and CRUD/run for stateless agent profiles (`list_raphael_agents`, `create_raphael_agent`, `edit_raphael_agent`, `delete_raphael_agent`, `run_raphael_agent`) |
 
 External MCP servers (such as `mws` / `mcp-win-stdio`) are configured via **Settings → MCP Servers** and persisted in `settings.toml`.
+
+See [docs/mcp-guide.md](docs/mcp-guide.md) for the full MCP gateway, CLI, and agent profile guide.
