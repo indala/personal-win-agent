@@ -1,12 +1,8 @@
 """
 Pre-configured MCP Client Connectors — Built-in MCP server definitions.
 
-Provides pre-configured client connectors for standard external MCP servers:
-- Filesystem MCP (file operations & directory browsing)
-- PostgreSQL MCP (database queries & schema inspection)
-- GitHub MCP (repository issues, PRs, and code search)
-- Memory MCP (graph memory store)
-- Fetch MCP (web search & web page fetching)
+Provides the built-in ``mws`` (mcp-win-stdio) connector suggestion; additional
+external MCP servers are configured by the user in Settings -> MCP Servers.
 """
 
 import json
@@ -24,70 +20,88 @@ class MCPServerConfig:
     command: str
     args: list[str] = field(default_factory=list)
     env: dict[str, str] = field(default_factory=dict)
+    cwd: str | None = None
     enabled: bool = True
 
 
-# Pre-configured popular MCP servers
-STANDARD_MCP_SERVERS: dict[str, MCPServerConfig] = {
-    "filesystem": MCPServerConfig(
-        name="filesystem",
-        command="npx",
-        args=["-y", "@modelcontextprotocol/server-filesystem", str(config.PROJECT_ROOT)],
-        enabled=False,
-    ),
-    "postgres": MCPServerConfig(
-        name="postgres",
-        command="npx",
-        args=["-y", "@modelcontextprotocol/server-postgres"],
-        env={"POSTGRES_URL": getattr(config, "POSTGRES_URL", "")},
-        enabled=False,
-    ),
-    "github": MCPServerConfig(
-        name="github",
-        command="npx",
-        args=["-y", "@modelcontextprotocol/server-github"],
-        env={"GITHUB_PERSONAL_ACCESS_TOKEN": getattr(config, "GITHUB_TOKEN", "")},
-        enabled=False,
-    ),
-    "memory": MCPServerConfig(
-        name="memory",
-        command="npx",
-        args=["-y", "@modelcontextprotocol/server-memory"],
-        enabled=False,
-    ),
-    "fetch": MCPServerConfig(
-        name="fetch",
-        command="npx",
-        args=["-y", "@modelcontextprotocol/server-fetch"],
-        enabled=False,
-    ),
-}
+# Built-in server presets (empty — users configure external MCP servers via Settings -> MCP Servers)
+STANDARD_MCP_SERVERS: dict[str, MCPServerConfig] = {}
 
 
 class MCPConnectorRegistry:
-    """Registry for managing and discovering pre-configured external MCP connectors."""
+    """Single config owner for managing and discovering external MCP connectors."""
 
     def __init__(self):
         self._servers: dict[str, MCPServerConfig] = dict(STANDARD_MCP_SERVERS)
         self._load_custom_configs()
 
+    def _apply_raw_entries(self, raw: object, *, source_name: str) -> int:
+        """Normalize list-of-dicts or dict-of-dicts server configs into ``self._servers``."""
+        if isinstance(raw, str):
+            raw = raw.strip()
+            if not raw:
+                return 0
+            raw = json.loads(raw)
+
+        count = 0
+        if isinstance(raw, list):
+            for idx, cfg in enumerate(raw):
+                if not isinstance(cfg, dict):
+                    logger.warning("Skipping non-mapping %s[%d]", source_name, idx)
+                    continue
+                name = str(cfg.get("name", "")).strip() or f"server_{idx}"
+                self._servers[name] = MCPServerConfig(
+                    name=name,
+                    command=str(cfg.get("command", "npx")),
+                    args=list(cfg.get("args", [])),
+                    env=dict(cfg.get("env", {})),
+                    cwd=cfg.get("cwd"),
+                    enabled=bool(cfg.get("enabled", True)),
+                )
+                count += 1
+        elif isinstance(raw, dict):
+            for name, cfg in raw.items():
+                if not isinstance(cfg, dict):
+                    logger.warning("Skipping non-mapping %s['%s']", source_name, name)
+                    continue
+                self._servers[str(name)] = MCPServerConfig(
+                    name=str(name),
+                    command=str(cfg.get("command", "npx")),
+                    args=list(cfg.get("args", [])),
+                    env=dict(cfg.get("env", {})),
+                    cwd=cfg.get("cwd"),
+                    enabled=bool(cfg.get("enabled", True)),
+                )
+                count += 1
+        elif raw:
+            logger.warning("Unsupported %s type: %s", source_name, type(raw).__name__)
+        return count
+
     def _load_custom_configs(self):
-        """Load user-defined MCP server configs from config (settings.toml)."""
-        mcp_config_json = getattr(config, "MCP_SERVERS_JSON", "")
-        if mcp_config_json:
+        """Load user-defined MCP server configs from consolidated ``config.MCP_SERVERS``.
+
+        Falls back to deprecated ``config.MCP_SERVERS_JSON`` when present.
+        """
+        legacy_json = getattr(config, "MCP_SERVERS_JSON", "")
+        if legacy_json:
+            logger.warning(
+                "config.MCP_SERVERS_JSON is deprecated; migrate entries to config.MCP_SERVERS"
+            )
             try:
-                custom_dict = json.loads(mcp_config_json)
-                for name, cfg in custom_dict.items():
-                    self._servers[name] = MCPServerConfig(
-                        name=name,
-                        command=cfg.get("command", "npx"),
-                        args=cfg.get("args", []),
-                        env=cfg.get("env", {}),
-                        enabled=cfg.get("enabled", True),
-                    )
-                logger.info("Loaded %d custom MCP server configs", len(custom_dict))
+                loaded = self._apply_raw_entries(legacy_json, source_name="MCP_SERVERS_JSON")
+                if loaded:
+                    logger.info("Loaded %d legacy MCP_SERVERS_JSON configs", loaded)
             except Exception as e:
                 logger.warning("Failed to parse MCP_SERVERS_JSON: %s", e)
+
+        primary = getattr(config, "MCP_SERVERS", None)
+        if primary:
+            try:
+                loaded = self._apply_raw_entries(primary, source_name="MCP_SERVERS")
+                if loaded:
+                    logger.info("Loaded %d custom MCP_SERVERS configs", loaded)
+            except Exception as e:
+                logger.warning("Failed to parse MCP_SERVERS: %s", e)
 
     def get_active_servers(self) -> list[MCPServerConfig]:
         """Return list of enabled MCP server configurations."""

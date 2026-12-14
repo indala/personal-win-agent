@@ -27,7 +27,6 @@ class PersonalAgent(BaseAgent):
     max_rounds = 15
 
     def run(self, query: str, llm: LLMClient, executor: ToolExecutor) -> str:
-        from orchestrator.tools import get_tool_schemas
         from orchestrator.memory_agent import get_relevant_context
         from orchestrator.plugin import get_hooks
 
@@ -83,7 +82,7 @@ class PersonalAgent(BaseAgent):
             messages.append({"role": "user", "content": query})
 
         # 5. Run the tool loop
-        schemas = get_tool_schemas()
+        schemas = self.select_schemas(query)
 
         for hook in get_hooks("on_llm_request"):
             with contextlib.suppress(Exception):

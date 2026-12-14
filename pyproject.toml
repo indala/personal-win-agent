@@ -16,57 +16,76 @@ authors = [
 # ── Runtime dependencies (from requirements.txt) ─────────────────────
 dependencies = [
     # LLM Backend
-    "openai>=1.0.0",
-    # HTTP / API
-    "httpx>=0.25.0",
-    "requests>=2.31.0",
+    "openai>=3.0.0",
+    # HTTP / API (with HTTP/2 support)
+    "httpx[http2]>=0.28.0",
+    "h2>=4.1.0",
+    "requests>=2.32.0",
     # Model Context Protocol
-    "mcp>=1.0.0",
+    "mcp>=2.0.0",
     # System / Hardware
     "psutil>=5.9.0",
-    "pycaw>=0.3.2",
+    "pycaw>=20260921",
     # Windows UI Automation
-    "pyautogui>=0.9.54",
     "pygetwindow>=0.0.9",
     "pywin32>=306",
     # Screen Capture
     "mss>=9.0.1",
-    "Pillow>=10.0.0",
+    "Pillow>=12.0.0",
     # Clipboard
     "pyperclip>=1.8.2",
     # Charts / Data Viz
     "matplotlib>=3.8.0",
-    "plotly>=5.18.0",
-    "numpy>=1.24.0",
-    # Voice — TTS
-    "edge-tts>=6.1.0",
+    "plotly>=7.0.0",
+    "numpy>=2.5.0",
+    # Voice — TTS & Audio Capture
+    "edge-tts>=7.2.0",
     "sounddevice>=0.4.6",
     "miniaudio>=1.7.0",
-    # Voice — STT
-    "useful-moonshine>=0.0.3",
     # Desktop GUI (HUD)
-    "PyQt6>=6.7.0",
-    "mistune>=3.0.0",
-    # Browser Automation
-    "playwright>=1.40.0",
-    # Web Search
-    "ddgs>=6.0",
+    "PyQt6>=6.10.0",
+    "mistune>=3.3.0",
+    # Browser Automation & Web Fetch
+    "playwright>=1.60.0",
+    "ddgs>=9.16.0",
+    "beautifulsoup4>=4.12.0",
     # File Processing
-    "pdfplumber>=0.10.0",
-    "PyPDF2>=3.0.0",
-    "python-docx>=1.0.0",
+    "pdfplumber>=0.11.0",
+    "pypdf>=7.0.0",
+    "python-docx>=1.1.0",
     "python-pptx>=0.6.23",
     "openpyxl>=3.1.0",
     "mutagen>=1.47.0",
-    "yt-dlp>=2026.0.0",
+    "yt-dlp>=2026.8.0",
+    "ffmpeg-python>=0.2.0",
+    # Scheduling & Cron
+    "croniter>=6.0.0",
+    # COM / Windows Audio
+    "comtypes>=1.4.0",
+    # Stock Monitor & Analytics
+    "yfinance>=1.7.0",
+    "plyer>=2.0.0",
+    "pandas>=3.0.0",
+    "schedule>=1.2.0",
+    "seaborn>=0.13.0",
+    # Local VAD / STT runtime
+    "onnxruntime>=1.30.0",
 ]
 
-# ── Entry point: `raphael` CLI command ────────────────────────────────
+[project.optional-dependencies]
+dev = [
+    "pytest>=9.0.0",
+    "ruff>=0.16.0",
+    "mypy>=1.8.0",
+    "pyinstaller>=6.0.0",
+]
+local-stt = [
+    "useful-sensors-moonshine",
+]
+
+# ── Entry point: raphael CLI command ────────────────────────────────
 [project.scripts]
 raphael = "raphael_app.entry:main"
-
-# ── Optional: `python -m raphael` ─────────────────────────────────────
-# (works via raphael/__main__.py)
 
 # ── Package discovery ─────────────────────────────────────────────────
 [tool.setuptools]

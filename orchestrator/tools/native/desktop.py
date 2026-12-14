@@ -26,15 +26,6 @@ except ImportError:
     _HAS_PSUTIL = False
     _psutil = None  # type: ignore[assignment]
 
-# Optional C# bridge
-try:
-    from hybrid.bridge import LazyBridge as _LazyBridge
-    from hybrid.bridge import is_available as _bridge_available
-    _BRIDGE_OK = _bridge_available()
-except ImportError:
-    _BRIDGE_OK = False
-    _LazyBridge: type | None = None  # type: ignore[valid-type,misc,no-redef]
-
 
 def _clean(text: str, max_len: int = 0) -> str:
     """Strip control chars and non-ASCII chars that break console output.
@@ -426,87 +417,7 @@ def desktop_taskbar() -> str:
         "svchost", "runtimebroker", "powertoys.quickaccess",
     })
 
-    # ── Try C# bridge first ──
-    if _BRIDGE_OK:
-        try:
-            data = _LazyBridge.call("taskbar_get_info")
-            if data and isinstance(data, dict):
-                lines = []
-                running = data.get("running_apps", [])
-                # Filter out infra processes and deduplicate by process name
-                seen_running: set[str] = set()
-                filtered = []
-                for app in running:
-                    pname = (app.get("name") or "").lower()
-                    if pname in INFRA_PROCS:
-                        continue
-                    if pname in seen_running:
-                        continue
-                    seen_running.add(pname)
-                    filtered.append(app)
-                if filtered:
-                    lines.append(f"Running taskbar apps ({len(filtered)}):")
-                    for app in filtered:
-                        lines.append(
-                            f"  • {_clean(app.get('name', '?'))}  "
-                            f"\"{_clean(app.get('title', ''), 120)}\"  "
-                            f"pid={app.get('pid', 0)}"
-                        )
-
-                # Cross-reference pinned apps: running vs not running
-                # Merge bridge pins + registry-detected pins (Store apps)
-                bridge_pinned = data.get("pinned_apps", [])
-                all_pinned = list(pinned_names)
-                for p in bridge_pinned:
-                    if p not in all_pinned:
-                        all_pinned.append(p)
-
-                pinned_running = []
-                pinned_idle = []
-                for app_name in all_pinned:
-                    an = app_name.lower()
-                    mapped = APP_NAME_MAP.get(an)
-                    is_running = any(
-                        (mapped and mapped in pn)
-                        or (len(an) > 3 and an in pn)
-                        or (len(pn) > 3 and pn in an)
-                        for pn in running_process_names
-                    )
-                    if is_running:
-                        pinned_running.append(app_name)
-                    else:
-                        pinned_idle.append(app_name)
-
-                if pinned_running:
-                    lines.append(f"\nPinned + running ({len(pinned_running)}):")
-                    for app in sorted(pinned_running):
-                        an = app.lower()
-                        mapped = APP_NAME_MAP.get(an, an.replace(" ", ""))
-                        display = AUMID_DISPLAY.get(an, app)
-                        pids = []
-                        if _HAS_PSUTIL:
-                            for p in _psutil.process_iter(["pid", "name"]):
-                                try:
-                                    nm = ((p.info["name"] or "").lower()
-                                          .replace(".exe", ""))
-                                    if nm == mapped:
-                                        pids.append(p.info["pid"])
-                                except Exception:
-                                    pass
-                        pid_tag = f"  pid={','.join(str(x) for x in pids[:5])}" if pids else ""
-                        lines.append(f"  • {display}{pid_tag}")
-                if pinned_idle:
-                    lines.append(f"\nPinned but not running ({len(pinned_idle)}):")
-                    for app in sorted(pinned_idle):
-                        display = AUMID_DISPLAY.get(app.lower(), app)
-                        lines.append(f"  • {display}")
-
-                if lines:
-                    return "\n".join(lines)
-        except Exception as e:
-            logger.debug("Bridge taskbar_get_info failed: %s", e)
-
-    # ── Fallback: visible windows + pinned folder ──
+    # ── Visible windows + pinned folder ──
     from modules import ui_control
     windows = ui_control.enum_windows()
     lines = []
@@ -668,23 +579,7 @@ def desktop_tray() -> str:
     if os.name != "nt":
         return "System tray is not available on this platform."
 
-    if _BRIDGE_OK:
-        try:
-            icons = _LazyBridge.call("tray_get_icons")
-            if icons and isinstance(icons, list):
-                lines = [f"Tray icons ({len(icons)}):"]
-                for icon in icons:
-                    name = icon.get("name", icon.get("tooltip", "?"))
-                    tip = icon.get("tooltip", "")
-                    if tip and tip != name:
-                        lines.append(f"  • {name} — \"{tip}\"")
-                    else:
-                        lines.append(f"  • {name}")
-                return "\n".join(lines)
-        except Exception as e:
-            logger.debug("Bridge tray_get_icons failed: %s", e)
-
-    # PowerShell fallback: query tray window children
+    # PowerShell query for tray window children
     try:
         r = subprocess.run(
             [

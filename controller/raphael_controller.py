@@ -281,8 +281,8 @@ class RaphaelController(QObject):
 
         # ── Query actual system audio device state ──
         try:
-            from hybrid.bridge import CAudioDeviceState
-            audio_info = CAudioDeviceState.GetAudioState()
+            from modules.win32_native import get_audio_state
+            audio_info = get_audio_state()
             if audio_info:
                 mic_vol = 100
                 spk_vol = 100
@@ -1625,7 +1625,7 @@ class RaphaelController(QObject):
             # 4. Re-initialize LLMClient and ToolExecutor
             from orchestrator.core import LLMClient, ToolExecutor
             self.raphael.llm = LLMClient()
-            self.raphael.executor = ToolExecutor()
+            self.raphael.executor = ToolExecutor(confirmation_provider=self._request_confirmation)
 
             # 5. Reinitialize proactive check cooldowns/settings
             self.proactive_engine.set_enabled(config.PROACTIVE_ENABLED)

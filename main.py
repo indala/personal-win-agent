@@ -289,17 +289,12 @@ def main():
 
     validate_config()
 
-    # Pre-warm native bridge & SQLite WAL concurrently in background during splash rendering
+    # Pre-warm SQLite WAL concurrently in background during splash rendering
     def _prewarm_background():
         try:
             from memory.sqlite_store import MemoryStore
             store = MemoryStore()
             store._conn()
-        except Exception:
-            pass
-        try:
-            from hybrid.bridge import is_available
-            is_available()
         except Exception:
             pass
 

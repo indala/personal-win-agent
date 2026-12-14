@@ -1,7 +1,7 @@
 {
   "generated": "2026-07-25",
   "source": "OpenClaude integration manifest + vendor/gateway descriptors",
-  "total_providers": 37,
+  "total_providers": 41,
   "providers": [
     {
       "id": "gitlawb-opengateway",
@@ -391,6 +391,16 @@
       "api_key_env": null,
       "models": [
         "dynamic discovery"
+      ]
+    },
+    {
+      "id": "llamacpp",
+      "name": "llama.cpp (Local Server)",
+      "base_url": "http://127.0.0.1:8080/v1",
+      "default_model": "default",
+      "api_key_env": null,
+      "models": [
+        "dynamic discovery — fetched from /v1/models endpoint"
       ]
     },
     {

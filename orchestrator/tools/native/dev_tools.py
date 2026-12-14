@@ -150,7 +150,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "git_diff",
-                "description": "Inspect git diff of modified files or staged changes.",
+                "description": "Inspect git diff of modified working-tree files or staged changes in the repository.",
                 "parameters": {
                     "type": "object",
                     "properties": {

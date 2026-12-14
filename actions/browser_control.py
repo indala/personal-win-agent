@@ -239,28 +239,14 @@ def _detect_default_browser() -> str:
     """Detect the default web browser on the system."""
     try:
         if _OS == "Windows":
-            # Use C# bridge for registry access when available
-            prog_id = None
-            try:
-                from hybrid.bridge import CRegistryHelper as CsReg
-                from hybrid.bridge import is_available
-                if is_available():
-                    prog_id = CsReg.GetDefaultBrowserProgId()
-            except ImportError:
-                pass
-
-            if not prog_id:
-                # Fallback: direct winreg
-                import winreg
-                k = winreg.OpenKey(
-                    winreg.HKEY_CURRENT_USER,
-                    r"Software\Microsoft\Windows\Shell\Associations"
-                    r"\UrlAssociations\http\UserChoice",
-                )
-                prog_id = winreg.QueryValueEx(k, "ProgId")[0].lower()
-                winreg.CloseKey(k)
-
-            prog_id = prog_id.lower()
+            import winreg
+            k = winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\Shell\Associations"
+                r"\UrlAssociations\http\UserChoice",
+            )
+            prog_id = winreg.QueryValueEx(k, "ProgId")[0].lower()
+            winreg.CloseKey(k)
             for kw in ("edge", "firefox", "opera", "brave", "vivaldi", "chrome"):
                 if kw in prog_id:
                     return kw

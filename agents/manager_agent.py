@@ -58,8 +58,7 @@ class ManagerAgent(BaseAgent):
         if agent_context:
             system_msg += f"\n\n{agent_context}"
 
-        from orchestrator.tools import get_filtered_schemas
-        schemas = get_filtered_schemas(self.available_tools)
+        schemas = self.select_schemas(query)
 
         messages = [
             {"role": "system", "content": system_msg},

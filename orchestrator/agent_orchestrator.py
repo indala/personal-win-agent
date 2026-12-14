@@ -169,6 +169,126 @@ def route_to_agent(
         return agent_name, None
 
 
+# Agents safe for stateless MCP exposure (excludes librarian, manager, tool_manager)
+STATELESS_MCP_AGENTS: frozenset[str] = frozenset({
+    "researcher",
+    "coding",
+    "browser",
+    "desktop",
+    "executor",
+})
+
+
+def list_stateless_agents() -> list[dict]:
+    """Return metadata for built-in stateless agents and client-created MCP agent profiles."""
+    ensure_discovered()
+    from agents import _AGENT_REGISTRY
+    from orchestrator.mcp_agent_profiles import list_profiles
+
+    items: list[dict] = []
+    for name in sorted(STATELESS_MCP_AGENTS):
+        agent = _AGENT_REGISTRY.get(name)
+        if agent is None:
+            continue
+        items.append({
+            "name": name,
+            "kind": "builtin",
+            "description": str(getattr(agent, "description", "") or f"Raphael {name} agent"),
+        })
+
+    for prof in list_profiles():
+        items.append({
+            "name": prof["name"],
+            "kind": "profile",
+            "base_agent": prof.get("base_agent", "executor"),
+            "role": prof.get("role", ""),
+            "description": prof.get("instruction", ""),
+            "tips": prof.get("tips", []),
+            "version": prof.get("version", 1),
+        })
+    return items
+
+
+def run_agent_stateless(agent_name: str, query: str, *, use_cache: bool = True) -> str:
+    """Run a built-in or client-profiled Raphael agent in stateless, memory-free mode."""
+    ensure_discovered()
+    name = (agent_name or "").strip().lower()
+
+    from orchestrator.mcp_agent_profiles import get_profile
+
+    profile = get_profile(name)
+    if profile is not None:
+        base_name = str(profile.get("base_agent") or "executor").strip().lower()
+        if base_name not in STATELESS_MCP_AGENTS:
+            raise ValueError(
+                f"Profile '{name}' references disallowed base_agent '{base_name}'."
+            )
+        profile_version = int(profile.get("version", 1))
+        tips_block = (
+            "\n".join(f"- {t}" for t in profile.get("tips", []))
+            if profile.get("tips")
+            else "(none)"
+        )
+        effective_query = (
+            f"[Agent Profile: {name}]\n"
+            f"Role: {profile.get('role', '')}\n"
+            f"Instructions: {profile.get('instruction', '')}\n"
+            f"Tips:\n{tips_block}\n\n"
+            f"Task:\n{query}"
+        )
+        allowed_override = profile.get("allowed_tools") or None
+    elif name in STATELESS_MCP_AGENTS:
+        base_name = name
+        profile_version = 0
+        effective_query = query
+        allowed_override = None
+    else:
+        raise ValueError(
+            f"Agent '{agent_name}' is not available in stateless MCP mode. "
+            f"Available built-ins: {sorted(STATELESS_MCP_AGENTS)}"
+        )
+
+    from orchestrator.cache_manager import get_cache_manager
+
+    cache = get_cache_manager()
+    cache_key = hashlib.sha256(f"{name}:{profile_version}:{query}".encode()).hexdigest()[:24]
+    if use_cache:
+        cached = cache.get("mcp_agent", cache_key)
+        if cached is not None:
+            logger.debug("MCP agent cache HIT: %s (v%d)", name, profile_version)
+            return str(cached)
+
+    from agents import _AGENT_REGISTRY
+    from agents.base_agent import (
+        _STATELESS_BLOCKED_PREFIXES,
+        _STATELESS_BLOCKED_TOOLS,
+        stateless_agent_mode,
+    )
+    from orchestrator.agent_models import create_agent_llm
+    from orchestrator.core import ToolExecutor
+
+    agent = _AGENT_REGISTRY.get(base_name)
+    if agent is None:
+        raise ValueError(f"Agent '{base_name}' is not registered.")
+
+    executor = ToolExecutor(confirmation_provider=None)
+    executor.tool_map = {
+        tname: fn
+        for tname, fn in executor.tool_map.items()
+        if not tname.startswith(_STATELESS_BLOCKED_PREFIXES)
+        and tname not in _STATELESS_BLOCKED_TOOLS
+        and (allowed_override is None or tname in allowed_override)
+    }
+    agent_llm = create_agent_llm(base_name, query=effective_query)
+
+    with stateless_agent_mode():
+        result = agent.run(query=effective_query, llm=agent_llm, executor=executor)
+    out = str(result) if result is not None else ""
+    if use_cache and out:
+        cache.set("mcp_agent", cache_key, out, ttl_seconds=300)
+    return out
+
+
 def process_correction_for_agent(
     agent_name: str, original_query: str, correction_text: str
 ):

@@ -13,20 +13,10 @@ from pathlib import Path
 
 from modules import process_control as _proc
 from modules import services as _services
+from modules import win32_native as _win32
 
 # Suppress console windows when spawning console subprocesses from the GUI process
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-
-# Optional C# hybrid bridge
-try:
-    from hybrid.bridge import CShellHelper as CsShell
-    from hybrid.bridge import CEnvVarHelper as CsEnv
-    from hybrid.bridge import is_available
-    _CS_SHELL = is_available()
-    _CS_ENV = _CS_SHELL
-except ImportError:
-    _CS_SHELL = False
-    _CS_ENV = False
 
 logger = logging.getLogger(__name__)
 
@@ -160,62 +150,6 @@ def get_schemas() -> list[dict]:
                             "description": "Optional tool name to check (e.g., 'compress_pdf'). Omit to check all tools.",
                         }
                     },
-                },
-            },
-        },
-        {
-            "type": "function",
-            "function": {
-                "name": "show_capability_graph",
-                "description": "Show the dependency graph of all tools as a Mermaid.js diagram.",
-                "parameters": {
-                    "type": "object",
-                    "properties": {},
-                },
-            },
-        },
-        {
-            "type": "function",
-            "function": {
-                "name": "export_tool",
-                "description": "Package a generated tool into a .cap file for sharing. Only generated tools (from generated/production/) can be exported.",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "tool_name": {
-                            "type": "string",
-                            "description": "Name of the generated tool to export.",
-                        },
-                    },
-                    "required": ["tool_name"],
-                },
-            },
-        },
-        {
-            "type": "function",
-            "function": {
-                "name": "import_tool",
-                "description": "Install a tool from a .cap file. Validates dependencies and registers it.",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "cap_path": {
-                            "type": "string",
-                            "description": "Path to the .cap file to import.",
-                        },
-                    },
-                    "required": ["cap_path"],
-                },
-            },
-        },
-        {
-            "type": "function",
-            "function": {
-                "name": "list_marketplace",
-                "description": "List all available .cap files in the local marketplace directory.",
-                "parameters": {
-                    "type": "object",
-                    "properties": {},
                 },
             },
         },
@@ -371,30 +305,6 @@ def get_session_cost() -> str:
     return _cost()
 
 
-def show_capability_graph() -> str:
-    """Show the dependency graph of all tools."""
-    from tools_meta.graph import show_capability_graph as _graph
-    return _graph()
-
-
-def export_tool(tool_name: str) -> str:
-    """Export a generated tool to a .cap file."""
-    from tools_meta.marketplace import export_tool as _export
-    return _export(tool_name)
-
-
-def import_tool(cap_path: str) -> str:
-    """Install a tool from a .cap file."""
-    from tools_meta.marketplace import import_tool as _import
-    return _import(cap_path)
-
-
-def list_marketplace() -> str:
-    """List all .cap files in the marketplace."""
-    from tools_meta.marketplace import list_marketplace as _list
-    return _list()
-
-
 def _load_app_paths() -> dict[str, str]:
     """Load previously learned app paths from memory."""
     try:
@@ -548,17 +458,11 @@ def launch_app(app_name: str) -> str:
             if app_path.startswith("http"):
                 webbrowser.open(app_path)
                 return f"Opened {app_name} in browser."
-            if _CS_SHELL:
-                CsShell.Launch(app_path)
-            else:
-                subprocess.Popen([app_path])
+            subprocess.Popen([app_path])
             return f"Launched {app_name}."
         else:
             # Last resort — try as direct command
-            if _CS_SHELL:
-                CsShell.Launch(app_name)
-            else:
-                subprocess.Popen([app_name])
+            subprocess.Popen([app_name])
             return f"Attempted to launch {app_name}."
     except Exception as e:
         return f"Failed to launch {app_name}: {e}"
@@ -676,9 +580,7 @@ def env_get(name: str) -> str:
     if not name or not name.strip():
         return "Please provide an environment variable name."
     name = name.strip()
-    if not _CS_ENV:
-        return "C# bridge not available — cannot read environment variables"
-    value = CsEnv.Get(name)
+    value = _win32.get_user_env(name)
     if value is None:
         return f"Environment variable '{name}' is not set."
     return f"{name}={value}"
@@ -689,9 +591,7 @@ def env_set(name: str, value: str) -> str:
     if not name or not name.strip():
         return "Please provide an environment variable name."
     name = name.strip()
-    if not _CS_ENV:
-        return "C# bridge not available — cannot set environment variables"
-    err = CsEnv.Set(name, value)
+    err = _win32.set_user_env(name, value)
     if err:
         return f"Failed to set environment variable '{name}': {err}"
     if value == "":

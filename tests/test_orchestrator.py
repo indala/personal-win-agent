@@ -14,7 +14,7 @@ from unittest.mock import MagicMock, patch
 def test_tool_executor_has_correct_number():
     """ToolExecutor should have all tools registered."""
     executor = ToolExecutor()
-    assert len(executor.tool_map) == 173
+    assert len(executor.tool_map) == 190
 
 
 def test_tool_executor_has_expected_tools():
@@ -33,9 +33,6 @@ def test_tool_executor_has_expected_tools():
         "list_knowledge_files", "read_knowledge_file",
         "web_fetch",
         "list_agents", "delegate_to_agent", "delegate_parallel",
-        # Upstox analytics
-        "get_portfolio_holdings", "get_positions", "get_market_quote",
-        "get_historical_data", "get_portfolio_summary",
         # Raphael evolution
         "learn_from_feedback",
         # Agent performance
@@ -46,12 +43,6 @@ def test_tool_executor_has_expected_tools():
         "execute_workflow",
         "list_workflows",
         "generate_workflow",
-        # Capability graph
-        "show_capability_graph",
-        # Marketplace
-        "export_tool",
-        "import_tool",
-        "list_marketplace",
         # Goals
         "create_goal",
         "list_goals",
@@ -59,10 +50,8 @@ def test_tool_executor_has_expected_tools():
         "archive_goal",
         # File operations
         "read_file", "write_file", "edit_file",
-        "list_directory", "desktop_snapshot",
+        "list_directory",
         "get_clipboard_files",
-        # Email
-        "send_email", "read_inbox", "search_emails",
         # Agent / Tasks
         "spawn_agent", "list_tasks", "get_task_result",
         # UI tools
@@ -70,8 +59,7 @@ def test_tool_executor_has_expected_tools():
         "ui_get_explorer_selection", "ui_get_monitors",
         "ui_get_system_state",
         "ui_get_screen_size", "ui_double_click", "ui_scroll", "ui_scroll_at",
-        "ui_drag", "ui_smooth_move", "ui_move_relative",
-        "ui_mouse_down", "ui_mouse_up",
+        "ui_drag", "ui_smooth_move",
         # Window state & deep control (C# bridge)
         "ui_minimize_window", "ui_maximize_window", "ui_get_window_rect",
         "ui_move_window", "ui_resize_window",
@@ -128,6 +116,11 @@ def test_tool_executor_has_expected_tools():
         # Raphael Playground Tools
         "render_playground_chart", "render_playground_diagram",
         "render_playground_html", "clear_playground",
+        # Coding & workspace tools
+        "run_tests", "grep_search", "view_file", "find_files", "index_codebase",
+        "tree_directory", "replace_file_content", "get_active_window_info",
+        "get_code_outline", "read_file_range", "count_lines_of_code", "git_diff",
+        "run_linter", "scan_secrets", "git_status", "search_codebase", "query_json",
     }
     missing = expected - set(executor.tool_map.keys())
     extra = set(executor.tool_map.keys()) - expected

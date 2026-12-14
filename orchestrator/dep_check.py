@@ -12,7 +12,8 @@ CHECKS: list[dict] = [
     {"name": "python-docx", "module": "docx", "pip": "python-docx", "purpose": "Word documents"},
     {"name": "openpyxl", "module": "openpyxl", "pip": "openpyxl", "purpose": "Excel files"},
     {"name": "python-pptx", "module": "pptx", "pip": "python-pptx", "purpose": "PowerPoint files"},
-    {"name": "pypdf2", "module": "PyPDF2", "pip": "pypdf2", "purpose": "PDF processing"},
+    {"name": "pypdf", "module": "pypdf", "pip": "pypdf", "purpose": "PDF processing"},
+    {"name": "ddgs", "module": "ddgs", "pip": "ddgs", "purpose": "DuckDuckGo web search"},
     {"name": "edge-tts", "module": "edge_tts", "pip": "edge-tts", "purpose": "Edge TTS engine"},
 ]
 

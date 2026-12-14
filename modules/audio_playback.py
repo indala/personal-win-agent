@@ -1,41 +1,44 @@
 """Audio playback module.
 
-Plays local audio files via the C# MCI bridge (audio_play_mp3) and stops
-playback (audio_stop_all). Available only when the hybrid bridge is up.
+Plays local audio files via Windows MCI (winmm.dll) and stops playback.
 """
 
+import ctypes
 import logging
 
 logger = logging.getLogger(__name__)
 
-try:
-    from hybrid.bridge import CAudioPlayer, is_available
-    _CS_AUDIO = is_available()
-except ImportError:
-    _CS_AUDIO = False
+_ALIAS = "raphael_audio"
+
+
+def _mci(cmd: str) -> int:
+    return int(ctypes.windll.winmm.mciSendStringW(cmd, None, 0, 0))
 
 
 def play_file(path: str) -> bool:
-    """Play a local audio file via the C# MCI bridge. Returns True if launched."""
-    if not _CS_AUDIO:
-        logger.error("C# bridge not available — cannot play audio")
-        return False
+    """Play a local audio file via Windows MCI. Returns True if launched."""
     try:
-        CAudioPlayer.PlayMp3(path)
+        _mci(f"close {_ALIAS}")
+        err = _mci(f'open "{path}" type mpegvideo alias {_ALIAS}')
+        if err != 0:
+            logger.error("MCI open failed (code %d) for %s", err, path)
+            return False
+        err = _mci(f"play {_ALIAS}")
+        if err != 0:
+            logger.error("MCI play failed (code %d) for %s", err, path)
+            return False
         return True
     except Exception as e:
-        logger.error("C# PlayMp3 failed: %s", e)
+        logger.error("MCI play_file failed: %s", e)
         return False
 
 
 def stop() -> bool:
-    """Stop all C# MCI audio playback. Returns True if successful."""
-    if not _CS_AUDIO:
-        logger.warning("C# bridge not available — cannot stop audio")
-        return False
+    """Stop all MCI audio playback. Returns True if successful."""
     try:
-        CAudioPlayer.StopAll()
+        _mci(f"stop {_ALIAS}")
+        _mci(f"close {_ALIAS}")
         return True
     except Exception as e:
-        logger.error("C# StopAll failed: %s", e)
+        logger.error("MCI stop failed: %s", e)
         return False

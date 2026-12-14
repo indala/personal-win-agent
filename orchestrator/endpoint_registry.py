@@ -139,7 +139,11 @@ def _concurrent_health_probe(endpoints: list[Endpoint]) -> None:
             import httpx
             # Quick health probe: GET /v1/models or just connect test
             timeout = httpx.Timeout(connect=2.0, read=3.0, write=2.0, pool=1.0)
-            with httpx.Client(timeout=timeout, http2=True) as client:
+            try:
+                client = httpx.Client(timeout=timeout, http2=True)
+            except Exception:
+                client = httpx.Client(timeout=timeout, http2=False)
+            with client:
                 # Try models endpoint (most OpenAI-compatible servers support this)
                 models_url = f"{ep.base_url}/v1/models"
                 headers = {}

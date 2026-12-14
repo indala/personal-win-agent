@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 
 from agents import register
 from agents.base_agent import BaseAgent
-from orchestrator.tools import get_filtered_schemas
 
 if TYPE_CHECKING:
     from orchestrator.core import LLMClient, ToolExecutor
@@ -31,7 +30,7 @@ class BrowserAgent(BaseAgent):
     max_rounds = 8
 
     def run(self, query: str, llm: LLMClient, executor: ToolExecutor) -> str:
-        schemas = get_filtered_schemas(_BROWSER_TOOLS)
+        schemas = self.select_schemas(query)
 
         # Load evolved agent memory
         agent_context = self._load_agent_memory(query)

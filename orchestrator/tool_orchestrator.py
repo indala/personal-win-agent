@@ -10,11 +10,11 @@ import enum
 import logging
 import re
 import time
+from collections.abc import Sequence
 from typing import Any
 
 from orchestrator.tools import (
     PARALLEL_SAFE_TOOLS,
-    get_filtered_schemas,
     get_tool_schemas,
 )
 
@@ -29,9 +29,7 @@ class ToolDomain(str, enum.Enum):
     SYSTEM = "system"
     POWER = "power"
     WEB = "web"
-    EMAIL = "email"
     MEMORY = "memory"
-    TRADING = "trading"
     AGENTS = "agents"
     MCP = "mcp"
     GENERAL = "general"
@@ -122,7 +120,6 @@ DOMAIN_TOOL_MAP: dict[ToolDomain, tuple[str, ...]] = {
     ),
     ToolDomain.DESKTOP: (
         "desktop_snapshot_v2",
-        "desktop_snapshot",
         "get_active_window_info",
         "desktop_taskbar",
         "desktop_tray",
@@ -159,15 +156,9 @@ DOMAIN_TOOL_MAP: dict[ToolDomain, tuple[str, ...]] = {
         "ui_get_mouse_position",
         "ui_get_screen_size",
         "ui_get_system_state",
-        "ui_mouse_down",
-        "ui_mouse_up",
-        "ui_move_relative",
         "ui_scroll",
         "ui_scroll_at",
         "ui_smooth_move",
-        "key_is_pressed",
-        "caps_lock_state",
-        "num_lock_state",
         "monitor_get_dpi",
         "get_brightness",
         "set_brightness",
@@ -199,11 +190,6 @@ DOMAIN_TOOL_MAP: dict[ToolDomain, tuple[str, ...]] = {
         "browser_control",
         "search_online",
     ),
-    ToolDomain.EMAIL: (
-        "read_inbox",
-        "search_emails",
-        "send_email",
-    ),
     ToolDomain.MEMORY: (
         "recall_memory",
         "save_memory",
@@ -217,13 +203,6 @@ DOMAIN_TOOL_MAP: dict[ToolDomain, tuple[str, ...]] = {
         "archive_goal",
         "read_knowledge_file",
         "list_knowledge_files",
-    ),
-    ToolDomain.TRADING: (
-        "get_market_quote",
-        "get_historical_data",
-        "get_portfolio_holdings",
-        "get_portfolio_summary",
-        "get_positions",
     ),
     ToolDomain.AGENTS: (
         "spawn_agent",
@@ -243,10 +222,6 @@ DOMAIN_TOOL_MAP: dict[ToolDomain, tuple[str, ...]] = {
         "execute_workflow",
         "generate_workflow",
         "list_workflows",
-        "show_capability_graph",
-        "export_tool",
-        "import_tool",
-        "list_marketplace",
     ),
 }
 
@@ -279,20 +254,16 @@ DOMAIN_PATTERNS: dict[ToolDomain, re.Pattern] = {
         r"\b(search|find online|browse|website|url|http|weather|forecast|google|fetch|web)\b",
         re.IGNORECASE,
     ),
-    ToolDomain.EMAIL: re.compile(
-        r"\b(email|e-mail|mail|inbox|outlook|message|compose|sent)\b",
-        re.IGNORECASE,
-    ),
     ToolDomain.MEMORY: re.compile(
         r"\b(remember|memory|recall|forget|goal|target|knowledge|note)\b",
         re.IGNORECASE,
     ),
-    ToolDomain.TRADING: re.compile(
-        r"\b(stock|share|upstox|price|market|trade|buy|sell|portfolio|nifty|sensex)\b",
-        re.IGNORECASE,
-    ),
     ToolDomain.AGENTS: re.compile(
         r"\b(agent|subagent|delegate|spawn|background task|performance|worker)\b",
+        re.IGNORECASE,
+    ),
+    ToolDomain.MCP: re.compile(
+        r"\b(mcp|external tool|plugin|connector|server tool)\b",
         re.IGNORECASE,
     ),
 }
@@ -338,6 +309,163 @@ UNIVERSAL_CONTROL_TOOLS: tuple[str, ...] = (
 )
 
 
+_TOKEN_RE = re.compile(r"[a-z0-9]{3,}")
+
+
+def classify_query_domains(query: str) -> set[ToolDomain]:
+    """Classify user query into matching tool domains using keyword patterns."""
+    if not query or not query.strip():
+        return {ToolDomain.GENERAL}
+
+    matched: set[ToolDomain] = set()
+    for domain, pattern in DOMAIN_PATTERNS.items():
+        if pattern.search(query):
+            matched.add(domain)
+
+    return matched if matched else {ToolDomain.GENERAL}
+
+
+def _is_mcp_tool_relevant(
+    schema: dict[str, Any],
+    query: str,
+    domains: set[ToolDomain],
+) -> bool:
+    """Classify whether an ``mcp_*`` schema is relevant to the current query."""
+    if ToolDomain.MCP in domains:
+        return True
+    if not query or not query.strip():
+        return False
+
+    func = schema.get("function", {})
+    name = str(func.get("name", ""))
+    desc = str(func.get("description", ""))
+
+    query_tokens = set(_TOKEN_RE.findall(query.lower()))
+    if not query_tokens:
+        return False
+
+    # Strip leading 'mcp_' server prefix noise and compare name/description tokens
+    trimmed_name = name[4:] if name.startswith("mcp_") else name
+    tool_tokens = set(_TOKEN_RE.findall(f"{trimmed_name.replace('_', ' ')} {desc}".lower()))
+    tool_tokens.discard("mcp")
+    return bool(query_tokens & tool_tokens)
+
+
+def select_tool_schemas(
+    *,
+    query: str = "",
+    allowlist: Sequence[str] | None = None,
+    allow_all: bool = False,
+    include_mcp: bool | None = None,
+    mcp_allowlist: Sequence[str] | None = None,
+    extra_schemas: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """Unified schema selection for orchestrator, internal agents, and MCP export.
+
+    - ``allow_all=True`` is an explicit opt-in for broad access (all registered schemas).
+    - ``allowlist`` restricts selection to an explicit list of tool names (an empty
+      ``allowlist=[]`` yields ``[]``, never all tools).
+    - ``mcp_allowlist`` acts as a restriction (filter) on ``mcp_*`` schemas across
+      every mode: when supplied, only ``mcp_*`` names in ``mcp_allowlist`` can be
+      selected.
+    - Otherwise, selects schemas by query/domain classification without
+      unconditional ``mcp_*`` injection.
+    """
+    all_schemas = get_tool_schemas()
+    mcp_allow_set = set(mcp_allowlist) if mcp_allowlist is not None else None
+
+    if allow_all:
+        selected = list(all_schemas)
+    elif allowlist is not None:
+        allow_set = set(allowlist)
+        selected = [s for s in all_schemas if s["function"]["name"] in allow_set]
+        if include_mcp is True:
+            existing = {s["function"]["name"] for s in selected}
+            for s in all_schemas:
+                name = s["function"]["name"]
+                if name.startswith("mcp_") and name not in existing:
+                    selected.append(s)
+    else:
+        domains = classify_query_domains(query)
+        tool_names: set[str] = set()
+
+        if ToolDomain.GENERAL in domains or len(domains) > 4:
+            tool_names.update(CORE_FALLBACK_TOOLS)
+        else:
+            for d in domains:
+                tool_names.update(DOMAIN_TOOL_MAP.get(d, ()))
+
+        tool_names.update(UNIVERSAL_CONTROL_TOOLS)
+
+        if include_mcp is True:
+            tool_names.update(
+                s["function"]["name"]
+                for s in all_schemas
+                if s["function"]["name"].startswith("mcp_")
+            )
+        elif include_mcp is None:
+            tool_names.update(
+                s["function"]["name"]
+                for s in all_schemas
+                if s["function"]["name"].startswith("mcp_")
+                and _is_mcp_tool_relevant(s, query, domains)
+            )
+
+        selected = [s for s in all_schemas if s["function"]["name"] in tool_names]
+
+        logger.debug(
+            "ToolOrchestrator: domains=%s -> %d tool schema(s) selected (out of %d)",
+            [d.value for d in domains],
+            len(selected),
+            len(all_schemas),
+        )
+
+    if extra_schemas:
+        existing_names = {s["function"]["name"] for s in selected}
+        for extra in extra_schemas:
+            extra_name = extra.get("function", {}).get("name")
+            if extra_name and extra_name not in existing_names:
+                selected.append(extra)
+                existing_names.add(extra_name)
+
+    if include_mcp is False:
+        selected = [
+            s for s in selected if not str(s.get("function", {}).get("name", "")).startswith("mcp_")
+        ]
+    elif mcp_allow_set is not None:
+        selected = [
+            s
+            for s in selected
+            if not str(s.get("function", {}).get("name", "")).startswith("mcp_")
+            or s["function"]["name"] in mcp_allow_set
+        ]
+
+    # Prevent mws <-> Raphael circular calls and native tool shadow duplicates
+    native_names = {
+        str(s.get("function", {}).get("name", ""))
+        for s in selected
+        if not str(s.get("function", {}).get("name", "")).startswith("mcp_")
+    }
+    _mws_raphael_markers = (
+        "mcp_mws_raphael_",
+        "mcp_mws_search_raphael_tools",
+        "mcp_mws_describe_raphael_tool",
+        "mcp_mws_call_raphael_tool",
+        "mcp_mws_list_raphael_agents",
+        "mcp_mws_run_raphael_agent",
+    )
+    filtered: list[dict[str, Any]] = []
+    for s in selected:
+        sname = str(s.get("function", {}).get("name", ""))
+        if sname.startswith(_mws_raphael_markers):
+            continue
+        if sname.startswith("mcp_mws_") and sname[len("mcp_mws_"):] in native_names:
+            continue
+        filtered.append(s)
+
+    return filtered
+
+
 class ToolOrchestrator:
     """Manages tool routing, intent classification, schema filtering, and execution health."""
 
@@ -346,63 +474,33 @@ class ToolOrchestrator:
 
     def classify_query(self, query: str) -> set[ToolDomain]:
         """Classify user query into matching tool domains using keyword patterns."""
-        if not query or not query.strip():
-            return {ToolDomain.GENERAL}
+        return classify_query_domains(query)
 
-        matched: set[ToolDomain] = set()
-        for domain, pattern in DOMAIN_PATTERNS.items():
-            if pattern.search(query):
-                matched.add(domain)
-
-        return matched if matched else {ToolDomain.GENERAL}
+    def select_schemas(
+        self,
+        *,
+        query: str = "",
+        allowlist: Sequence[str] | None = None,
+        allow_all: bool = False,
+        include_mcp: bool | None = None,
+        mcp_allowlist: Sequence[str] | None = None,
+        extra_schemas: list[dict[str, Any]] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Delegate to the unified ``select_tool_schemas`` selector."""
+        return select_tool_schemas(
+            query=query,
+            allowlist=allowlist,
+            allow_all=allow_all,
+            include_mcp=include_mcp,
+            mcp_allowlist=mcp_allowlist,
+            extra_schemas=extra_schemas,
+        )
 
     def get_filtered_schemas(
         self, query: str, extra_schemas: list[dict[str, Any]] | None = None
     ) -> list[dict[str, Any]]:
-        """Return tool schemas filtered to matching query domains.
-
-        Reduces prompt size from 60+ schemas to ~5-15 relevant schemas.
-        """
-        domains = self.classify_query(query)
-        tool_names: set[str] = set()
-
-        if ToolDomain.GENERAL in domains or len(domains) > 4:
-            # Broad query — use curated core fallback tools
-            tool_names.update(CORE_FALLBACK_TOOLS)
-        else:
-            for d in domains:
-                tool_names.update(DOMAIN_TOOL_MAP.get(d, ()))
-
-        # Always include essential system control tools
-        tool_names.update(UNIVERSAL_CONTROL_TOOLS)
-
-        # Also include all active MCP tool names if MCP tools exist
-        all_schemas = get_tool_schemas()
-        mcp_names = {
-            s["function"]["name"]
-            for s in all_schemas
-            if s["function"]["name"].startswith("mcp_")
-        }
-        tool_names.update(mcp_names)
-
-        # Retrieve filtered schemas
-        filtered = get_filtered_schemas(list(tool_names))
-
-        # Add any dynamically injected runtime schemas
-        if extra_schemas:
-            existing_names = {s["function"]["name"] for s in filtered}
-            for extra in extra_schemas:
-                if extra.get("function", {}).get("name") not in existing_names:
-                    filtered.append(extra)
-
-        logger.debug(
-            "ToolOrchestrator: domains=%s -> %d tool schema(s) selected (out of %d)",
-            [d.value for d in domains],
-            len(filtered),
-            len(all_schemas),
-        )
-
-        return filtered
+        """Return tool schemas filtered to matching query domains."""
+        return select_tool_schemas(query=query, extra_schemas=extra_schemas)
 
     def is_parallel_safe(self, tool_name: str) -> bool:
         """Check if a tool is read-only and safe for parallel execution."""

@@ -63,9 +63,7 @@ _SECTION_MAP: dict[str, str] = {
     "LLM_READ_TIMEOUT": "general",
     "LLM_CONNECT_TIMEOUT": "general",
     "LLM_RETRY_BACKOFF": "general",
-    "EMAIL_USER": "tools",
-    "EMAIL_PASSWORD": "tools",
-    "UPSTOX_ANALYTICS_API": "tools",
+    "MCP_SERVERS": "mcp",
 }
 
 
@@ -145,7 +143,7 @@ def _toml_value(key: str, val: Any) -> str:
 def _to_toml_key(upper_key: str) -> str:
     prefix_map = [
         "LLM_", "STT_", "TTS_", "BACKGROUND_", "PROACTIVE_", "MAX_",
-        "CODING_", "UPSTOX_",
+        "CODING_",
     ]
     result = upper_key
     for prefix in prefix_map:

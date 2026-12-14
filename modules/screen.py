@@ -1,7 +1,6 @@
 """
 Screen capture module.
-Captures screenshots and performs OCR for UI understanding.
-Uses C# GDI BitBlt for primary screen capture, falling back to mss.
+Captures screenshots and performs OCR for UI understanding using mss / Pillow.
 """
 
 import logging
@@ -11,13 +10,6 @@ from pathlib import Path
 from PIL import Image
 
 logger = logging.getLogger(__name__)
-
-# Optional C# hybrid bridge
-try:
-    from hybrid.bridge import CScreenCapture as CsScr, is_available
-    _CS_SCR = is_available()
-except ImportError:
-    _CS_SCR = False
 
 
 def capture_screen(output_path: str | None = None) -> str:
@@ -37,16 +29,6 @@ def capture_screen(output_path: str | None = None) -> str:
     if not output_path:
         output_path = str(output_dir / "screen.png")
 
-    # Try C# BitBlt first (faster, more reliable)
-    if _CS_SCR:
-        try:
-            png_bytes = CsScr.CapturePrimaryScreen()
-            if png_bytes:
-                Path(output_path).write_bytes(png_bytes)
-                return output_path
-        except Exception as e:
-            logger.warning("C# capture failed: %s, falling back to mss", e)
-    # Fall back to mss
     import mss
     try:
         with mss.MSS() as sct:
@@ -63,15 +45,7 @@ def capture_region(left: int, top: int, width: int, height: int) -> Image.Image:
     Returns:
         PIL Image of the specified region.
     """
-    # For region capture, grab full screen via C# and crop
-    if _CS_SCR:
-        try:
-            png_bytes = CsScr.CapturePrimaryScreen()
-            if png_bytes:
-                full = Image.open(BytesIO(png_bytes))
-                return full.crop((left, top, left + width, top + height))
-        except Exception as e:
-            logger.warning("C# region capture failed: %s, falling back to mss", e)
+    import mss
     with mss.mss() as sct:
         monitor = {"left": left, "top": top, "width": width, "height": height}
         screenshot = sct.grab(monitor)
@@ -109,28 +83,18 @@ def get_screen_frame_bytes(
     if use_cache and _last_frame_bytes is not None and (now - _last_frame_time) < _FRAME_CACHE_TTL:
         return _last_frame_bytes, "image/jpeg"
 
-    # Try C# BitBlt primary screen
     raw_img: Image.Image | None = None
-    if _CS_SCR:
-        try:
-            png_bytes = CsScr.CapturePrimaryScreen()
-            if png_bytes:
-                raw_img = Image.open(BytesIO(png_bytes)).convert("RGB")
-        except Exception as e:
-            logger.debug("C# fast capture failed: %s", e)
-
-    if raw_img is None:
-        try:
-            import mss
-            with mss.mss() as sct:
-                monitors = sct.monitors
-                target = monitors[1] if len(monitors) > 1 else monitors[0]
-                shot = sct.grab(target)
-                raw_img = Image.frombytes("RGB", shot.size, shot.rgb)
-        except Exception as e:
-            logger.warning("MSS fast capture failed: %s, falling back to PIL ImageGrab", e)
-            from PIL import ImageGrab
-            raw_img = ImageGrab.grab().convert("RGB")
+    try:
+        import mss
+        with mss.mss() as sct:
+            monitors = sct.monitors
+            target = monitors[1] if len(monitors) > 1 else monitors[0]
+            shot = sct.grab(target)
+            raw_img = Image.frombytes("RGB", shot.size, shot.rgb)
+    except Exception as e:
+        logger.warning("MSS fast capture failed: %s, falling back to PIL ImageGrab", e)
+        from PIL import ImageGrab
+        raw_img = ImageGrab.grab().convert("RGB")
 
     raw_img.thumbnail((max_w, max_h), Image.Resampling.BILINEAR)
     buf = BytesIO()

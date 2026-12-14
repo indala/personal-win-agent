@@ -48,7 +48,6 @@ class SystemPromptBuilder:
             "Files",
             ("edit_file", "write_file", "read_file", "process_file", "save_output"),
         ),
-        ("Email", ("read_inbox", "search_emails", "send_email")),
         ("Vision", ("analyze_image",)),
         ("Browser", ("browser_control",)),
         (
@@ -284,7 +283,7 @@ class SystemPromptBuilder:
             "• KEYBOARD SHORTCUTS: Always use `ui_hotkey(keys=['win', 'shift', 's'])` for keyboard shortcut combinations (Win+Shift+S, Ctrl+C, Alt+Tab, Win+R). Never call `ui_press_key` sequentially for combinations.\n"
             "• MOUSE ACTIONS: Use `ui_click` to click, `ui_drag(x1, y1, x2, y2)` to drag-and-select. NEVER pass mouse commands to `ui_press_key`.\n"
             "• State uncertainty clearly rather than guessing.\n"
-            "• INTERRUPT REVERIFY: If user interrupts mid-task, call `desktop_snapshot` "
+            "• INTERRUPT REVERIFY: If user interrupts mid-task, call `desktop_snapshot_v2` "
             "before continuing — coordinates/windows may have changed."
         )
 

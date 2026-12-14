@@ -11,64 +11,149 @@ import logging
 import os
 import pkgutil
 from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
+
+@dataclass(frozen=True)
+class ToolRegistration:
+    """Explicitly registered tool entry binding a schema to its owning callable."""
+
+    name: str
+    schema: dict[str, Any]
+    func: Callable[..., Any]
+    module_name: str
+    kind: str  # "native" | "generated"
+
+
 _TOOL_MODULES: list = []
+_TOOL_ENTRIES: dict[str, ToolRegistration] = {}
 _TOOL_MAP: dict[str, Callable] = {}
 _filtered_schema_cache: dict[tuple[str, ...], list[dict]] = {}
 _tools_initialized: bool = False
 _tool_registry_version: int = 0
+_loaded_native_modules: set[str] = set()
+_loaded_generated_modules: set[str] = set()
+_failed_modules: dict[str, str] = {}
+_registry_diagnostics: list[str] = []
 
 _NATIVE_MODULE_NAMES = [
     "memory", "clipboard", "system", "tts", "chart", "web", "files",
     "browser", "ui", "screen", "weather", "background_tools", "knowledge",
-    "web_fetch", "delegation", "upstox", "playground_tools", "goals",
-    "music", "music_player_tools", "email", "agent", "desktop", "audio", "power",
+    "web_fetch", "delegation", "playground_tools", "goals",
+    "music", "music_player_tools", "agent", "desktop", "audio", "power",
     "dev_tools",
 ]
 
 
-def _register(module):
-    """Register a tool module — collects its schemas and tool functions."""
+def _record_diagnostic(message: str) -> None:
+    """Record a unique registry diagnostic and log a warning."""
+    if message not in _registry_diagnostics:
+        _registry_diagnostics.append(message)
+        logger.warning(message)
+
+
+def _register(module, *, kind: str = "native"):
+    """Register a tool module explicitly from its declared schemas."""
+    mod_name = getattr(module, "__name__", str(module))
     if module not in _TOOL_MODULES:
         _TOOL_MODULES.append(module)
-    for name in dir(module):
-        obj = getattr(module, name)
-        if callable(obj) and not name.startswith("_"):
-            _TOOL_MAP[name] = obj
+
+    get_schemas_fn = getattr(module, "get_schemas", None)
+    if not callable(get_schemas_fn):
+        _record_diagnostic(f"MISSING_GET_SCHEMAS: module '{mod_name}' has no callable get_schemas()")
+        return
+
+    raw_schemas = get_schemas_fn()
+    for raw in raw_schemas:
+        func_schema = raw.get("function") if isinstance(raw, dict) else None
+        if func_schema is not None:
+            normalized = normalize_tool_schema(func_schema)
+            wrapped = raw
+        else:
+            normalized = normalize_tool_schema(raw)
+            wrapped = {"type": "function", "function": raw} if normalized is not None else None
+
+        if normalized is None or wrapped is None:
+            _record_diagnostic(
+                f"MALFORMED_SCHEMA: skipping malformed schema in '{mod_name}': {str(raw)[:120]}"
+            )
+            continue
+
+        tool_name = normalized["name"]
+        if tool_name in _TOOL_ENTRIES:
+            existing = _TOOL_ENTRIES[tool_name]
+            _record_diagnostic(
+                f"DUPLICATE_SCHEMA: '{tool_name}' in '{mod_name}' collides with "
+                f"already-registered '{existing.module_name}'; keeping '{existing.module_name}'"
+            )
+            continue
+
+        func = getattr(module, tool_name, None)
+        if not callable(func):
+            _record_diagnostic(
+                f"MISSING_CALLABLE: schema '{tool_name}' in '{mod_name}' has no matching "
+                f"callable '{mod_name}.{tool_name}'"
+            )
+            continue
+
+        _TOOL_ENTRIES[tool_name] = ToolRegistration(
+            name=tool_name,
+            schema=wrapped,
+            func=func,
+            module_name=mod_name,
+            kind=kind,
+        )
+        _TOOL_MAP[tool_name] = func
 
 
 def _ensure_tools_loaded():
-    """Lazily import native and generated production tool modules if not already loaded."""
+    """Lazily import native and generated production tool modules with retry on failure."""
     global _tools_initialized
-    if _tools_initialized:
+    if _tools_initialized and not _failed_modules:
         return
-    _tools_initialized = True
 
     # ── Native Tools ──
     for mod_name in _NATIVE_MODULE_NAMES:
+        if mod_name in _loaded_native_modules:
+            continue
+        full_name = f"{__name__}.native.{mod_name}"
         try:
             mod = importlib.import_module(f".native.{mod_name}", __name__)
             globals()[f"_mod_{mod_name}"] = mod
-            _register(mod)
+            _register(mod, kind="native")
+            _loaded_native_modules.add(mod_name)
+            _failed_modules.pop(full_name, None)
         except Exception as e:
+            _failed_modules[full_name] = str(e)
             logger.warning("Native tool module '%s' failed to load: %s", mod_name, e)
 
     # ── Generated Tools ──
+    gen_pkg_key = f"{__name__}.generated.production"
     try:
         from .generated import production as _gen_prod_pkg
+        _failed_modules.pop(gen_pkg_key, None)
         for _importer, _modname, _ispkg in pkgutil.iter_modules(
             _gen_prod_pkg.__path__, _gen_prod_pkg.__name__ + "."
         ):
+            if _modname in _loaded_generated_modules:
+                continue
             try:
                 _mod = importlib.import_module(_modname)
-                _register(_mod)
+                _register(_mod, kind="generated")
+                _loaded_generated_modules.add(_modname)
+                _failed_modules.pop(_modname, None)
                 logger.debug("Loaded generated tool: %s", _modname)
             except Exception as e:
+                _failed_modules[_modname] = str(e)
                 logger.warning("Generated tool '%s' failed to load: %s", _modname, e)
     except Exception as e:
+        _failed_modules[gen_pkg_key] = str(e)
         logger.warning("Generated production package search failed: %s", e)
+
+    _tools_initialized = len(_failed_modules) == 0
 
 
 # Check environment variable escape hatch
@@ -80,40 +165,63 @@ if _EAGER_ENV in ("1", "true", "yes", "on"):
 # ── MCP Tool Integration ──
 _mcp_schemas: list[dict] | None = None
 _mcp_tool_map: dict[str, Callable] | None = None
+_mcp_all_initialized: bool = False
+_mcp_generation: int = 0
 _mcp_manager = None
+
+
+def are_mcp_tools_initialized() -> bool:
+    """Return True when MCP tool discovery has completed for all configured servers."""
+    return _mcp_all_initialized
+
+
+def get_mcp_generation() -> int:
+    """Monotonic counter incremented whenever MCP tool schemas/maps change."""
+    return _mcp_generation
 
 
 def _load_mcp_tools():
     """Fetch MCP tool schemas and functions from configured servers."""
-    global _mcp_schemas, _mcp_tool_map, _mcp_manager
-    if _mcp_schemas is not None:
+    global _mcp_schemas, _mcp_tool_map, _mcp_all_initialized, _mcp_generation, _mcp_manager
+    if _mcp_schemas is not None and _mcp_all_initialized:
         return
     try:
         from orchestrator.mcp.mcp_tools import MCPManager
         if _mcp_manager is None:
             _mcp_manager = MCPManager()
-        _mcp_schemas = _mcp_manager.get_all_schemas()
-        _mcp_tool_map = _mcp_manager.get_tool_map()
+        new_schemas = _mcp_manager.get_all_schemas()
+        new_tool_map = _mcp_manager.get_tool_map()
+        prev_names = set((_mcp_tool_map or {}).keys())
+        new_names = set(new_tool_map.keys())
+        if _mcp_schemas != new_schemas or prev_names != new_names:
+            _mcp_generation += 1
+        _mcp_schemas = new_schemas
+        _mcp_tool_map = new_tool_map
+        _mcp_all_initialized = _mcp_manager.all_initialized()
         if _mcp_schemas:
             logger.info("MCP: %d tool(s) loaded from server(s)", len(_mcp_schemas))
     except ImportError:
         _mcp_schemas = []
         _mcp_tool_map = {}
+        _mcp_all_initialized = True
     except Exception as e:
         logger.warning("MCP tools failed to load: %s", e)
-        _mcp_schemas = []
-        _mcp_tool_map = {}
+        _mcp_schemas = _mcp_schemas or []
+        _mcp_tool_map = _mcp_tool_map or {}
+        _mcp_all_initialized = False
 
 
 def reset_mcp_tools():
     """Close active connections and clear cached tools for reload."""
-    global _mcp_schemas, _mcp_tool_map, _mcp_manager
+    global _mcp_schemas, _mcp_tool_map, _mcp_all_initialized, _mcp_generation, _mcp_manager
     if _mcp_manager is not None:
         with contextlib.suppress(Exception):
             _mcp_manager.close()
         _mcp_manager = None
     _mcp_schemas = None
     _mcp_tool_map = None
+    _mcp_all_initialized = False
+    _mcp_generation += 1
 
 
 # ── Parallel-safe tools ────────────────────────────────────────────
@@ -151,9 +259,6 @@ PARALLEL_SAFE_TOOLS: set[str] = {
     "desktop_environment",
     "service_list", "env_get",
 
-    # Keyboard State (read-only)
-    "key_is_pressed", "caps_lock_state", "num_lock_state",
-
     # Monitor Info (read-only)
     "monitor_get_dpi", "get_brightness",
     "recycle_bin_get",
@@ -163,9 +268,6 @@ PARALLEL_SAFE_TOOLS: set[str] = {
 
     # Music (read-only playlist/song data, not playback control)
     "list_local_songs",
-
-    # Email (read-only)
-    "read_inbox", "search_emails",
 }
 
 
@@ -183,33 +285,11 @@ def normalize_tool_schema(schema: object) -> dict | None:
 
 
 def get_tool_schemas() -> list[dict]:
-    """Return aggregated JSON schemas from all tool modules + MCP servers."""
+    """Return aggregated JSON schemas from all explicitly registered tool modules + MCP servers."""
     _ensure_tools_loaded()
     _load_mcp_tools()
     schemas = list(_mcp_schemas or [])
-    for mod in _TOOL_MODULES:
-        try:
-            raw_schemas = mod.get_schemas()
-            for raw in raw_schemas:
-                func = raw.get("function") if isinstance(raw, dict) else None
-                if func is not None:
-                    if normalize_tool_schema(func) is None:
-                        logger.warning(
-                            "Skipping malformed schema from %s (missing 'name'): %s",
-                            mod.__name__, str(raw)[:120],
-                        )
-                        continue
-                    schemas.append(raw)
-                else:
-                    if normalize_tool_schema(raw) is None:
-                        logger.warning(
-                            "Skipping malformed bare schema from %s: %s",
-                            mod.__name__, str(raw)[:120],
-                        )
-                        continue
-                    schemas.append({"type": "function", "function": raw})
-        except Exception as e:
-            logger.error("Failed to load schemas from %s: %s", getattr(mod, "__name__", str(mod)), e)
+    schemas.extend(entry.schema for entry in _TOOL_ENTRIES.values())
     return schemas
 
 
@@ -230,19 +310,42 @@ def get_tool_map() -> dict[str, Callable]:
     """Return the complete tool name → function map (native + generated + MCP)."""
     _ensure_tools_loaded()
     _load_mcp_tools()
-    schema_names = {s["function"]["name"] for s in get_tool_schemas()}
-    tool_map = {name: func for name, func in _TOOL_MAP.items() if name in schema_names}
+    tool_map: dict[str, Callable] = {name: entry.func for name, entry in _TOOL_ENTRIES.items()}
     if _mcp_tool_map:
         tool_map.update(_mcp_tool_map)
     return tool_map
 
 
+def get_tool_registrations() -> dict[str, ToolRegistration]:
+    """Return a copy of the explicit tool registration manifest (native + generated)."""
+    _ensure_tools_loaded()
+    return dict(_TOOL_ENTRIES)
+
+
+def get_registry_diagnostics() -> dict[str, Any]:
+    """Return registry load status, module failures, and schema/callable collision diagnostics."""
+    _ensure_tools_loaded()
+    return {
+        "initialized": _tools_initialized,
+        "registered_count": len(_TOOL_ENTRIES),
+        "loaded_native_count": len(_loaded_native_modules),
+        "loaded_generated_count": len(_loaded_generated_modules),
+        "failed_modules": dict(_failed_modules),
+        "diagnostics": list(_registry_diagnostics),
+    }
+
+
 def invalidate_tool_cache():
     """Clear schema caches and tool map state."""
-    global _tools_initialized, _filtered_schema_cache, _TOOL_MODULES, _TOOL_MAP
+    global _tools_initialized
     _filtered_schema_cache.clear()
     _TOOL_MODULES.clear()
+    _TOOL_ENTRIES.clear()
     _TOOL_MAP.clear()
+    _loaded_native_modules.clear()
+    _loaded_generated_modules.clear()
+    _failed_modules.clear()
+    _registry_diagnostics.clear()
     _tools_initialized = False
     reset_mcp_tools()
 
@@ -264,7 +367,7 @@ def reload_tools():
 
 def get_tool_registry_version() -> int:
     """Get the current tool registry version (Task 9).
-    
+
     Used by CacheManager to invalidate caches when tools are reloaded.
     Increments each time reload_tools() is called.
     """
@@ -284,8 +387,11 @@ def __getattr__(name: str):
 
 
 __all__ = [
+    "ToolRegistration",
     "get_filtered_schemas",
+    "get_registry_diagnostics",
     "get_tool_map",
+    "get_tool_registrations",
     "get_tool_registry_version",
     "get_tool_schemas",
     "invalidate_tool_cache",

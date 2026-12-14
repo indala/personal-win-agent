@@ -39,10 +39,6 @@ def test_specific_agent_role_alignments():
     assert "run_tests" in coding.available_tools
     assert "run_linter" in coding.available_tools
 
-    analytics = _AGENT_REGISTRY["analytics"]
-    assert "generate_chart" in analytics.available_tools
-    assert "get_portfolio_summary" in analytics.available_tools
-
     desktop = _AGENT_REGISTRY["desktop"]
     assert "get_active_window_info" in desktop.available_tools
     assert "ui_minimize_window" in desktop.available_tools

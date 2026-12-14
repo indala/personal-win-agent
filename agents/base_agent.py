@@ -13,10 +13,36 @@ Agents now have evolution hooks (agent memory):
 """
 
 from abc import ABC, abstractmethod
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import TYPE_CHECKING, ClassVar
 
 if TYPE_CHECKING:
     from orchestrator.core import LLMClient, ToolExecutor
+
+_stateless_agent_mode: ContextVar[bool] = ContextVar("_stateless_agent_mode", default=False)
+
+# Tools stripped from stateless MCP agent runs (no user memory, no knowledge store, no nested delegation)
+_STATELESS_BLOCKED_PREFIXES = ("memory_", "knowledge_", "mcp_")
+_STATELESS_BLOCKED_TOOLS = frozenset({
+    "remember", "recall", "forget", "list_agents", "delegate_to_agent",
+    "delegate_background", "delegate_parallel", "check_task",
+})
+
+
+def is_stateless_agent_mode() -> bool:
+    """Return True when the current execution context is a stateless MCP agent call."""
+    return _stateless_agent_mode.get()
+
+
+@contextmanager
+def stateless_agent_mode():
+    """Run an agent without loading/writing user/agent memory or calling MCP tools."""
+    token = _stateless_agent_mode.set(True)
+    try:
+        yield
+    finally:
+        _stateless_agent_mode.reset(token)
 
 
 class BaseAgent(ABC):
@@ -24,7 +50,8 @@ class BaseAgent(ABC):
 
     name: str = ""
     description: str = ""
-    available_tools: ClassVar[list[str]] = []  # [] means ALL tools are available
+    available_tools: ClassVar[list[str]] = []
+    allow_all_tools: ClassVar[bool] = False  # Explicit opt-in for broad tool access
     max_rounds: int = 8
 
     # Delegation tools made available to every agent automatically
@@ -37,6 +64,32 @@ class BaseAgent(ABC):
             for dt in cls._DELEGATION_TOOLS:
                 if dt not in cls.available_tools:
                     cls.available_tools = [*cls.available_tools, dt]
+
+    def select_schemas(self, query: str = "") -> list[dict]:
+        """Select tool schemas for this agent via the unified schema selector."""
+        from orchestrator.tool_orchestrator import select_tool_schemas
+
+        stateless = is_stateless_agent_mode()
+        include_mcp = False if stateless else None
+
+        if self.allow_all_tools:
+            schemas = select_tool_schemas(query=query, allow_all=True, include_mcp=include_mcp)
+        elif self.available_tools:
+            schemas = select_tool_schemas(
+                query=query, allowlist=self.available_tools, include_mcp=include_mcp
+            )
+        else:
+            schemas = select_tool_schemas(query=query, include_mcp=include_mcp)
+
+        if not stateless:
+            return schemas
+        return [
+            s
+            for s in schemas
+            if (name := (s.get("function") or {}).get("name", ""))
+            and not name.startswith(_STATELESS_BLOCKED_PREFIXES)
+            and name not in _STATELESS_BLOCKED_TOOLS
+        ]
 
     def can_handle(self, query: str) -> float:
         """
@@ -130,6 +183,8 @@ class BaseAgent(ABC):
         Injected into the agent's system prompt before execution
         so the agent benefits from past learnings.
         """
+        if is_stateless_agent_mode():
+            return ""
         try:
             from memory.agent_memory import get_context
             return get_context(self.name, query)
@@ -140,6 +195,8 @@ class BaseAgent(ABC):
         self, query: str, tools_used: list[str], outcome: str = "completed"
     ):
         """Log this interaction to agent memory for future learning."""
+        if is_stateless_agent_mode():
+            return
         try:
             from memory.agent_memory import record_interaction
             record_interaction(self.name, query, tools_used, outcome)
@@ -174,8 +231,14 @@ class BaseAgent(ABC):
 
     def get_capabilities(self) -> dict:
         """Return a description of this agent's capabilities for other agents."""
+        if self.allow_all_tools:
+            tools_desc = ["*"]
+        elif self.available_tools:
+            tools_desc = list(self.available_tools)
+        else:
+            tools_desc = ["query_filtered"]
         return {
             "name": self.name,
             "description": self.description,
-            "available_tools": list(self.available_tools) if self.available_tools else ["*"],
+            "available_tools": tools_desc,
         }

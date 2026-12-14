@@ -46,6 +46,17 @@ class ModelStateManager:
         self._backoff_base_seconds = 2
         self._max_backoff_seconds = 600
 
+    def _ensure_endpoint(self, endpoint: str, model: str = "") -> EndpointState:
+        """Return existing EndpointState or lazily register a new one."""
+        ep = self._endpoints.get(endpoint)
+        if ep is None:
+            ep = EndpointState(
+                name=endpoint,
+                model_priority=[model] if model else [],
+            )
+            self._endpoints[endpoint] = ep
+        return ep
+
     def register_endpoint(self, name: str, model_priority: list[str]) -> None:
         """Register a new endpoint with initial model priority."""
         with self._lock:
@@ -55,12 +66,43 @@ class ModelStateManager:
             )
             logger.info("Model state: registered endpoint '%s' (%d models)", name, len(model_priority))
 
-    def record_success(self, endpoint: str, model: str) -> None:
-        """Record a successful model call."""
+    def is_available(self, endpoint: str) -> bool:
+        """Return True if *endpoint* is healthy or its rate-limit cooldown has expired."""
         with self._lock:
             ep = self._endpoints.get(endpoint)
             if not ep:
-                return
+                return True
+
+            if ep.status == "unavailable":
+                return False
+
+            if ep.status == "rate_limited" and ep.rate_limit_until:
+                if time.time() < ep.rate_limit_until:
+                    return False
+                ep.status = "healthy"
+                ep.rate_limit_until = None
+                ep.consecutive_failures = 0
+                logger.info("Model state: endpoint '%s' cooldown expired, marked healthy", endpoint)
+
+            return True
+
+    def is_rate_limited(self, endpoint: str) -> bool:
+        """Return True if *endpoint* is currently in an active rate-limit cooldown."""
+        with self._lock:
+            ep = self._endpoints.get(endpoint)
+            if not ep or ep.status != "rate_limited" or not ep.rate_limit_until:
+                return False
+            if time.time() < ep.rate_limit_until:
+                return True
+            ep.status = "healthy"
+            ep.rate_limit_until = None
+            ep.consecutive_failures = 0
+            return False
+
+    def record_success(self, endpoint: str, model: str) -> None:
+        """Record a successful model call."""
+        with self._lock:
+            ep = self._ensure_endpoint(endpoint, model)
 
             ep.success_count += 1
             ep.consecutive_failures = 0
@@ -77,9 +119,7 @@ class ModelStateManager:
     def record_rate_limit(self, endpoint: str, retry_after_seconds: int | None = None) -> None:
         """Record a rate limit error with exponential backoff."""
         with self._lock:
-            ep = self._endpoints.get(endpoint)
-            if not ep:
-                return
+            ep = self._ensure_endpoint(endpoint)
 
             ep.status = "rate_limited"
             ep.failure_count += 1
@@ -102,9 +142,7 @@ class ModelStateManager:
     def record_failure(self, endpoint: str, error_type: str) -> None:
         """Record a general failure."""
         with self._lock:
-            ep = self._endpoints.get(endpoint)
-            if not ep:
-                return
+            ep = self._ensure_endpoint(endpoint)
 
             ep.failure_count += 1
             ep.consecutive_failures += 1

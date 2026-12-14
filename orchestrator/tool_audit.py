@@ -21,8 +21,8 @@ import logging
 import re
 
 from orchestrator.prompt_builder import SystemPromptBuilder
-from orchestrator.tools import get_tool_map, get_tool_schemas
 from orchestrator.tool_orchestrator import CORE_FALLBACK_TOOLS, DOMAIN_TOOL_MAP
+from orchestrator.tools import get_registry_diagnostics, get_tool_map, get_tool_schemas
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +74,11 @@ def audit_tool_registry(schemas: list[dict] | None = None) -> list[str]:
         return [f"Tool registry unreachable: {e}"]
 
     all_schemas = schemas if schemas is not None else get_tool_schemas()
+    if schemas is None:
+        diag = get_registry_diagnostics()
+        for mod_name, err in diag["failed_modules"].items():
+            warnings.append(f"MODULE LOAD FAILED: '{mod_name}' failed to load: {err}")
+        warnings.extend(diag["diagnostics"])
     schema_names = {s["function"]["name"] for s in all_schemas}
     # get_tool_map() can include names without a schema; the model only ever
     # sees schema-backed tools, so those count as unregistered.

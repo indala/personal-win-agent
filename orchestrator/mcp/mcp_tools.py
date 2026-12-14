@@ -12,14 +12,20 @@ Tool function naming convention::
 This makes them indistinguishable from native tools at the registry level.
 """
 
+from __future__ import annotations
+
 import asyncio
+import atexit
 import contextlib
 import logging
 import threading
+import time
+import weakref
 from collections.abc import Callable
 from typing import Any
 
 from .client import MCPServerConnection
+from .connectors import MCPConnectorRegistry
 
 _bg_loop: asyncio.AbstractEventLoop | None = None
 _bg_thread: threading.Thread | None = None
@@ -31,9 +37,11 @@ def _get_background_loop() -> asyncio.AbstractEventLoop:
     with _bg_lock:
         if _bg_loop is None:
             _bg_loop = asyncio.new_event_loop()
+
             def run_loop(loop):
                 asyncio.set_event_loop(loop)
                 loop.run_forever()
+
             _bg_thread = threading.Thread(target=run_loop, args=(_bg_loop,), daemon=True)
             _bg_thread.start()
         return _bg_loop
@@ -68,12 +76,21 @@ class MCPToolAdapter:
     - ``execute(prefixed_name, args)`` — dispatches to the right tool
     """
 
-    def __init__(self, server_name: str, connection: MCPServerConnection):
+    def __init__(
+        self,
+        server_name: str,
+        connection: MCPServerConnection,
+        *,
+        retry_cooldown_s: float = 5.0,
+    ):
         self.server_name = server_name
         self._connection = connection
         self._tools: list[dict] = []
         self._initialized = False
         self._lock = threading.Lock()
+        self._retry_cooldown_s = retry_cooldown_s
+        self._consecutive_failures = 0
+        self._last_failure_ts = 0.0
 
     @property
     def name(self) -> str:
@@ -130,30 +147,44 @@ class MCPToolAdapter:
     # ── Internal ─────────────────────────────────────────────────────
 
     def _refresh_tools(self):
-        """Fetch tool list from the MCP server (runs once)."""
+        """Fetch tool list from the MCP server, allowing retry after cooldown on failure."""
         with self._lock:
             if self._initialized:
                 return
+            if self._consecutive_failures > 0 and self._retry_cooldown_s > 0:
+                backoff = min(
+                    30.0,
+                    self._retry_cooldown_s * (2 ** min(self._consecutive_failures - 1, 3)),
+                )
+                if (time.monotonic() - self._last_failure_ts) < backoff:
+                    return
             try:
-                # Initialize if needed
-                if not getattr(self._connection, '_initialized', True):
+                if not getattr(self._connection, "_initialized", True):
                     ok = run_async(self._connection.initialize())
                     if not ok:
-                        logger.warning("MCP server '%s' not available", self.server_name)
+                        logger.warning(
+                            "MCP server '%s' not available; will retry", self.server_name
+                        )
                         self._tools = []
-                        self._initialized = True
+                        self._consecutive_failures += 1
+                        self._last_failure_ts = time.monotonic()
                         return
 
                 tools_raw = run_async(self._connection.list_tools())
                 self._tools = tools_raw
                 self._initialized = True
-                logger.info("MCP server '%s': %d tools loaded",
-                            self.server_name, len(self._tools))
+                self._consecutive_failures = 0
+                self._last_failure_ts = 0.0
+                logger.info(
+                    "MCP server '%s': %d tools loaded", self.server_name, len(self._tools)
+                )
             except Exception as e:
-                logger.warning("Failed to load tools from '%s': %s",
-                               self.server_name, e)
+                logger.warning(
+                    "Failed to load tools from '%s' (will retry): %s", self.server_name, e
+                )
                 self._tools = []
-                self._initialized = True
+                self._consecutive_failures += 1
+                self._last_failure_ts = time.monotonic()
 
     def _make_executor(self, tool_name: str) -> Callable:
         """Create a sync callable that invokes the MCP tool via asyncio."""
@@ -162,8 +193,7 @@ class MCPToolAdapter:
             try:
                 return run_async(self._connection.call_tool(tool_name, kwargs))  # type: ignore[no-any-return]
             except Exception as e:
-                logger.error("MCP tool %s/%s failed: %s",
-                             self.server_name, tool_name, e)
+                logger.error("MCP tool %s/%s failed: %s", self.server_name, tool_name, e)
                 return f"Error: {e}"
 
         execute.__name__ = _prefix(self.server_name, tool_name)
@@ -184,29 +214,39 @@ class MCPToolAdapter:
 
 # ── Top-Level Manager ──────────────────────────────────────────────────
 
+_ACTIVE_MANAGERS: weakref.WeakSet[MCPManager] = weakref.WeakSet()
+
+
+def _shutdown_all_mcp_managers() -> None:
+    """Best-effort cleanup of live MCP connections on interpreter exit."""
+    for manager in list(_ACTIVE_MANAGERS):
+        with contextlib.suppress(Exception):
+            manager.close()
+
+
+atexit.register(_shutdown_all_mcp_managers)
+
+
 class MCPManager:
     """
     Manages all configured MCP servers and their tool adapters.
 
-    Reads ``config.MCP_SERVERS`` and creates a connection + adapter
-    for each server. Provides aggregated schemas and tool maps for
-    integration with Raphael's tool registry.
+    Reads consolidated server configs via ``MCPConnectorRegistry`` and creates a
+    connection + adapter for each enabled server.
     """
 
-    def __init__(self):
+    def __init__(self, registry: MCPConnectorRegistry | None = None):
+        self._registry = registry
         self._adapters: list[MCPToolAdapter] = []
         self._initialized = False
 
     def initialize(self):
-        """Read config and create adapters for all configured servers."""
+        """Read consolidated config and create adapters for all enabled servers."""
         if self._initialized:
             return
 
-        try:
-            import config
-            servers = getattr(config, "MCP_SERVERS", [])
-        except (ImportError, AttributeError):
-            servers = []
+        registry = self._registry or MCPConnectorRegistry()
+        servers = registry.get_active_servers()
 
         if not servers:
             logger.debug("No MCP servers configured")
@@ -214,24 +254,27 @@ class MCPManager:
             return
 
         for server_cfg in servers:
-            name = server_cfg.get("name", "unknown")
-            command = server_cfg.get("command", "")
-            args = server_cfg.get("args", [])
-            env = server_cfg.get("env", None)
-            cwd = server_cfg.get("cwd", None)
-
-            if not command:
-                logger.warning("MCP server '%s' has no command, skipping", name)
+            if not server_cfg.command:
+                logger.warning("MCP server '%s' has no command, skipping", server_cfg.name)
                 continue
 
             connection = MCPServerConnection(
-                name=name, command=command, args=args, env=env, cwd=cwd,
+                name=server_cfg.name,
+                command=server_cfg.command,
+                args=server_cfg.args,
+                env=server_cfg.env or None,
+                cwd=server_cfg.cwd,
             )
-            adapter = MCPToolAdapter(name, connection)
+            adapter = MCPToolAdapter(server_cfg.name, connection)
             self._adapters.append(adapter)
 
+        _ACTIVE_MANAGERS.add(self)
         self._initialized = True
         logger.info("MCP: %d server(s) configured", len(self._adapters))
+
+    def all_initialized(self) -> bool:
+        """Return True when every configured adapter has completed initialization."""
+        return all(adapter._initialized for adapter in self._adapters)
 
     def get_all_schemas(self) -> list[dict]:
         """Aggregate schemas from all configured MCP servers."""

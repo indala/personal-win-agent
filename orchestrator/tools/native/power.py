@@ -1,8 +1,7 @@
 """Power and notification tools — system power control and desktop toasts.
 
-All operations delegate to the C# hybrid bridge (PowerManager / ToastNotifier),
-which is the single owner of the Windows API surface. Destructive power
-operations (shutdown / reboot) require an explicit confirm flag.
+All operations delegate to modules.ui_control (pure-Python Win32/plyer).
+Destructive power operations (shutdown / reboot) require an explicit confirm flag.
 """
 
 from modules import ui_control as _ui_control

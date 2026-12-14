@@ -150,10 +150,11 @@ MARKETPLACE_SOURCE = "skillexchange"
 MARKETPLACE_AUTO_UPDATE = False
 
 # ── MCP (Model Context Protocol) ──
-# Each entry defines an MCP server process. Servers are spawned on first use.
+# Primary typed list of MCP server configs:
+# [{"name": "...", "command": "...", "args": [...], "env": {...}, "cwd": "...", "enabled": True}]
 # Tools are prefixed "mcp_<server>_<tool>" and auto-registered.
-MCP_SERVERS = ""
-# JSON blob of user-defined custom MCP server configs.
+MCP_SERVERS: list[dict] = []
+# Deprecated legacy JSON blob fallback (prefer MCP_SERVERS).
 MCP_SERVERS_JSON = ""
 
 INTERRUPT_WORDS = ["stop", "cancel", "shut up", "quiet", "enough", "never mind", "abort"]
@@ -216,16 +217,6 @@ APPS = {
 }
 
 # ============================================================
-# Email Integration
-# ============================================================
-EMAIL_USER = ""
-EMAIL_PASSWORD = ""
-EMAIL_HOST = "smtp.gmail.com"
-EMAIL_PORT = 587
-IMAP_HOST = "imap.gmail.com"
-IMAP_PORT = 993
-
-# ============================================================
 # External MCP Server Credentials
 # ============================================================
 POSTGRES_URL = ""
@@ -236,12 +227,6 @@ GITHUB_TOKEN = ""
 # ============================================================
 TEXT_PRIORITY: list[str] = []
 VISION_PRIORITY: list[str] = []
-
-# ============================================================
-# Stock Analytics (Upstox)
-# ============================================================
-UPSTOX_ANALYTICS_API = ""
-UPSTOX_API_KEY = ""
 
 # ============================================================
 # System Settings
@@ -341,10 +326,6 @@ try:
     apply_to_config(sys.modules[__name__])
 except Exception:
     pass
-
-# Ensure UPSTOX_API_KEY is synchronized with UPSTOX_ANALYTICS_API
-if UPSTOX_ANALYTICS_API != "":
-    UPSTOX_API_KEY = UPSTOX_ANALYTICS_API
 
 # Synchronize LLM_BACKEND with primary text priority backend
 if TEXT_PRIORITY:

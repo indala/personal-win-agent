@@ -26,7 +26,6 @@ class LibrarianAgent(BaseAgent):
     def run(self, query, llm, executor) -> str:
         # 1. Load user memory context
         from orchestrator.memory_agent import get_relevant_context
-        from orchestrator.tools import get_filtered_schemas
         memory_context = get_relevant_context(query)
 
         # 2. Load evolved agent memory (learned rules, corrections)
@@ -53,7 +52,7 @@ class LibrarianAgent(BaseAgent):
             {"role": "user", "content": query},
         ]
 
-        schemas = get_filtered_schemas(self.available_tools)
+        schemas = self.select_schemas(query)
         result = llm.chat_tool_loop(messages, schemas, executor, max_rounds=self.max_rounds)
         if not result or not result.strip():
             result = memory_context or "I don't have any memories related to that yet."

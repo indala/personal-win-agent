@@ -1,0 +1,45 @@
+# `pypdf` (>=7.0.0)
+
+> Pure-Python PDF reading, merging, splitting, and metadata inspection.
+
+## Package Metadata
+
+| Property | Details |
+| :--- | :--- |
+| **Category** | Third-Party Runtime |
+| **Version Constraint** | `>=7.0.0` |
+| **Installed Version** | `7.2.0` |
+| **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
+| **Repo Imports (1)** | `actions/file_processor.py` |
+
+## Symbols Used Directly in `raphael`
+
+| Function Name / Variable | Attributes & Description |
+| :--- | :--- |
+| `pypdf.PdfReader` | `symbol` · Used directly in `raphael`.<br>**Used in:** `actions/file_processor.py` |
+| `pypdf.PdfWriter` | `symbol` · Used directly in `raphael`.<br>**Used in:** `actions/file_processor.py` |
+
+## Public Functions, Classes & Variables
+
+### `pypdf`
+
+| Function Name / Variable | Attributes & Description |
+| :--- | :--- |
+| **`class Configuration`** | `class` · Init: `(maximum_declared_stream_length: int = 75000000, array_based_stream_maximum_output_length: int = 75000000, array_maximum_element_count: int = 100000, dictionary_maximum_element_count: int = 100000, jbig2_maximum_outpu...` · Attrs: `annotations_maximum_per_page`, `array_based_stream_maximum_output_length`, `array_maximum_element_count`, `brotli_maximum_output_length`, `dictionary_maximum_element_count`, `disable_legacy_handling`, `embedded_files_maximum_count`, `embedded_files_maximum_output_length`, `flate_maximum_columns`, `flate_maximum_row_length`<br>Configuration used while processing PDF files. |
+| **`class DocumentInformation`** | `class` · Init: `() -> None` · Attrs: `author`, `author_raw`, `clear`, `clone`, `copy`, `creation_date`, `creation_date_raw`, `creator`, `creator_raw`, `fromkeys` · Methods: `clear(self, /)`, `clone(self, pdf_dest: pypdf._protocols.PdfWriterProtocol, force_duplicate: bool = False, ignore_fields: collections.abc.Sequence[str \| int] \| None = ()) -> 'DictionaryObject'`, `copy(self, /)`, `fromkeys(iterable, value=None, /)`<br>A class representing the basic document metadata provided in a PDF File. This class is accessible through :py:class:`PdfReader.metadata<pypdf.PdfReader.metadata>`. |
+| **`class ImageType`** | `class` · Init: `(*values)` · Attrs: `DRAWING_IMAGES`, `INLINE_IMAGES`, `XOBJECT_IMAGES`, `as_integer_ratio`, `bit_count`, `bit_length`, `conjugate`, `denominator`, `from_bytes`, `imag` · Methods: `as_integer_ratio(self, /)`, `bit_count(self, /)`, `bit_length(self, /)`, `conjugate(self, /)`, `from_bytes(bytes, byteorder='big', *, signed=False)`<br>Support for integer-based Flags |
+| **`class ObjectDeletionFlag`** | `class` · Init: `(*values)` · Attrs: `ALL_ANNOTATIONS`, `ATTACHMENTS`, `DRAWING_IMAGES`, `INLINE_IMAGES`, `LINKS`, `OBJECTS_3D`, `TEXT`, `XOBJECT_IMAGES`, `as_integer_ratio`, `bit_count` · Methods: `as_integer_ratio(self, /)`, `bit_count(self, /)`<br>Support for integer-based Flags |
+| **`class PageObject`** | `class` · Init: `(pdf: pypdf._protocols.PdfCommonDocProtocol \| None = None, indirect_reference: pypdf.generic._base.IndirectObject \| None = None) -> None` · Attrs: `add_action`, `add_transformation`, `annotations`, `artbox`, `bleedbox`, `clear`, `clone`, `compress_content_streams`, `copy`, `create_blank_page` · Methods: `add_action(self, trigger: pypdf.actions._actions.PageTrigger, action: pypdf.actions._actions.Action) -> None`, `add_transformation(self, ctm: pypdf._page.Transformation \| tuple[float, float, float, float, float, float], expand: bool = False) -> None`, `clear(self, /)`, `clone(self, pdf_dest: pypdf._protocols.PdfWriterProtocol, force_duplicate: bool = False, ignore_fields: collections.abc.Sequence[str \| int] \| None = ()) -> 'DictionaryObject'`, `compress_content_streams(self, level: int = -1) -> None`, `copy(self, /)`<br>PageObject represents a single page within a PDF file. |
+| **`class PageRange`** | `class` · Init: `(arg: slice \| ForwardRef('PageRange') \| str) -> None` · Attrs: `indices`, `to_slice`, `valid` · Methods: `indices(self, n: int) -> tuple[int, int, int]`, `to_slice(self) -> slice`, `valid(input: Any) -> bool`<br>A slice-like representation of a range of page indices. |
+| **`class PaperSize`** | `class` · Init: `()` · Attrs: `A0`, `A1`, `A2`, `A3`, `A4`, `A5`, `A6`, `A7`, `A8`, `C4`<br>(width, height) of the paper in portrait mode in pixels at 72 ppi. |
+| **`class PasswordType`** | `class` · Init: `(*values)` · Attrs: `NOT_DECRYPTED`, `OWNER_PASSWORD`, `USER_PASSWORD`, `as_integer_ratio`, `bit_count`, `bit_length`, `conjugate`, `denominator`, `from_bytes`, `imag` · Methods: `as_integer_ratio(self, /)`, `bit_count(self, /)`, `bit_length(self, /)`, `conjugate(self, /)`, `from_bytes(bytes, byteorder='big', *, signed=False)`<br>Enum where members are also (and must be) ints |
+| **`class PdfReader`** | `class` · Init: `(stream: str \| IO[Any] \| pathlib.Path, strict: bool = False, password: str \| bytes \| None = None, *, root_object_recovery_limit: int \| None = 10000, xref_stream_maximum_entries: int = 2000000, xref_rebuild_maximu...` · Attrs: `add_form_topname`, `are_permissions_valid`, `attachment_list`, `attachments`, `cache_get_indirect_object`, `cache_indirect_object`, `close`, `decrypt`, `flattened_pages`, `get_destination_page_number` · Methods: `add_form_topname(self, name: str) -> pypdf.generic._data_structures.DictionaryObject \| None`, `cache_get_indirect_object(self, generation: int, idnum: int) -> pypdf.generic._base.PdfObject \| None`, `cache_indirect_object(self, generation: int, idnum: int, obj: pypdf.generic._base.PdfObject \| None) -> pypdf.generic._base.PdfObject \| None`, `close(self) -> None`, `decrypt(self, password: str \| bytes) -> pypdf._encryption.PasswordType`, `get_destination_page_number(self, destination: pypdf.generic._data_structures.Destination) -> int \| None`<br>Initialize a PdfReader object. |
+| **`class PdfWriter`** | `class` · Init: `(fileobj: pypdf._reader.PdfReader \| str \| IO[Any] \| pathlib.Path \| None = '', clone_from: pypdf._reader.PdfReader \| str \| IO[Any] \| pathlib.Path \| None = None, incremental: bool = False, full: bool = False, st...` · Attrs: `FFBITS_NUL`, `add_annotation`, `add_attachment`, `add_blank_page`, `add_filtered_articles`, `add_js`, `add_metadata`, `add_named_destination`, `add_named_destination_array`, `add_named_destination_object` · Methods: `add_annotation(self, page_number: int \| pypdf._page.PageObject, annotation: dict[str, typing.Any]) -> pypdf.generic._data_structures.DictionaryObject`, `add_attachment(self, filename: str, data: str \| bytes) -> 'EmbeddedFile'`, `add_blank_page(self, width: float \| None = None, height: float \| None = None) -> pypdf._page.PageObject`, `add_filtered_articles(self, fltr: re.Pattern[Any] \| str, pages: dict[int, pypdf._page.PageObject], reader: pypdf._reader.PdfReader) -> None`, `add_js(self, javascript: str) -> NoReturn`, `add_metadata(self, infos: dict[str, typing.Any]) -> None`<br>Write a PDF file out, given pages produced by another class or through cloning a PDF file during initialization. |
+| **`class Transformation`** | `class` · Init: `(ctm: tuple[float, float, float, float, float, float] = (1, 0, 0, 1, 0, 0)) -> None` · Attrs: `apply_on`, `compress`, `matrix`, `rotate`, `scale`, `transform`, `translate` · Methods: `apply_on(self, pt: tuple[float, float] \| list[float], as_object: bool = False) -> tuple[float, float] \| list[float]`, `compress(matrix: tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]]) -> tuple[float, float, float, float, float, float]`, `rotate(self, rotation: float) -> 'Transformation'`, `scale(self, sx: float \| None = None, sy: float \| None = None) -> 'Transformation'`, `transform(self, m: 'Transformation') -> 'Transformation'`, `translate(self, tx: float = 0, ty: float = 0) -> 'Transformation'`<br>Represent a 2D transformation. |
+| `__version__` | `variable` · Type: `str` · Value: `'7.2.0'` |
+| `_debug_versions` | `variable` · Type: `str` · Value: `"pypdf==7.2.0, crypt_provider=('cryptography', '50.0.2'), PIL=13.0.0"` |
+| `apply_configuration()` | `function` · Signature: `(configuration: pypdf._configuration.Configuration \| None = None, **overwrites: Any) -> collections.abc.Iterator[pypdf._configuration.Configuration]`<br>Temporarily overwrite the configuration. |
+| `get_configuration()` | `function` · Signature: `() -> pypdf._configuration.Configuration`<br>Get the current configuration. |
+| `mult()` | `function` · Signature: `(m: list[float], n: list[float] \| collections.abc.Mapping[int \| Literal['is_text', 'is_render'], float \| bool]) -> list[float]`<br>Public function/callable. |
+| `overwrite_configuration()` | `function` · Signature: `(configuration: pypdf._configuration.Configuration \| None = None, **overwrites: Any) -> pypdf._configuration.Configuration`<br>Overwrite the configuration for the current execution context. |
+| `parse_filename_page_ranges()` | `function` · Signature: `(args: list[str \| pypdf.pagerange.PageRange \| None]) -> list[tuple[str, pypdf.pagerange.PageRange]]`<br>Given a list of filenames and page ranges, return a list of (filename, page_range) pairs. |

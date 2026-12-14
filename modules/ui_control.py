@@ -1,229 +1,148 @@
 """
 UI Control module.
-Mouse/keyboard automation and window management.
-Uses C# User32 bridge for window ops and C# SendInput for all cursor/keyboard input.
+Mouse/keyboard automation and window management via pure-Python Win32 native helpers.
 """
 
+from __future__ import annotations
+
+import contextlib
 import logging
 import os
 
-import pygetwindow as gw
-import time
-import contextlib
+from modules import win32_native as _win32
 
 logger = logging.getLogger(__name__)
 
-# Optional C# hybrid bridge — all cursor/keyboard ops REQUIRE this
-try:
-    from hybrid.bridge import CWindowManager as CsWin, CInputSimulator as CsInput, CMonitorInfo as CsMon, CSystemState as CsState, CExplorerHelper as CsExplorer, CPowerManager as CsPower, CToastNotifier as CsToast, CKeyboardState as CsKeyboard, CDisplayBrightness as CsDisplay, is_available
-    _CS_OK = is_available()
-    _CS_WIN = _CS_OK
-    _CS_INPUT = _CS_OK
-except ImportError:
-    _CS_WIN = False
-    _CS_INPUT = False
 
+# ── Mouse & Keyboard Input ────────────────────────────────────────────────────
 
 def click(x: int, y: int, button: str = "left") -> bool:
-    """Click at screen coordinates via C# SendInput."""
-    if not _CS_INPUT:
-        logger.error("C# bridge not available — cannot click")
-        return False
+    """Click at screen coordinates via Win32 SendInput."""
     try:
-        return bool(CsInput.ClickAt(x, y, button))
+        return _win32.click_at(x, y, button)
     except Exception as e:
-        logger.error("C# ClickAt failed: %s", e)
+        logger.error("ClickAt failed: %s", e)
         return False
 
 
 def double_click(x: int, y: int, button: str = "left") -> bool:
-    """Double-click at coordinates via C# SendInput."""
-    if not _CS_INPUT:
-        logger.error("C# bridge not available — cannot double-click")
-        return False
+    """Double-click at coordinates via Win32 SendInput."""
     try:
-        return bool(CsInput.DoubleClickAt(x, y, button))
+        return _win32.double_click_at(x, y, button)
     except Exception as e:
-        logger.error("C# DoubleClickAt failed: %s", e)
+        logger.error("DoubleClickAt failed: %s", e)
         return False
 
 
 def smooth_move_to(x: int, y: int, duration_ms: int = 200) -> bool:
-    """Animate cursor smoothly to coordinates via C# SendInput."""
-    if not _CS_INPUT:
-        logger.error("C# bridge not available — cannot move")
-        return False
+    """Animate cursor smoothly to coordinates via Win32 SendInput."""
     try:
-        return bool(CsInput.SmoothMoveTo(x, y, duration_ms))
+        return _win32.smooth_move_to(x, y, duration_ms)
     except Exception as e:
-        logger.error("C# SmoothMoveTo failed: %s", e)
+        logger.error("SmoothMoveTo failed: %s", e)
         return False
 
 
 def drag(x1: int, y1: int, x2: int, y2: int, button: str = "left") -> bool:
-    """Drag from (x1,y1) to (x2,y2) holding button via C# SendInput."""
-    if not _CS_INPUT:
-        logger.error("C# bridge not available — cannot drag")
-        return False
+    """Drag from (x1, y1) to (x2, y2) via Win32 SendInput."""
     try:
-        return bool(CsInput.Drag(x1, y1, x2, y2, button))
+        return _win32.drag(x1, y1, x2, y2, button)
     except Exception as e:
-        logger.error("C# Drag failed: %s", e)
+        logger.error("Drag failed: %s", e)
         return False
 
 
 def scroll(clicks: int) -> bool:
-    """Scroll mouse wheel (positive = down, negative = up) via C# SendInput."""
-    if not _CS_INPUT:
-        logger.error("C# bridge not available — cannot scroll")
-        return False
+    """Scroll mouse wheel vertically via Win32 SendInput."""
     try:
-        return bool(CsInput.Scroll(clicks))
+        return _win32.scroll(clicks)
     except Exception as e:
-        logger.error("C# Scroll failed: %s", e)
+        logger.error("Scroll failed: %s", e)
         return False
 
 
 def scroll_at(x: int, y: int, clicks: int) -> bool:
-    """Move to (x,y) then scroll via C# SendInput."""
-    if not _CS_INPUT:
-        logger.error("C# bridge not available — cannot scroll")
-        return False
+    """Move to (x, y) and scroll mouse wheel via Win32 SendInput."""
     try:
-        return bool(CsInput.ScrollAt(x, y, clicks))
+        return _win32.scroll_at(x, y, clicks)
     except Exception as e:
-        logger.error("C# ScrollAt failed: %s", e)
+        logger.error("ScrollAt failed: %s", e)
         return False
 
 
 def move_relative(dx: int, dy: int) -> bool:
-    """Move cursor relative to current position via C# SendInput."""
-    if not _CS_INPUT:
-        logger.error("C# bridge not available — cannot move")
-        return False
+    """Move cursor relative to current position via Win32 SendInput."""
     try:
-        return bool(CsInput.MoveRelative(dx, dy))
+        return _win32.move_relative(dx, dy)
     except Exception as e:
-        logger.error("C# MoveRelative failed: %s", e)
+        logger.error("MoveRelative failed: %s", e)
         return False
 
 
 def mouse_down(button: str = "left") -> bool:
-    """Press and hold a mouse button via C# SendInput."""
-    if not _CS_INPUT:
-        logger.error("C# bridge not available")
-        return False
+    """Press mouse button down via Win32 SendInput."""
     try:
-        return bool(CsInput.MouseDown(button))
+        return _win32.mouse_down(button)
     except Exception as e:
-        logger.error("C# MouseDown failed: %s", e)
+        logger.error("MouseDown failed: %s", e)
         return False
 
 
 def mouse_up(button: str = "left") -> bool:
-    """Release a held mouse button via C# SendInput."""
-    if not _CS_INPUT:
-        logger.error("C# bridge not available")
-        return False
+    """Release mouse button via Win32 SendInput."""
     try:
-        return bool(CsInput.MouseUp(button))
+        return _win32.mouse_up(button)
     except Exception as e:
-        logger.error("C# MouseUp failed: %s", e)
+        logger.error("MouseUp failed: %s", e)
         return False
 
 
 def type_text(text: str) -> bool:
-    """Type text at the current cursor position via C# SendInput."""
-    if not _CS_INPUT:
-        logger.error("C# bridge not available — cannot type")
-        return False
+    """Type text string using Win32 SendInput."""
     try:
-        return bool(CsInput.TypeText(text))
+        return _win32.type_text(text)
     except Exception as e:
-        logger.error("C# TypeText failed: %s", e)
+        logger.error("TypeText failed: %s", e)
         return False
 
 
 def press_key(key: str) -> bool:
-    """Press and release a keyboard key via C# SendInput."""
-    if not _CS_INPUT:
-        logger.error("C# bridge not available — cannot press key")
-        return False
+    """Tap a key via Win32 SendInput."""
     try:
-        return bool(CsInput.TapKey(key))
+        return _win32.tap_key(key)
     except Exception as e:
-        logger.error("C# TapKey failed: %s", e)
+        logger.error("TapKey failed: %s", e)
         return False
 
 
 def hotkey(*keys: str) -> bool:
-    """Press a combination of keys via C# SendInput."""
-    if not _CS_INPUT:
-        logger.error("C# bridge not available — cannot send hotkey")
-        return False
+    """Press key combination (e.g., 'ctrl', 'c') via Win32 SendInput."""
     try:
-        return bool(CsInput.Hotkey("+".join(keys).lower()))
+        return _win32.hotkey("+".join(keys).lower())
     except Exception as e:
-        logger.error("C# Hotkey failed: %s", e)
+        logger.error("Hotkey failed: %s", e)
         return False
 
 
-def get_window(title: str):
-    """Find a window by title (partial match). Uses C# User32 bridge if available."""
-    if _CS_WIN:
-        try:
-            hwnd = CsWin.FindWindow(title)
-            if hwnd and hwnd != 0:
-                return hwnd  # Return raw handle for C# bridge methods
-            return None
-        except Exception:
-            pass
-    windows = gw.getWindowsWithTitle(title)
-    return windows[0] if windows else None
-
-
-def focus_window(title: str) -> bool:
-    """Bring a window to the foreground. Uses C# User32 bridge if available."""
-    if _CS_WIN:
-        try:
-            return CsWin.FocusWindow(title)  # type: ignore[return-value]
-        except Exception:
-            pass
+def get_mouse_position() -> tuple[int, int] | None:
+    """Get current mouse coordinates."""
     try:
-        win = get_window(title)
-        if win:
-            win.activate()
-            time.sleep(0.3)
-            return True
-        return False
+        return _win32.get_cursor_pos()
     except Exception as e:
-        logger.error("Focus window failed: %s", e)
-        return False
-
-
-def get_mouse_position() -> tuple | None:
-    """Get current mouse coordinates via C# SendInput."""
-    if not _CS_INPUT:
-        logger.error("C# bridge not available")
+        logger.error("GetCursorPosition failed: %s", e)
         return None
+
+
+def get_screen_size() -> tuple[int, int] | None:
+    """Get screen dimensions (width, height)."""
     try:
-        return CsInput.GetCursorPosition()  # type: ignore[no-any-return]
+        return _win32.get_screen_size()
     except Exception as e:
-        logger.error("C# GetCursorPosition failed: %s", e)
+        logger.error("GetScreenSize failed: %s", e)
         return None
 
 
-def get_screen_size() -> tuple | None:
-    """Get screen dimensions (width, height) via C# bridge."""
-    if not _CS_INPUT:
-        logger.error("C# bridge not available")
-        return None
-    try:
-        return CsInput.GetScreenSize()  # type: ignore[no-any-return]
-    except Exception as e:
-        logger.error("C# GetScreenSize failed: %s", e)
-        return None
-
+# ── Process Protection ────────────────────────────────────────────────────────
 
 def _get_protected_pids() -> set[int]:
     """Get PIDs of Raphael's own process chain (self + parent + host)."""
@@ -246,385 +165,285 @@ def _get_protected_pids() -> set[int]:
 
 def _get_protected_process_names() -> set[str]:
     """Process names that should never be closed/killed by automation."""
-    return {"python", "python3", "python3.14", "pythonw", "py",
-            "antigravity", "code", "cursor", "windsurf",
-            "cmd", "powershell", "pwsh", "windowsterminal", "wt"}
+    return {
+        "python", "python3", "python3.14", "pythonw", "py",
+        "antigravity", "code", "cursor", "windsurf",
+        "cmd", "powershell", "pwsh", "windowsterminal", "wt",
+    }
+
+
+# ── Window Management ─────────────────────────────────────────────────────────
+
+def get_window(title: str) -> int | None:
+    """Find a window handle by title (partial match)."""
+    try:
+        return _win32.find_window(title)
+    except Exception as e:
+        logger.error("FindWindow failed: %s", e)
+        return None
+
+
+def focus_window(title: str) -> bool:
+    """Bring a window to the foreground."""
+    try:
+        return _win32.focus_window(title)
+    except Exception as e:
+        logger.error("FocusWindow failed: %s", e)
+        return False
 
 
 def enum_windows() -> list[dict]:
     """Enumerate all visible windows with handle, title, pid, process_name, rect, and protected flag."""
     protected_pids = _get_protected_pids()
     protected_names = _get_protected_process_names()
-
-    if _CS_WIN:
-        try:
-            windows = CsWin.GetAllWindows()
-            for w in windows:
-                proc = (w.get("process_name") or "").lower()
-                w["protected"] = w.get("pid") in protected_pids or proc in protected_names
-            return windows
-        except Exception as e:
-            logger.warning("C# GetAllWindows failed: %s, falling back to pygetwindow", e)
-
-    # Pure Python fallback
-    result = []
-    for w in gw.getAllWindows():
-        title = w.title.strip()
-        if not title:
-            continue
-        proc_name = ""
-        try:
-            import psutil
-            # pygetwindow doesn't expose PID, try via hWnd
-        except ImportError:
-            pass
-        result.append({
-            "title": title,
-            "handle": getattr(w, "_hWnd", 0),
-            "pid": 0,
-            "process_name": proc_name,
-            "is_foreground": w.isActive,
-            "rect_left": w.left, "rect_top": w.top,
-            "rect_right": w.right, "rect_bottom": w.bottom,
-            "protected": proc_name.lower() in protected_names,
-        })
-    return result
+    windows = _win32.get_all_windows()
+    for w in windows:
+        proc = (w.get("process_name") or "").lower()
+        w["protected"] = w.get("pid") in protected_pids or proc in protected_names
+    return windows
 
 
 def close_window(title: str) -> bool:
-    """Close a window by title using WM_CLOSE via C# bridge. Returns True if successful."""
-    if _CS_WIN:
-        try:
-            return bool(CsWin.CloseWindow(title))
-        except Exception as e:
-            logger.warning("C# CloseWindow failed: %s", e)
-    return False
+    """Close a window by title using WM_CLOSE."""
+    try:
+        return _win32.close_window(title)
+    except Exception as e:
+        logger.error("CloseWindow failed: %s", e)
+        return False
 
 
 def minimize_window(title: str) -> bool:
-    """Minimize a window by partial title. Uses C# bridge if available, else pygetwindow."""
-    if _CS_WIN:
-        try:
-            r = CsWin.MinimizeWindow(title)
-            if r is not None:
-                return bool(r)
-        except Exception as e:
-            logger.warning("C# MinimizeWindow failed: %s", e)
+    """Minimize a window by title."""
     try:
-        wins = gw.getWindowsWithTitle(title)
-        if wins:
-            wins[0].minimize()
-            return True
-        return False
+        return _win32.minimize_window(title)
     except Exception as e:
-        logger.error("Minimize window failed: %s", e)
+        logger.error("MinimizeWindow failed: %s", e)
         return False
 
 
 def maximize_window(title: str) -> bool:
-    """Maximize a window by partial title. Uses C# bridge if available, else pygetwindow."""
-    if _CS_WIN:
-        try:
-            r = CsWin.MaximizeWindow(title)
-            if r is not None:
-                return bool(r)
-        except Exception as e:
-            logger.warning("C# MaximizeWindow failed: %s", e)
+    """Maximize a window by title."""
     try:
-        wins = gw.getWindowsWithTitle(title)
-        if wins:
-            wins[0].maximize()
-            return True
-        return False
+        return _win32.maximize_window(title)
     except Exception as e:
-        logger.error("Maximize window failed: %s", e)
+        logger.error("MaximizeWindow failed: %s", e)
         return False
 
 
 def get_window_rect(title: str) -> dict | None:
     """Get a window's on-screen position and size (left, top, right, bottom)."""
-    if _CS_WIN:
-        try:
-            r = CsWin.GetWindowRect(title)
-            if r:
-                return {"left": r[0], "top": r[1], "right": r[2], "bottom": r[3]}
-        except Exception as e:
-            logger.warning("C# GetWindowRect failed: %s", e)
     try:
-        wins = gw.getWindowsWithTitle(title)
-        if wins:
-            w = wins[0]
-            return {"left": w.left, "top": w.top, "right": w.right, "bottom": w.bottom}
+        r = _win32.get_window_rect(title)
+        if r:
+            return {"left": r[0], "top": r[1], "right": r[2], "bottom": r[3]}
         return None
     except Exception as e:
-        logger.error("Get window rect failed: %s", e)
+        logger.error("GetWindowRect failed: %s", e)
         return None
 
 
 def is_protected_window(title: str) -> bool:
     """Check if a window title matches a protected process."""
-    windows = enum_windows()
-    for w in windows:
+    for w in enum_windows():
         wt = w.get("title", "")
         if not wt:
             continue
         if title.lower() in wt.lower() or wt.lower() in title.lower():
-            return w.get("protected", False)  # type: ignore[no-any-return]
+            return bool(w.get("protected", False))
     return False
-
-
-def get_monitors() -> list[dict]:
-    """Get all monitor info via C# DisplayHelper bridge."""
-    if _CS_WIN:
-        try:
-            monitors = CsMon.GetAllMonitors()
-            if monitors:
-                return monitors
-        except Exception as e:
-            logger.warning("C# GetAllMonitors failed: %s", e)
-    return []
-
-
-def get_user_state() -> dict:
-    """Get combined user/system state: idle time, foreground process, full-screen, power."""
-    if _CS_WIN:
-        try:
-            state = CsState.GetSnapshot()
-            if state:
-                return state
-        except Exception as e:
-            logger.warning("C# GetSnapshot failed: %s", e)
-    return {"idle_seconds": 0, "foreground_process": None, "full_screen": False, "power": {}}
-
-
-def get_explorer_selection() -> dict | None:
-    """Get the active Explorer window's folder path and selected files via Shell.Application COM."""
-    if _CS_WIN:
-        try:
-            return CsExplorer.GetActiveExplorerSelection()
-        except Exception as e:
-            logger.warning("C# GetActiveExplorerSelection failed: %s", e)
-    return None
 
 
 def move_window(title: str, x: int, y: int) -> bool:
-    """Move a window by title to screen coordinates (x, y), preserving its size."""
-    if _CS_WIN:
-        try:
-            r = CsWin.MoveWindow(title, x, y)
-            if r is not None:
-                return bool(r)
-        except Exception as e:
-            logger.warning("C# MoveWindow failed: %s", e)
-    return False
+    """Move a window by title to (x, y), preserving its size."""
+    try:
+        return _win32.move_window(title, x, y)
+    except Exception as e:
+        logger.error("MoveWindow failed: %s", e)
+        return False
 
 
 def resize_window(title: str, width: int, height: int) -> bool:
     """Resize a window by title to (width, height), preserving its position."""
-    if _CS_WIN:
-        try:
-            r = CsWin.ResizeWindow(title, width, height)
-            if r is not None:
-                return bool(r)
-        except Exception as e:
-            logger.warning("C# ResizeWindow failed: %s", e)
-    return False
+    try:
+        return _win32.resize_window(title, width, height)
+    except Exception as e:
+        logger.error("ResizeWindow failed: %s", e)
+        return False
 
 
 def set_always_on_top(title: str, on_top: bool) -> bool:
-    """Pin a window to the top of the z-order or release it."""
-    if _CS_WIN:
-        try:
-            r = CsWin.SetAlwaysOnTop(title, on_top)
-            if r is not None:
-                return bool(r)
-        except Exception as e:
-            logger.warning("C# SetAlwaysOnTop failed: %s", e)
-    return False
+    """Pin a window to the top of the z-order or unpin it."""
+    try:
+        return _win32.set_always_on_top(title, on_top)
+    except Exception as e:
+        logger.error("SetAlwaysOnTop failed: %s", e)
+        return False
 
 
 def set_window_opacity(title: str, opacity: float) -> bool:
-    """Set a window's opacity to a value in [0, 1] (1 = fully opaque)."""
-    if _CS_WIN:
-        try:
-            r = CsWin.SetOpacity(title, opacity)
-            if r is not None:
-                return bool(r)
-        except Exception as e:
-            logger.warning("C# SetOpacity failed: %s", e)
-    return False
+    """Set a window's opacity (0.0 = transparent, 1.0 = opaque)."""
+    try:
+        return _win32.set_opacity(title, opacity)
+    except Exception as e:
+        logger.error("SetOpacity failed: %s", e)
+        return False
 
 
 def hide_window(title: str) -> bool:
-    """Hide a window by title so it disappears from the taskbar and desktop."""
-    if _CS_WIN:
-        try:
-            r = CsWin.HideWindow(title)
-            if r is not None:
-                return bool(r)
-        except Exception as e:
-            logger.warning("C# HideWindow failed: %s", e)
-    return False
+    """Hide a window by title."""
+    try:
+        return _win32.hide_window(title)
+    except Exception as e:
+        logger.error("HideWindow failed: %s", e)
+        return False
 
 
 def show_window(title: str) -> bool:
     """Show a previously hidden window by title."""
-    if _CS_WIN:
-        try:
-            r = CsWin.ShowWindow(title)
-            if r is not None:
-                return bool(r)
-        except Exception as e:
-            logger.warning("C# ShowWindow failed: %s", e)
-    return False
+    try:
+        return _win32.show_window(title)
+    except Exception as e:
+        logger.error("ShowWindow failed: %s", e)
+        return False
+
+
+# ── System / Display / Power / Toast / Keyboard State ─────────────────────────
+
+def get_monitors() -> list[dict]:
+    """Get all monitor info."""
+    try:
+        return _win32.get_all_monitors()
+    except Exception as e:
+        logger.warning("GetAllMonitors failed: %s", e)
+        return []
+
+
+def get_user_state() -> dict:
+    """Get combined user/system state: idle time, foreground app, fullscreen, power."""
+    try:
+        return _win32.get_system_state_snapshot()
+    except Exception as e:
+        logger.warning("GetSnapshot failed: %s", e)
+        return {}
+
+
+def get_explorer_selection() -> dict | None:
+    """Get active Explorer window's folder path and selected items."""
+    try:
+        return _win32.get_active_explorer_selection()
+    except Exception as e:
+        logger.warning("GetActiveExplorerSelection failed: %s", e)
+        return None
 
 
 def power_sleep() -> bool:
-    """Put the machine into sleep (suspend-to-RAM) via the C# PowerManager."""
-    if _CS_WIN:
-        try:
-            r = CsPower.Sleep()
-            if r is not None:
-                return bool(r)
-        except Exception as e:
-            logger.warning("C# power_sleep failed: %s", e)
-    return False
+    """Put the system to sleep."""
+    try:
+        return _win32.power_sleep()
+    except Exception as e:
+        logger.error("Power sleep failed: %s", e)
+        return False
 
 
 def power_hibernate() -> bool:
-    """Hibernate the machine (suspend-to-disk) via the C# PowerManager."""
-    if _CS_WIN:
-        try:
-            r = CsPower.Hibernate()
-            if r is not None:
-                return bool(r)
-        except Exception as e:
-            logger.warning("C# power_hibernate failed: %s", e)
-    return False
+    """Hibernate the system."""
+    try:
+        return _win32.power_hibernate()
+    except Exception as e:
+        logger.error("Power hibernate failed: %s", e)
+        return False
 
 
 def power_lock() -> bool:
-    """Lock the workstation via the C# PowerManager."""
-    if _CS_WIN:
-        try:
-            r = CsPower.Lock()
-            if r is not None:
-                return bool(r)
-        except Exception as e:
-            logger.warning("C# power_lock failed: %s", e)
-    return False
+    """Lock the Windows workstation."""
+    try:
+        return _win32.power_lock()
+    except Exception as e:
+        logger.error("Power lock failed: %s", e)
+        return False
 
 
 def power_shutdown(confirm: bool = False) -> bool:
-    """Shut down the machine. Requires explicit confirm=True; otherwise no-op."""
+    """Shut down the computer. No-op unless confirm=True."""
     if not confirm:
         return False
-    if _CS_WIN:
-        try:
-            r = CsPower.Shutdown(True)
-            if r is not None:
-                return bool(r)
-        except Exception as e:
-            logger.warning("C# power_shutdown failed: %s", e)
-    return False
+    try:
+        return _win32.power_shutdown(confirm=True)
+    except Exception as e:
+        logger.error("Power shutdown failed: %s", e)
+        return False
 
 
 def power_reboot(confirm: bool = False) -> bool:
-    """Restart the machine. Requires explicit confirm=True; otherwise no-op."""
+    """Reboot the computer. No-op unless confirm=True."""
     if not confirm:
         return False
-    if _CS_WIN:
-        try:
-            r = CsPower.Reboot(True)
-            if r is not None:
-                return bool(r)
-        except Exception as e:
-            logger.warning("C# power_reboot failed: %s", e)
-    return False
+    try:
+        return _win32.power_reboot(confirm=True)
+    except Exception as e:
+        logger.error("Power reboot failed: %s", e)
+        return False
 
 
 def toast_show(title: str, message: str) -> bool:
-    """Show a desktop toast notification with the given title and message."""
-    if _CS_WIN:
-        try:
-            r = CsToast.Show(title, message)
-            if r is not None:
-                return bool(r)
-        except Exception as e:
-            logger.warning("C# toast_show failed: %s", e)
-    return False
+    """Show a Windows toast notification."""
+    try:
+        return _win32.toast_show(title, message)
+    except Exception as e:
+        logger.error("Toast show failed: %s", e)
+        return False
 
 
 def key_is_pressed(key: str) -> bool:
-    """Check whether a key is currently held down via C# GetAsyncKeyState."""
-    if not _CS_WIN:
-        logger.error("C# bridge not available — cannot check key state")
-        return False
+    """Return True if key is currently held down."""
     try:
-        info = CsKeyboard.IsPressed(key)
-        return bool(info and info.get("pressed"))
+        info = _win32.is_key_pressed(key)
+        return bool(info.get("pressed"))
     except Exception as e:
-        logger.error("C# IsPressed failed: %s", e)
+        logger.error("IsPressed failed: %s", e)
         return False
 
 
 def caps_lock_state() -> bool:
-    """Caps Lock toggle state via C# GetKeyState."""
-    if not _CS_WIN:
-        logger.error("C# bridge not available — cannot check key state")
-        return False
+    """Return True if Caps Lock is toggled ON."""
     try:
-        r = CsKeyboard.CapsLock()
-        return bool(r)
+        return _win32.caps_lock()
     except Exception as e:
-        logger.error("C# CapsLock failed: %s", e)
+        logger.error("CapsLock failed: %s", e)
         return False
 
 
 def num_lock_state() -> bool:
-    """Num Lock toggle state via C# GetKeyState."""
-    if not _CS_WIN:
-        logger.error("C# bridge not available — cannot check key state")
-        return False
+    """Return True if Num Lock is toggled ON."""
     try:
-        r = CsKeyboard.NumLock()
-        return bool(r)
+        return _win32.num_lock()
     except Exception as e:
-        logger.error("C# NumLock failed: %s", e)
+        logger.error("NumLock failed: %s", e)
         return False
 
 
 def monitor_get_dpi() -> dict | None:
-    """Get the primary monitor's effective DPI via C# GetDpiForMonitor."""
-    if not _CS_WIN:
-        logger.error("C# bridge not available — cannot query DPI")
-        return None
+    """Return primary-monitor DPI {'dpi_x', 'dpi_y'} or {'error'}."""
     try:
-        return CsDisplay.GetDpi()  # type: ignore[no-any-return]
+        return _win32.get_dpi()
     except Exception as e:
-        logger.error("C# GetDpi failed: %s", e)
-        return None
+        logger.error("GetDpi failed: %s", e)
+        return {"error": str(e)}
 
 
 def get_brightness() -> dict | None:
-    """Get the primary monitor's brightness range via C# dxva2."""
-    if not _CS_WIN:
-        logger.error("C# bridge not available — cannot query brightness")
-        return None
+    """Return {'min', 'current', 'max'} or {'error'}."""
     try:
-        return CsDisplay.GetBrightness()  # type: ignore[no-any-return]
+        return _win32.get_brightness()
     except Exception as e:
-        logger.error("C# GetBrightness failed: %s", e)
-        return None
+        logger.error("GetBrightness failed: %s", e)
+        return {"error": str(e)}
 
 
 def set_brightness(level: int) -> dict | None:
-    """Set the primary monitor's brightness to a level in [0,100] via C# dxva2."""
-    if not _CS_WIN:
-        logger.error("C# bridge not available — cannot set brightness")
-        return None
+    """Set monitor brightness 0-100. Returns {'level'} or {'error'}."""
     try:
-        return CsDisplay.SetBrightness(level)  # type: ignore[no-any-return]
+        return _win32.set_brightness(level)
     except Exception as e:
-        logger.error("C# SetBrightness failed: %s", e)
-        return None
+        logger.error("SetBrightness failed: %s", e)
+        return {"error": str(e)}

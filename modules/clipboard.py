@@ -1,8 +1,6 @@
 """
 Clipboard module.
-Read/write clipboard for text, images, and files.
-Uses C# bridge (via pythonnet) for text operations when available,
-falling back to pyperclip.
+Read/write clipboard for text, images, and files using pyperclip and win32clipboard.
 """
 
 import logging
@@ -11,23 +9,9 @@ import pyperclip
 
 logger = logging.getLogger(__name__)
 
-# Optional C# hybrid bridge
-try:
-    from hybrid.bridge import CClipboardHelper as CsClip, is_available
-    _CS_CLIP = is_available()
-except ImportError:
-    _CS_CLIP = False
-
 
 def copy_text(text: str) -> bool:
-    """Copy text to clipboard. Uses C# bridge if available."""
-    if _CS_CLIP:
-        try:
-            result = CsClip.SetText(text)
-            if result:
-                return True
-        except Exception:
-            pass
+    """Copy text to clipboard."""
     try:
         pyperclip.copy(text)
         return True
@@ -37,14 +21,7 @@ def copy_text(text: str) -> bool:
 
 
 def paste_text() -> str:
-    """Read text from clipboard. Uses C# bridge if available."""
-    if _CS_CLIP:
-        try:
-            result = CsClip.GetText()
-            if result:
-                return result
-        except Exception:
-            pass
+    """Read text from clipboard."""
     try:
         return pyperclip.paste()  # type: ignore[no-any-return]
     except Exception as e:
@@ -53,13 +30,12 @@ def paste_text() -> str:
 
 
 def copy_image(image_path: str) -> bool:
-    """
-    Copy an image file to the Windows clipboard.
-    Uses C# bridge (CF_DIB) as primary path, falls back to win32clipboard.
-    """
+    """Copy an image file to the Windows clipboard via win32clipboard (CF_DIB)."""
     import io
-    import base64
+
+    import win32clipboard
     from PIL import Image
+
     try:
         image = Image.open(image_path)
         output = io.BytesIO()
@@ -68,18 +44,12 @@ def copy_image(image_path: str) -> bool:
         dib_data = output.getvalue()[14:]
         output.close()
 
-        # Primary: C# bridge
-        if _CS_CLIP:
-            dib_b64 = base64.b64encode(dib_data).decode("ascii")
-            if CsClip.CopyImage(dib_b64):
-                return True
-
-        # Fallback: win32clipboard
-        import win32clipboard
         win32clipboard.OpenClipboard()
-        win32clipboard.EmptyClipboard()
-        win32clipboard.SetClipboardData(win32clipboard.CF_DIB, dib_data)
-        win32clipboard.CloseClipboard()
+        try:
+            win32clipboard.EmptyClipboard()
+            win32clipboard.SetClipboardData(win32clipboard.CF_DIB, dib_data)
+        finally:
+            win32clipboard.CloseClipboard()
         return True
     except Exception as e:
         logger.error("Copy image failed: %s", e)
@@ -88,24 +58,26 @@ def copy_image(image_path: str) -> bool:
 
 def get_file_list() -> list[str] | None:
     """Get list of file paths from clipboard (CF_HDROP)."""
-    if _CS_CLIP:
+    import win32clipboard
+
+    try:
+        if not win32clipboard.IsClipboardFormatAvailable(win32clipboard.CF_HDROP):
+            return None
+        win32clipboard.OpenClipboard()
         try:
-            result = CsClip.GetFileDropList()
-            if result is not None:
-                return list(result)
-        except Exception:
-            pass
-    return None
+            files = win32clipboard.GetClipboardData(win32clipboard.CF_HDROP)
+            return list(files) if files else None
+        finally:
+            win32clipboard.CloseClipboard()
+    except Exception:
+        return None
 
 
 def has_files() -> bool:
     """Check if clipboard contains file drop list."""
-    if _CS_CLIP:
-        try:
-            result = CsClip.HasFiles()
-            if result is not None:
-                return bool(result)
-        except Exception:
-            pass
-    return False
+    import win32clipboard
 
+    try:
+        return bool(win32clipboard.IsClipboardFormatAvailable(win32clipboard.CF_HDROP))
+    except Exception:
+        return False

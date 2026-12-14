@@ -1,0 +1,118 @@
+# `miniaudio` (>=1.7.0)
+
+> Audio decoding and playback (`miniaudio`) for TTS/music streams.
+
+## Package Metadata
+
+| Property | Details |
+| :--- | :--- |
+| **Category** | Third-Party Runtime |
+| **Version Constraint** | `>=1.7.0` |
+| **Installed Version** | `1.73` |
+| **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
+| **Repo Imports (2)** | `audio/music_player.py`; `modules/tts_backends/edgetts_backend.py` |
+
+## Symbols Used Directly in `raphael`
+
+| Function Name / Variable | Attributes & Description |
+| :--- | :--- |
+| `miniaudio.read_file` | `symbol` · Used directly in `raphael`.<br>**Used in:** `audio/music_player.py`, `modules/tts_backends/edgetts_backend.py` |
+| `miniaudio.wav_read_s16` | `symbol` · Used directly in `raphael`.<br>**Used in:** `audio/music_player.py` |
+| `miniaudio.wav_write_s16` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/tts_backends/edgetts_backend.py` |
+
+## Public Functions, Classes & Variables
+
+### `miniaudio`
+
+| Function Name / Variable | Attributes & Description |
+| :--- | :--- |
+| **`class AbstractDevice`** | `class` · Init: `() -> None` · Attrs: `close`, `get_master_volume`, `set_master_volume`, `start`, `stop` · Methods: `close(self) -> None`, `get_master_volume(self) -> float`, `set_master_volume(self, volume: float) -> None`, `start(self, callback_generator: Generator[bytes \| array.array, int, NoneType] \| Generator[NoneType, bytes \| array.array, NoneType] \| Generator[bytes \| array.array, bytes \| array.array, NoneType]) -> None`, `stop(self) -> None`<br>Public class. |
+| **`class Any`** | `class` · Init: `(*args, **kwargs)`<br>Special type indicating an unconstrained type. |
+| **`class Backend`** | `class` · Init: `(*values)` · Attrs: `AAUDIO`, `ALSA`, `AUDIO4`, `COREAUDIO`, `CUSTOM`, `DSOUND`, `JACK`, `NULL`, `OPENSL`, `OSS`<br>Operating system audio backend to use (only a subset will be available) |
+| `Callable()` | `function` · Signature: `(*args, **kwargs)`<br>Deprecated alias to collections.abc.Callable. |
+| `CaptureCallbackGeneratorType()` | `function` · Signature: `(*args, **kwargs)`<br>The type of parameterized generics. |
+| **`class CaptureDevice`** | `class` · Init: `(input_format: miniaudio.SampleFormat = <SampleFormat.SIGNED16: 2>, nchannels: int = 2, sample_rate: int = 44100, buffersize_msec: int = 200, device_id: _cffi_backend._CDataBase \| None = None, callback_periods: int =...` · Attrs: `close`, `get_master_volume`, `set_master_volume`, `start`, `stop` · Methods: `close(self) -> None`, `get_master_volume(self) -> float`, `set_master_volume(self, volume: float) -> None`, `start(self, callback_generator: Generator[NoneType, bytes \| array.array, NoneType]) -> None`, `stop(self) -> None`<br>An audio device provided by miniaudio, for audio capture (recording). |
+| **`class ChannelMixMode`** | `class` · Init: `(*values)` · Attrs: `CUSTOMWEIGHTS`, `RECTANGULAR`, `SIMPLE`<br>How to mix channels when converting |
+| **`class DecodeError`** | `class` · Init: `(...)` · Attrs: `add_note`, `args`, `with_traceback` · Methods: `add_note(self, note, /)`, `with_traceback(self, tb, /)`<br>When something went wrong during decoding an audio file. |
+| **`class DecodedSoundFile`** | `class` · Init: `(name: str, nchannels: int, sample_rate: int, sample_format: miniaudio.SampleFormat, samples: array.array) -> None`<br>Contains various properties and also the PCM frames of a fully decoded audio file. |
+| **`class DeviceType`** | `class` · Init: `(*values)` · Attrs: `CAPTURE`, `DUPLEX`, `PLAYBACK`<br>Type of audio device |
+| **`class Devices`** | `class` · Init: `(backends: List[miniaudio.Backend] \| None = None) -> None` · Attrs: `get_captures`, `get_playbacks` · Methods: `get_captures(self) -> List[Dict[str, Any]]`, `get_playbacks(self) -> List[Dict[str, Any]]`<br>Query the audio playback and record devices that miniaudio provides |
+| `Dict()` | `function` · Signature: `(*args, **kwargs)`<br>Deprecated alias to dict. |
+| **`class DitherMode`** | `class` · Init: `(*values)` · Attrs: `NONE`, `RECTANGLE`, `TRIANGLE`<br>How to dither when converting |
+| `DuplexCallbackGeneratorType()` | `function` · Signature: `(*args, **kwargs)`<br>The type of parameterized generics. |
+| **`class DuplexStream`** | `class` · Init: `(playback_format: miniaudio.SampleFormat = <SampleFormat.SIGNED16: 2>, playback_channels: int = 2, capture_format: miniaudio.SampleFormat = <SampleFormat.SIGNED16: 2>, capture_channels: int = 2, sample_rate: int = 441...` · Attrs: `close`, `get_master_volume`, `set_master_volume`, `start`, `stop` · Methods: `close(self) -> None`, `get_master_volume(self) -> float`, `set_master_volume(self, volume: float) -> None`, `start(self, callback_generator: Generator[bytes \| array.array, bytes \| array.array, NoneType]) -> None`, `stop(self) -> None`<br>Joins a capture device and a playback device. |
+| **`class Enum`** | `class` · Init: `(new_class_name, /, names, *, module=None, qualname=None, type=None, start=1, boundary=None)`<br>Create a collection of name/value pairs. |
+| **`class FileFormat`** | `class` · Init: `(*values)` · Attrs: `FLAC`, `MP3`, `UNKNOWN`, `VORBIS`, `WAV`<br>Audio file format |
+| `FramesType` | `variable` · Type: `Union` · Value: `bytes \| array.array` |
+| `Generator()` | `function` · Signature: `(*args, **kwargs)`<br>Deprecated alias to collections.abc.Generator. |
+| `GeneratorTypes` | `variable` · Type: `Union` · Value: `typing.Generator[bytes \| array.array, int, NoneType] \| typing.Generator[NoneType, byt...` |
+| **`class IceCastClient`** | `class` · Init: `(url: str, update_stream_title: Callable[[ForwardRef('IceCastClient'), str], NoneType] = None, ssl_context: 'ssl.SSLContext' = None) -> None` · Attrs: `BLOCK_SIZE`, `BUFFER_SIZE`, `close`, `determine_audio_format`, `error_in_readcallback`, `ffi_handle`, `parse_metadata`, `read`, `seek` · Methods: `close(self) -> None`, `determine_audio_format(self, stream_format: str) -> miniaudio.FileFormat`, `ffi_handle(*args, **kwargs)`, `parse_metadata(metadata: str) -> Dict[str, str]`, `read(self, num_bytes: int) -> bytes`, `seek(self, offset: int, origin: miniaudio.SeekOrigin) -> bool`<br>A simple client for IceCast audio streams as miniaudio streamable source. If the stream has Icy MetaData, the stream_title attribute will be updated with the actual title taken from the metadata. You can also provide a callback to be cal... |
+| `List()` | `function` · Signature: `(*args, **kwargs)`<br>Deprecated alias to list. |
+| **`class MiniaudioError`** | `class` · Init: `(...)` · Attrs: `add_note`, `args`, `with_traceback` · Methods: `add_note(self, note, /)`, `with_traceback(self, tb, /)`<br>When a miniaudio specific error occurs. |
+| **`class NoiseType`** | `class` · Init: `(*values)` · Attrs: `BROWNIAN`, `PINK`, `WHITE`<br>Noise type for the noise generator |
+| `Optional()` | `function` · Signature: `(*args, **kwds)`<br>Optional[X] is equivalent to X \| None. |
+| `PlaybackCallbackGeneratorType()` | `function` · Signature: `(*args, **kwargs)`<br>The type of parameterized generics. |
+| **`class PlaybackDevice`** | `class` · Init: `(output_format: miniaudio.SampleFormat = <SampleFormat.SIGNED16: 2>, nchannels: int = 2, sample_rate: int = 44100, buffersize_msec: int = 200, device_id: _cffi_backend._CDataBase \| None = None, callback_periods: int ...` · Attrs: `close`, `get_master_volume`, `set_master_volume`, `start`, `stop` · Methods: `close(self) -> None`, `get_master_volume(self) -> float`, `set_master_volume(self, volume: float) -> None`, `start(self, callback_generator: Generator[bytes \| array.array, int, NoneType]) -> None`, `stop(self) -> None`<br>An audio device provided by miniaudio, for audio playback. |
+| **`class SampleFormat`** | `class` · Init: `(*values)` · Attrs: `FLOAT32`, `SIGNED16`, `SIGNED24`, `SIGNED32`, `UNKNOWN`, `UNSIGNED8`<br>Sample format in memory |
+| **`class SeekOrigin`** | `class` · Init: `(*values)` · Attrs: `CURRENT`, `END`, `START`<br>How to seek() in a source |
+| `Set()` | `function` · Signature: `(*args, **kwargs)`<br>Deprecated alias to set. |
+| **`class SoundFileInfo`** | `class` · Init: `(name: str, file_format: miniaudio.FileFormat, nchannels: int, sample_rate: int, sample_format: miniaudio.SampleFormat, duration: float, num_frames: int, sub_format: int \| None = None) -> None`<br>Contains various properties of an audio file. |
+| **`class StreamableSource`** | `class` · Init: `()` · Attrs: `close`, `error_in_readcallback`, `ffi_handle`, `read`, `seek` · Methods: `close(self) -> None`, `ffi_handle(*args, **kwargs)`, `read(self, num_bytes: int) -> bytes \| memoryview`, `seek(self, offset: int, origin: miniaudio.SeekOrigin) -> bool`<br>Base class for streams of audio data bytes. Can be used as a contextmanager, to properly call close(). |
+| **`class ThreadPriority`** | `class` · Init: `(*values)` · Attrs: `HIGH`, `HIGHEST`, `IDLE`, `LOW`, `LOWEST`, `NORMAL`, `REALTIME`<br>The priority of the worker thread (default=HIGHEST) |
+| **`class Union`** | `class` · Init: `()`<br>Represent a union type |
+| **`class WavFileReadStream`** | `class` · Init: `(pcm_sample_gen: Generator[bytes \| array.array, int, NoneType], sample_rate: int, nchannels: int, output_format: miniaudio.SampleFormat, max_frames: int = 0) -> None` · Attrs: `close`, `closed`, `fileno`, `flush`, `isatty`, `read`, `readable`, `readall`, `readinto`, `readline` · Methods: `close(self) -> None`, `fileno(self, /)`, `flush(self, /)`, `isatty(self, /)`, `read(self, amount: int = 9223372036854775807) -> bytes \| None`, `readable(self, /)`<br>An IO stream that reads as a .wav file, and which gets its pcm samples from the provided producer |
+| **`class WaveformType`** | `class` · Init: `(*values)` · Attrs: `SAWTOOTH`, `SINE`, `SQUARE`, `TRIANGLE`<br>Waveform type for the waveform generator |
+| `convert_frames()` | `function` · Signature: `(from_fmt: miniaudio.SampleFormat, from_numchannels: int, from_samplerate: int, sourcedata: bytes, to_fmt: miniaudio.SampleFormat, to_numchannels: int, to_samplerate: int) -> bytearray`<br>Convert audio frames in source sample format with a certain number of channels, to another sample format and possibly down/upmixing the number of channels as well. |
+| `convert_sample_format()` | `function` · Signature: `(from_fmt: miniaudio.SampleFormat, sourcedata: bytes, to_fmt: miniaudio.SampleFormat, dither: miniaudio.DitherMode = <DitherMode.NONE: 0>) -> bytearray`<br>Convert a raw buffer of pcm samples to another sample format. The result is returned as another raw pcm sample buffer |
+| `decode()` | `function` · Signature: `(data: bytes, output_format: miniaudio.SampleFormat = <SampleFormat.SIGNED16: 2>, nchannels: int = 2, sample_rate: int = 44100, dither: miniaudio.DitherMode = <DitherMode.NONE: 0>) -> miniaudio.DecodedSoundFile`<br>Convenience function to decode any supported audio file in memory to raw PCM samples in your chosen format. |
+| `decode_file()` | `function` · Signature: `(filename: str, output_format: miniaudio.SampleFormat = <SampleFormat.SIGNED16: 2>, nchannels: int = 2, sample_rate: int = 44100, dither: miniaudio.DitherMode = <DitherMode.NONE: 0>) -> miniaudio.DecodedSoundFile`<br>Convenience function to decode any supported audio file to raw PCM samples in your chosen format. |
+| `ffi` | `variable` · Type: `FFI` · Value: `<_cffi_backend.FFI object at 0x0000020A494A7340>` |
+| `flac_get_file_info()` | `function` · Signature: `(filename: str) -> miniaudio.SoundFileInfo`<br>Fetch some information about the audio file (flac format). |
+| `flac_get_info()` | `function` · Signature: `(data: bytes) -> miniaudio.SoundFileInfo`<br>Fetch some information about the audio data (flac format). |
+| `flac_read_f32()` | `function` · Signature: `(data: bytes) -> miniaudio.DecodedSoundFile`<br>Reads and decodes the whole flac audio file. Resulting sample format is 32 bits float. |
+| `flac_read_file_f32()` | `function` · Signature: `(filename: str) -> miniaudio.DecodedSoundFile`<br>Reads and decodes the whole flac audio file. Resulting sample format is 32 bits float. |
+| `flac_read_file_s16()` | `function` · Signature: `(filename: str) -> miniaudio.DecodedSoundFile`<br>Reads and decodes the whole flac audio file. Resulting sample format is 16 bits signed integer. |
+| `flac_read_file_s32()` | `function` · Signature: `(filename: str) -> miniaudio.DecodedSoundFile`<br>Reads and decodes the whole flac audio file. Resulting sample format is 32 bits signed integer. |
+| `flac_read_s16()` | `function` · Signature: `(data: bytes) -> miniaudio.DecodedSoundFile`<br>Reads and decodes the whole flac audio data. Resulting sample format is 16 bits signed integer. |
+| `flac_read_s32()` | `function` · Signature: `(data: bytes) -> miniaudio.DecodedSoundFile`<br>Reads and decodes the whole flac audio data. Resulting sample format is 32 bits signed integer. |
+| `flac_stream_file()` | `function` · Signature: `(filename: str, frames_to_read: int = 1024, seek_frame: int = 0) -> Generator[array.array, NoneType, NoneType]`<br>Streams the flac audio file as interleaved 16 bit signed integer sample arrays segments. This uses a fixed chunk size and cannot be used as a generic miniaudio decoder input stream. Consider using stream_file() instead. |
+| `generate_noise()` | `function` · Signature: `(num_frames: int, sample_rate: int = 44100, channels: int = 1, noise_type: miniaudio.NoiseType = <NoiseType.WHITE: 0>, amplitude: float = 1.0, seed: int = 0, duplicate_channels: bool = False, sample_format: miniaudio....`<br>Generate ``num_frames`` of noise PCM data and return it as raw bytes. |
+| `generate_pulsewave()` | `function` · Signature: `(num_frames: int, sample_rate: int = 44100, channels: int = 1, duty_cycle: float = 0.5, amplitude: float = 1.0, frequency: float = 440.0, sample_format: miniaudio.SampleFormat = <SampleFormat.FLOAT32: 5>) -> bytes`<br>Generate ``num_frames`` of pulse wave PCM data and return it as raw bytes. |
+| `generate_waveform()` | `function` · Signature: `(num_frames: int, sample_rate: int = 44100, channels: int = 1, waveform_type: miniaudio.WaveformType = <WaveformType.SINE: 0>, amplitude: float = 1.0, frequency: float = 440.0, sample_format: miniaudio.SampleFormat = ...`<br>Generate ``num_frames`` of waveform PCM data and return it as raw bytes. |
+| `get_enabled_backends()` | `function` · Signature: `() -> Set[miniaudio.Backend]`<br>Returns the set of available backends by the compilation environment for the underlying miniaudio C library |
+| `get_file_info()` | `function` · Signature: `(filename: str) -> miniaudio.SoundFileInfo`<br>Fetch some information about the audio file. |
+| `is_backend_enabled()` | `function` · Signature: `(backend: miniaudio.Backend) -> bool`<br>Determines whether or not the given backend is available by the compilation environment for the underlying miniaudio C library |
+| `is_loopback_supported()` | `function` · Signature: `(backend: miniaudio.Backend) -> bool`<br>Determines whether or not loopback mode is support by a backend. |
+| `lib_version()` | `function` · Signature: `() -> str`<br>Returns the version string of the underlying miniaudio C library |
+| `mp3_get_file_info()` | `function` · Signature: `(filename: str) -> miniaudio.SoundFileInfo`<br>Fetch some information about the audio file (mp3 format). |
+| `mp3_get_info()` | `function` · Signature: `(data: bytes) -> miniaudio.SoundFileInfo`<br>Fetch some information about the audio data (mp3 format). |
+| `mp3_read_f32()` | `function` · Signature: `(data: bytes) -> miniaudio.DecodedSoundFile`<br>Reads and decodes the whole mp3 audio data. Resulting sample format is 32 bits float. |
+| `mp3_read_file_f32()` | `function` · Signature: `(filename: str) -> miniaudio.DecodedSoundFile`<br>Reads and decodes the whole mp3 audio file. Resulting sample format is 32 bits float. |
+| `mp3_read_file_s16()` | `function` · Signature: `(filename: str) -> miniaudio.DecodedSoundFile`<br>Reads and decodes the whole mp3 audio file. Resulting sample format is 16 bits signed integer. |
+| `mp3_read_s16()` | `function` · Signature: `(data: bytes) -> miniaudio.DecodedSoundFile`<br>Reads and decodes the whole mp3 audio data. Resulting sample format is 16 bits signed integer. |
+| `mp3_stream_file()` | `function` · Signature: `(filename: str, frames_to_read: int = 1024, seek_frame: int = 0) -> Generator[array.array, NoneType, NoneType]`<br>Streams the mp3 audio file as interleaved 16 bit signed integer sample arrays segments. This uses a fixed chunk size and cannot be used as a generic miniaudio decoder input stream. Consider using stream_file() instead. |
+| `read_file()` | `function` · Signature: `(filename: str, convert_to_16bit: bool = False) -> miniaudio.DecodedSoundFile`<br>Reads and decodes the whole audio file. Miniaudio will attempt to return the sound data in exactly the same format as in the file. Unless you set convert_convert_to_16bit to True, then the result is always a 16 bit sample format. |
+| `stream_any()` | `function` · Signature: `(source: miniaudio.StreamableSource, source_format: miniaudio.FileFormat = <FileFormat.UNKNOWN: 0>, output_format: miniaudio.SampleFormat = <SampleFormat.SIGNED16: 2>, nchannels: int = 2, sample_rate: int = 44100, fra...`<br>Convenience function that returns a generator to decode and stream any source of encoded audio data (such as a network stream). Stream result is chunks of raw PCM samples in the chosen format. If you send() a number into the generator ra... |
+| `stream_file()` | `function` · Signature: `(filename: str, output_format: miniaudio.SampleFormat = <SampleFormat.SIGNED16: 2>, nchannels: int = 2, sample_rate: int = 44100, frames_to_read: int = 1024, dither: miniaudio.DitherMode = <DitherMode.NONE: 0>, seek_f...`<br>Convenience generator function to decode and stream any supported audio file as chunks of raw PCM samples in the chosen format. If you send() a number into the generator rather than just using next() on it, you'll get that given number o... |
+| `stream_memory()` | `function` · Signature: `(data: bytes, output_format: miniaudio.SampleFormat = <SampleFormat.SIGNED16: 2>, nchannels: int = 2, sample_rate: int = 44100, frames_to_read: int = 1024, dither: miniaudio.DitherMode = <DitherMode.NONE: 0>) -> Gener...`<br>Convenience generator function to decode and stream any supported audio file in memory as chunks of raw PCM samples in the chosen format. If you send() a number into the generator rather than just using next() on it, you'll get that give... |
+| `stream_noise()` | `function` · Signature: `(sample_rate: int = 44100, channels: int = 1, noise_type: miniaudio.NoiseType = <NoiseType.WHITE: 0>, amplitude: float = 1.0, seed: int = 0, duplicate_channels: bool = False, sample_format: miniaudio.SampleFormat = <S...`<br>Convenience generator to stream (endless) noise as PCM audio. |
+| `stream_pulsewave()` | `function` · Signature: `(sample_rate: int = 44100, channels: int = 1, duty_cycle: float = 0.5, amplitude: float = 1.0, frequency: float = 440.0, sample_format: miniaudio.SampleFormat = <SampleFormat.FLOAT32: 5>, frames_to_read: int = 4096) -...`<br>Convenience generator to stream an (endless) pulse wave as PCM audio. |
+| `stream_raw_pcm_memory()` | `function` · Signature: `(pcmdata: array.array \| memoryview \| bytes, nchannels: int, sample_width: int, frames_to_read: int = 4096) -> Generator[bytes \| array.array, int, NoneType]`<br>Convenience generator function to stream raw pcm audio data from memory. Usually you don't need to use this as the library provides many other streaming options that work on much smaller, encoded, audio data. However, in the odd case tha... |
+| `stream_waveform()` | `function` · Signature: `(sample_rate: int = 44100, channels: int = 1, waveform_type: miniaudio.WaveformType = <WaveformType.SINE: 0>, amplitude: float = 1.0, frequency: float = 440.0, sample_format: miniaudio.SampleFormat = <SampleFormat.FLO...`<br>Convenience generator to stream an (endless) waveform as PCM audio. |
+| `stream_with_callbacks()` | `function` · Signature: `(sample_stream: Generator[bytes \| array.array, int, NoneType], progress_callback: Callable[[int], NoneType] \| None = None, frame_process_method: Callable[[bytes \| array.array], bytes \| array.array] \| None = None,...`<br>Convenience generator function to add callback and processing functionality to another stream. You can specify : > A callback function that gets called during play and takes an int for the number of frames played. |
+| `volume_db_to_linear()` | `function` · Signature: `(gain_db: float) -> float`<br>Convert a gain in decibels to a linear volume factor. |
+| `volume_linear_to_db()` | `function` · Signature: `(factor: float) -> float`<br>Convert a linear volume factor to gain in decibels. |
+| `vorbis_get_file_info()` | `function` · Signature: `(filename: str) -> miniaudio.SoundFileInfo`<br>Fetch some information about the audio file (vorbis format). |
+| `vorbis_get_info()` | `function` · Signature: `(data: bytes) -> miniaudio.SoundFileInfo`<br>Fetch some information about the audio data (vorbis format). |
+| `vorbis_read()` | `function` · Signature: `(data: bytes) -> miniaudio.DecodedSoundFile`<br>Reads and decodes the whole vorbis audio data. Resulting sample format is 16 bits signed integer. |
+| `vorbis_read_file()` | `function` · Signature: `(filename: str) -> miniaudio.DecodedSoundFile`<br>Reads and decodes the whole vorbis audio file. Resulting sample format is 16 bits signed integer. |
+| `vorbis_stream_file()` | `function` · Signature: `(filename: str, seek_frame: int = 0) -> Generator[array.array, NoneType, NoneType]`<br>Streams the ogg vorbis audio file as interleaved 16 bit signed integer sample arrays segments. This uses a variable unconfigurable chunk size and cannot be used as a generic miniaudio decoder input stream. Consider using stream_file() in... |
+| `wav_get_file_info()` | `function` · Signature: `(filename: str) -> miniaudio.SoundFileInfo`<br>Fetch some information about the audio file (wav format). |
+| `wav_get_info()` | `function` · Signature: `(data: bytes) -> miniaudio.SoundFileInfo`<br>Fetch some information about the audio data (wav format). |
+| `wav_read_f32()` | `function` · Signature: `(data: bytes) -> miniaudio.DecodedSoundFile`<br>Reads and decodes the whole wav audio data. Resulting sample format is 32 bits float. |
+| `wav_read_file_f32()` | `function` · Signature: `(filename: str) -> miniaudio.DecodedSoundFile`<br>Reads and decodes the whole wav audio file. Resulting sample format is 32 bits float. |
+| `wav_read_file_s16()` | `function` · Signature: `(filename: str) -> miniaudio.DecodedSoundFile`<br>Reads and decodes the whole wav audio file. Resulting sample format is 16 bits signed integer. |
+| `wav_read_file_s32()` | `function` · Signature: `(filename: str) -> miniaudio.DecodedSoundFile`<br>Reads and decodes the whole wav audio file. Resulting sample format is 32 bits signed integer. |
+| `wav_read_s16()` | `function` · Signature: `(data: bytes) -> miniaudio.DecodedSoundFile`<br>Reads and decodes the whole wav audio data. Resulting sample format is 16 bits signed integer. |
+| `wav_read_s32()` | `function` · Signature: `(data: bytes) -> miniaudio.DecodedSoundFile`<br>Reads and decodes the whole wav audio data. Resulting sample format is 32 bits signed integer. |
+| `wav_stream_file()` | `function` · Signature: `(filename: str, frames_to_read: int = 1024, seek_frame: int = 0) -> Generator[array.array, NoneType, NoneType]`<br>Streams the WAV audio file as interleaved 16 bit signed integer sample arrays segments. This uses a fixed chunk size and cannot be used as a generic miniaudio decoder input stream. Consider using stream_file() instead. |

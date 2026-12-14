@@ -181,12 +181,15 @@ def _extract_pdf_text(path: Path, max_chars: int = 50000) -> str:
                 text += (page.extract_text() or "") + "\n"
     except ImportError:
         try:
-            import PyPDF2
-            with open(path, "rb") as f:
-                reader = PyPDF2.PdfReader(f)
-                for page in reader.pages:  # type: ignore[assignment]
-                    text += page.extract_text() + "\n"
+            import pypdf
         except ImportError:
+            return ""
+        try:
+            with open(path, "rb") as f:
+                reader = pypdf.PdfReader(f)
+                for page in reader.pages:
+                    text += (page.extract_text() or "") + "\n"
+        except Exception:
             return ""
     return text[:max_chars]
 
@@ -222,12 +225,12 @@ def _process_pdf(path: Path, action: str, params: dict) -> str:
             return f"PDF: {pages} pages, size: {_file_size_str(path)}"
         except ImportError:
             try:
-                import PyPDF2
+                import pypdf
                 with open(path, "rb") as f:
-                    reader = PyPDF2.PdfReader(f)
+                    reader = pypdf.PdfReader(f)
                     pages = len(reader.pages)
                 return f"PDF: {pages} pages, size: {_file_size_str(path)}"
-            except ImportError:
+            except Exception:
                 return f"PDF size: {_file_size_str(path)}"
 
     if action == "to_word":
@@ -254,7 +257,7 @@ def _process_pdf(path: Path, action: str, params: dict) -> str:
         if not pages_str:
             return "Specify pages, e.g. '1,3,5' or '1-5'."
         try:
-            import PyPDF2
+            import pypdf
             ranges: list[int] = []
             for part in pages_str.split(","):
                 if "-" in part:
@@ -263,8 +266,8 @@ def _process_pdf(path: Path, action: str, params: dict) -> str:
                 else:
                     ranges.append(int(part) - 1)
             with open(path, "rb") as f:
-                reader = PyPDF2.PdfReader(f)
-                writer = PyPDF2.PdfWriter()
+                reader = pypdf.PdfReader(f)
+                writer = pypdf.PdfWriter()
                 for i in ranges:
                     if i < len(reader.pages):
                         writer.add_page(reader.pages[i])
@@ -273,7 +276,7 @@ def _process_pdf(path: Path, action: str, params: dict) -> str:
                     writer.write(out_f)
                 return f"Extracted {len(ranges)} page(s). Saved: {out.name}"
         except ImportError:
-            return "PyPDF2 is not installed. Run: pip install PyPDF2"
+            return "pypdf is not installed. Run: pip install pypdf"
         except Exception as e:
             return f"Page extraction failed: {e}"
 

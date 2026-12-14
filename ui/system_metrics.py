@@ -1,9 +1,6 @@
 """
 System metrics monitor for Raphael HUD.
-Polls CPU%, memory, and other system stats in a background thread.
-
-Can use C# PerformanceCounters (via pythonnet) when available,
-falling back to psutil.
+Polls CPU%, memory, and other system stats in a background thread via psutil.
 """
 
 import logging
@@ -11,16 +8,9 @@ import threading
 import time
 from collections.abc import Callable
 
-logger = logging.getLogger(__name__)
-
-# Optional C# hybrid bridge — JSON subprocess (RaphaelBridge.exe)
-try:
-    from hybrid.bridge import CSystemMonitor as CsMonitor, is_available
-    _CS_MONITOR = is_available() and CsMonitor is not None
-except ImportError:
-    _CS_MONITOR = False
-
 import psutil
+
+logger = logging.getLogger(__name__)
 
 
 class SystemMonitor(threading.Thread):
@@ -211,57 +201,7 @@ class SystemMonitor(threading.Thread):
         except Exception:
             self._last_net = 0
         self._last_net_time = time.time()
-
-        # If C# bridge available, use .NET PerformanceCounters
-        if _CS_MONITOR:
-            self._run_cs()
-        else:
-            self._run_python()
-
-    def _run_cs(self):
-        """Poll using C# SystemMonitor (.NET PerformanceCounters via bridge)."""
-        consecutive_failures = 0
-        while self._running:
-            try:
-                snap = CsMonitor.GetSnapshot()
-                if snap is None:
-                    consecutive_failures += 1
-                    if consecutive_failures >= 3:
-                        logger.debug("Bridge dead — stopping C# system monitor")
-                        break
-                    continue
-                consecutive_failures = 0
-                spk_vol, spk_muted = self._poll_speaker()
-                with self._lock:
-                    self.cpu_percent = snap.get("cpu_percent", 0.0)
-                    self.mem_percent = snap.get("mem_percent", 0.0)
-                    self.net_speed = snap.get("net_speed_kbps", 0.0)
-                    self.gpu_percent = snap.get("gpu_percent", 0.0)
-                    self.cpu_temp = snap.get("cpu_temp", 0.0)
-                    self.gpu_temp = snap.get("gpu_temp", 0.0)
-                    self.spk_vol = spk_vol
-                    self.spk_muted = spk_muted
-
-                if self._on_update:
-                    self._on_update(
-                        self.cpu_percent, self.mem_percent,
-                        self.net_speed, self.gpu_percent, self.cpu_temp,
-                    )
-                if self._on_audio_update:
-                    self._on_audio_update(spk_vol, spk_muted)
-            except Exception:
-                consecutive_failures += 1
-                if consecutive_failures >= 3:
-                    logger.debug("Bridge dead after failures — stopping C# system monitor")
-                    break
-            # Wait with short checks to remain responsive to refresh/stop
-            for _ in range(max(1, int(self.interval / 0.05))):
-                if self._stop_event.is_set():
-                    return
-                if self._refresh_event.is_set():
-                    self._refresh_event.clear()
-                    break
-                self._stop_event.wait(0.05)
+        self._run_python()
 
     def _run_python(self):
         """Poll using psutil (pure Python fallback)."""

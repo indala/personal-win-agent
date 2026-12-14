@@ -13,20 +13,6 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parent
 
 
-def run_hybrid_build():
-    """Build C# hybrid binaries if build_hybrid.py exists."""
-    hybrid_script = ROOT_DIR / "build_hybrid.py"
-    if hybrid_script.exists():
-        print("[Build App] Building C# hybrid bridge...")
-        try:
-            res = subprocess.run([sys.executable, str(hybrid_script)], capture_output=True, text=True)
-            print(res.stdout)
-            if res.returncode != 0:
-                print(f"[Build App] WARNING: C# build warning: {res.stderr}")
-        except Exception as e:
-            print(f"[Build App] WARNING: Skipping C# build: {e}")
-
-
 def check_pyinstaller():
     """Verify PyInstaller is installed in the current Python environment."""
     try:
@@ -114,7 +100,6 @@ def run_pyinstaller_build(clean: bool = False):
 def main():
     parser = argparse.ArgumentParser(description="Build helper script for Raphael standalone Windows app.")
     parser.add_argument("--clean", action="store_true", help="Force clean PyInstaller build (wipes cache)")
-    parser.add_argument("--skip-hybrid", action="store_true", help="Skip compiling the C# hybrid binaries")
     args = parser.parse_args()
 
     print("=" * 60)
@@ -123,11 +108,6 @@ def main():
 
     if not check_pyinstaller():
         sys.exit(1)
-
-    if not args.skip_hybrid:
-        run_hybrid_build()
-    else:
-        print("[Build App] Skipping C# hybrid build as requested.")
 
     if run_pyinstaller_build(clean=args.clean):
         sys.exit(0)

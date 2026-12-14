@@ -1,14 +1,9 @@
-"""Shortcut (.lnk) creation module via the C# WScript.Shell COM bridge."""
+"""Shortcut (.lnk) creation module via WScript.Shell COM (pywin32)."""
 
 import logging
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
-
-try:
-    from hybrid.bridge import CShortcutHelper as CsShortcut, is_available
-    _CS_SHORTCUT = is_available()
-except ImportError:
-    _CS_SHORTCUT = False
 
 
 def create_shortcut(
@@ -19,12 +14,24 @@ def create_shortcut(
     description: str = "",
 ) -> str:
     """Create a .lnk shortcut pointing at target. Returns a human-readable result."""
-    if not _CS_SHORTCUT:
-        return "C# bridge not available — cannot create shortcut"
+    import comtypes
+    import win32com.client
+
+    comtypes.CoInitialize()
     try:
-        err = CsShortcut.Create(link_path, target, arguments, working_dir, description)
+        Path(link_path).parent.mkdir(parents=True, exist_ok=True)
+        shell = win32com.client.Dispatch("WScript.Shell")
+        shortcut = shell.CreateShortCut(link_path)
+        shortcut.Targetpath = target
+        if arguments:
+            shortcut.Arguments = arguments
+        if working_dir:
+            shortcut.WorkingDirectory = working_dir
+        if description:
+            shortcut.Description = description
+        shortcut.save()
+        return f"Created shortcut {link_path} → {target}."
     except Exception as e:
         return f"Failed to create shortcut: {e}"
-    if err:
-        return f"Failed to create shortcut: {err}"
-    return f"Created shortcut {link_path} → {target}."
+    finally:
+        comtypes.CoUninitialize()

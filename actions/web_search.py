@@ -18,13 +18,9 @@ def _ddg_search(query: str, max_results: int = 6) -> list[dict]:
     try:
         from ddgs import DDGS
     except ImportError:
-        try:
-            from duckduckgo_search import DDGS  # type: ignore[assignment]
-        except ImportError:
-            raise ImportError(
-                "DuckDuckGo search library not installed. "
-                "Run: pip install ddgs"
-            )
+        raise ImportError(
+            "DuckDuckGo search library not installed. Run: pip install ddgs"
+        )
 
     results = []
     with DDGS() as ddgs:

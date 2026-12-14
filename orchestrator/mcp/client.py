@@ -4,12 +4,14 @@ MCP Client — manages Model Context Protocol server subprocess connections.
 Each MCP server runs as a subprocess (stdio transport). The client
 manages its lifecycle and exposes list_tools / call_tool.
 
-Architecture insp®ired by Zero's internal/mcp/ pattern:
+Architecture inspired by Zero's internal/mcp/ pattern:
   - Server spawned on first use (lazy)
   - Health-checked via send_ping
   - Auto-restarted on connection failure
+  - Windows Job Object / process-tree cleanup via mcp.client.stdio teardown
 """
 
+import asyncio
 import logging
 import time
 from contextlib import AsyncExitStack, suppress
@@ -30,8 +32,14 @@ class MCPServerConnection:
     management, health checks, and error recovery.
     """
 
-    def __init__(self, name: str, command: str, args: list[str] | None = None,
-                 env: dict[str, str] | None = None, cwd: str | None = None):
+    def __init__(
+        self,
+        name: str,
+        command: str,
+        args: list[str] | None = None,
+        env: dict[str, str] | None = None,
+        cwd: str | None = None,
+    ):
         self.name = name
         self._params = StdioServerParameters(
             command=command,
@@ -45,11 +53,19 @@ class MCPServerConnection:
         self._write: Any | None = None
         self._initialized = False
         self._last_ping = 0.0
+        self._conn_lock = asyncio.Lock()
 
     # ── Connection Management ────────────────────────────────────────
 
     async def initialize(self) -> bool:
         """Connect and initialize the MCP server. Returns True on success."""
+        async with self._conn_lock:
+            return await self._initialize_unlocked()
+
+    async def _initialize_unlocked(self) -> bool:
+        if self._initialized and self._session is not None:
+            return True
+        await self._cleanup_unlocked()
         try:
             transport = await self._exit_stack.enter_async_context(
                 stdio_client(self._params)
@@ -65,8 +81,20 @@ class MCPServerConnection:
             return True
         except Exception as e:
             logger.warning("MCP server '%s' init failed: %s", self.name, e)
-            await self._cleanup()
+            await self._cleanup_unlocked()
             return False
+
+    async def ensure_connected(self) -> bool:
+        """Ensure the MCP session is active, initializing lazily if needed."""
+        if self._initialized and self._session is not None:
+            return True
+        return await self.initialize()
+
+    async def _reconnect(self) -> bool:
+        """Tear down any broken session/subprocess tree and reconnect once."""
+        async with self._conn_lock:
+            await self._cleanup_unlocked()
+            return await self._initialize_unlocked()
 
     async def health(self) -> bool:
         """Check if the server is alive via ping."""
@@ -80,69 +108,92 @@ class MCPServerConnection:
             return False
 
     async def list_tools(self) -> list[dict]:
-        """Return the list of tools from the server."""
-        if not self._session or not self._initialized:
+        """Return the list of tools from the server, reconnecting once on transport failure."""
+        if not await self.ensure_connected():
             raise ConnectionError(f"MCP server '{self.name}' not initialized")
-        try:
-            result = await self._session.list_tools()
-            tools = []
-            for tool in result.tools:
-                tools.append({
-                    "name": tool.name,
-                    "description": tool.description or "",
-                    "inputSchema": tool.inputSchema,
-                })
-            return tools
-        except Exception as e:
-            logger.error("Failed to list tools from '%s': %s", self.name, e)
-            raise
+
+        for attempt in range(2):
+            assert self._session is not None
+            try:
+                result = await self._session.list_tools()
+                return [
+                    {
+                        "name": tool.name,
+                        "description": tool.description or "",
+                        "inputSchema": tool.inputSchema,
+                    }
+                    for tool in result.tools
+                ]
+            except Exception as e:
+                if attempt == 0:
+                    logger.warning(
+                        "list_tools failed on '%s' (%s); reconnecting once", self.name, e
+                    )
+                    if await self._reconnect():
+                        continue
+                logger.error("Failed to list tools from '%s': %s", self.name, e)
+                raise
+        return []
 
     async def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> str:
-        """Call a tool on the server and return the text result."""
-        if not self._session or not self._initialized:
+        """Call a tool on the server.
+
+        On transport failure after dispatch, reconnects the client for future
+        calls but does NOT replay the tool call (outcome unknown).
+        """
+        if not await self.ensure_connected():
             raise ConnectionError(f"MCP server '{self.name}' not initialized")
+
+        assert self._session is not None
         try:
             result: CallToolResult = await self._session.call_tool(name, arguments)
-            # Extract text from content list
-            parts = []
-            for content in result.content:
-                if isinstance(content, TextContent):
-                    parts.append(content.text)
-                else:
-                    parts.append(str(content))
+            parts = [
+                content.text if isinstance(content, TextContent) else str(content)
+                for content in result.content
+            ]
             text = "\n".join(parts)
             if result.isError:
-                logger.error("MCP tool '%s' on '%s' returned error: %s",
-                             name, self.name, text)
+                logger.error(
+                    "MCP tool '%s' on '%s' returned error: %s", name, self.name, text
+                )
                 raise RuntimeError(f"MCP tool error: {text}")
             return text
-        except Exception as e:
-            if not isinstance(e, RuntimeError):
-                logger.error("MCP tool '%s' call failed on '%s': %s",
-                             name, self.name, e)
-                raise
+        except RuntimeError:
             raise
+        except Exception as e:
+            logger.warning(
+                "MCP tool '%s' on '%s' failed (%s); reconnecting without replaying",
+                name,
+                self.name,
+                e,
+            )
+            reconnected = await self._reconnect()
+            raise ConnectionError(
+                f"MCP tool '{name}' on '{self.name}' failed after dispatch "
+                f"(outcome unknown; not replayed; reconnected={reconnected}): {e}"
+            ) from e
 
     async def close(self):
-        """Clean up the connection."""
-        await self._cleanup()
+        """Clean up the connection and terminate subprocess tree."""
+        async with self._conn_lock:
+            await self._cleanup_unlocked()
 
     async def _cleanup(self):
+        async with self._conn_lock:
+            await self._cleanup_unlocked()
+
+    async def _cleanup_unlocked(self):
+        # Closing AsyncExitStack triggers mcp.client.stdio's __aexit__, which on Windows
+        # closes stdin, waits, terminates the Windows Job Object tree, and closes handles.
         with suppress(Exception):
             await self._exit_stack.aclose()
+        self._exit_stack = AsyncExitStack()
         self._session = None
         self._stdio = None
         self._write = None
         self._initialized = False
 
     def __del__(self):
-        # Best-effort cleanup for garbage collection
-        if hasattr(self, '_exit_stack') and self._exit_stack:
-            try:
-                import asyncio
-                with suppress(RuntimeError):
-                    asyncio.get_running_loop()
-                # Don't close from non-async context — will be cleaned
-                # up by the MCPClient manager
-            except Exception:
-                pass
+        if hasattr(self, "_exit_stack") and self._exit_stack:
+            with suppress(Exception):
+                asyncio.get_running_loop()

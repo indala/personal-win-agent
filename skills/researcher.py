@@ -51,8 +51,8 @@ class ResearcherSkill(Skill):
             {"role": "user", "content": f"Research this: {query}"},
         ]
 
-        from orchestrator.tools import get_filtered_schemas
-        schemas = get_filtered_schemas(self.required_tools)
+        from orchestrator.tool_orchestrator import select_tool_schemas
+        schemas = select_tool_schemas(allowlist=self.required_tools)
 
         for _round_idx in range(max_rounds):
             response = llm.chat(messages, schemas, reason="researcher")

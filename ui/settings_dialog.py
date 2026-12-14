@@ -5,9 +5,9 @@ Settings are saved to settings.toml in the user data directory.
 
 from PyQt6.QtCore import QPoint, QRect, QSize, Qt, QThread, pyqtSignal
 from PyQt6.QtWidgets import (
-    QCheckBox, QComboBox, QCompleter, QDialog, QFormLayout, QGroupBox,
+    QCheckBox, QComboBox, QCompleter, QDialog, QFileDialog, QFormLayout, QGroupBox,
     QHBoxLayout, QLabel, QLayout, QLayoutItem, QLineEdit, QListWidget,
-    QListWidgetItem, QPushButton, QSpinBox, QTabWidget,
+    QListWidgetItem, QPlainTextEdit, QPushButton, QSpinBox, QTabWidget,
     QVBoxLayout, QWidget,
     QDoubleSpinBox, QMessageBox, QDialogButtonBox, QScrollArea, QFrame,
     QAbstractItemView,
@@ -1827,128 +1827,288 @@ class GeneralTab(ScrollableTab):
         }
 
 
-class FetchIPThread(QThread):
-    """Background thread to fetch the public IP address without blocking the UI."""
-    done = pyqtSignal(str)
+class MCPConfigEditorDialog(QDialog):
+    """File-view JSON editor dialog for adding/editing an external MCP server."""
 
-    def __init__(self, parent=None):
+    _TEMPLATE = (
+        '{\n'
+        '  "command": "npx",\n'
+        '  "args": ["-y", "@modelcontextprotocol/server-filesystem", "."],\n'
+        '  "env": {},\n'
+        '  "enabled": true\n'
+        '}'
+    )
+
+    def __init__(self, name: str = "", cfg: dict | None = None, parent=None):
         super().__init__(parent)
+        import json
 
-    def run(self):
-        import urllib.request
-        urls = [
-            "https://api.ipify.org",
-            "https://icanhazip.com",
-            "https://ifconfig.me/ip",
-            "https://ident.me"
-        ]
-        ip = "Unknown (Check network connection)"
-        for url in urls:
-            try:
-                req = urllib.request.Request(
-                    url,
-                    headers={"User-Agent": "Mozilla/5.0"}
-                )
-                with urllib.request.urlopen(req, timeout=5) as response:
-                    ip_str = response.read().decode("utf-8").strip()
-                    if ip_str and (len(ip_str.split('.')) == 4 or ":" in ip_str):
-                        ip = ip_str
-                        break
-            except Exception:
-                continue
-        self.done.emit(ip)
+        self.setWindowTitle("Edit MCP Server" if name else "New External MCP Server")
+        self.setMinimumSize(560, 420)
+        self.setStyleSheet(_DARK_STYLE)
+
+        layout = QVBoxLayout(self)
+        layout.setSpacing(10)
+
+        top = QHBoxLayout()
+        top.addWidget(QLabel("Server Name:"))
+        self._name_edit = _make_field(name, "e.g. mws, github, filesystem")
+        top.addWidget(self._name_edit, 1)
+
+        self._enabled_cb = QCheckBox("Enabled")
+        self._enabled_cb.setChecked(bool(cfg.get("enabled", True)) if cfg else True)
+        top.addWidget(self._enabled_cb)
+
+        load_btn = QPushButton("Load .json File...")
+        load_btn.clicked.connect(self._load_file)
+        top.addWidget(load_btn)
+        layout.addLayout(top)
+
+        hint = QLabel(
+            "Enter server JSON (command, args, env, cwd, enabled) or paste a Claude/Cursor mcpServers block:"
+        )
+        hint.setStyleSheet("color: #94a3b8; font-size: 11px;")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+
+        self._editor = QPlainTextEdit()
+        self._editor.setStyleSheet(
+            "background-color: #0b1120; color: #e2e8f0; border: 1px solid #334155; "
+            "border-radius: 6px; font-family: Consolas, monospace; font-size: 12px; padding: 8px;"
+        )
+        if cfg is not None:
+            self._editor.setPlainText(json.dumps(cfg, indent=2, ensure_ascii=False))
+        else:
+            self._editor.setPlainText(self._TEMPLATE)
+        layout.addWidget(self._editor, 1)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(self._on_accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+        self.parsed_servers: dict[str, dict] = {}
+
+    def _load_file(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Select MCP Config JSON", "", "JSON Files (*.json);;All Files (*)"
+        )
+        if not path:
+            return
+        try:
+            with open(path, encoding="utf-8") as f:
+                self._editor.setPlainText(f.read())
+        except Exception as e:
+            QMessageBox.warning(self, "Read Failed", f"Could not read file:\n{e}")
+
+    def _on_accept(self):
+        import json
+
+        raw_text = self._editor.toPlainText().strip()
+        try:
+            data = json.loads(raw_text)
+        except json.JSONDecodeError as e:
+            QMessageBox.warning(self, "Invalid JSON", f"JSON syntax error:\n{e}")
+            return
+
+        if not isinstance(data, dict):
+            QMessageBox.warning(self, "Invalid Config", "Config must be a JSON object.")
+            return
+
+        # Support pasting {"mcpServers": {"name": {...}}}
+        if "mcpServers" in data and isinstance(data["mcpServers"], dict):
+            servers = {}
+            for sname, scfg in data["mcpServers"].items():
+                if isinstance(scfg, dict):
+                    servers[str(sname)] = {
+                        "command": str(scfg.get("command", "npx")),
+                        "args": list(scfg.get("args", [])),
+                        "env": dict(scfg.get("env", {})),
+                        **({"cwd": scfg["cwd"]} if scfg.get("cwd") else {}),
+                        "enabled": bool(scfg.get("enabled", True)),
+                    }
+            if not servers:
+                QMessageBox.warning(self, "Empty Config", "No valid servers found in mcpServers.")
+                return
+            self.parsed_servers = servers
+            self.accept()
+            return
+
+        name = self._name_edit.text().strip() or str(data.get("name", "")).strip()
+        if not name:
+            QMessageBox.warning(self, "Missing Name", "Please enter a Server Name.")
+            return
+        if "command" not in data:
+            QMessageBox.warning(self, "Missing Command", "Config must include a 'command' field.")
+            return
+
+        self.parsed_servers = {
+            name: {
+                "command": str(data.get("command", "")),
+                "args": list(data.get("args", [])),
+                "env": dict(data.get("env", {})),
+                **({"cwd": data["cwd"]} if data.get("cwd") else {}),
+                "enabled": self._enabled_cb.isChecked(),
+            }
+        }
+        self.accept()
 
 
 class ToolsTab(ScrollableTab):
-    """Tab for managing tools settings (Email, Upstox, and IP info)."""
+    """Tab for managing external MCP server configurations."""
+
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._servers: dict[str, dict] = self._load_initial_servers()
 
-        # ── Email Integration ──
-        g1 = _make_section("Email Integration", self.container)
-        self._email_user = _make_field(
-            getattr(config, "EMAIL_USER", ""),
-            "e.g. user@gmail.com",
+        g1 = _make_section("External MCP Servers", self.container)
+        desc = QLabel(
+            "Configure external MCP servers that Raphael can connect to (e.g. mws, github, filesystem). "
+            "Click '+ New MCP' to enter or load a JSON configuration."
         )
-        _add_row(g1, "Email Address", self._email_user, "The sender email address (e.g. Gmail).")
+        desc.setWordWrap(True)
+        desc.setStyleSheet("color: #94a3b8; font-size: 11px;")
+        g1.layout().addRow(desc)
 
-        self._email_password = _make_field(
-            getattr(config, "EMAIL_PASSWORD", ""),
-            "e.g. abcd efgh ijkl mnop",
-            password=True
+        # Built-in mws recommendation banner
+        mws_banner = QFrame()
+        mws_banner.setStyleSheet(
+            "QFrame { background-color: #0f292e; border: 1px solid #14b8a6; border-radius: 6px; padding: 6px; }"
         )
+        mws_row = QHBoxLayout(mws_banner)
+        mws_row.setContentsMargins(8, 6, 8, 6)
+        mws_lbl = QLabel(
+            "Built-in suggestion: mws (mcp-win-stdio) provides Explorer, Git, DB, Excel, RAG & Terminal tools. "
+            "Install separately: pip install mcp-win-stdio"
+        )
+        mws_lbl.setWordWrap(True)
+        mws_lbl.setStyleSheet("color: #ccfbf1; font-size: 11px; border: none;")
+        mws_row.addWidget(mws_lbl, 1)
+        self._add_mws_btn = QPushButton("Configure mws")
+        self._add_mws_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._add_mws_btn.clicked.connect(self._on_add_mws)
+        mws_row.addWidget(self._add_mws_btn)
+        g1.layout().addRow(mws_banner)
 
-        pass_container = QWidget()
-        pass_layout = QHBoxLayout(pass_container)
-        pass_layout.setContentsMargins(0, 0, 0, 0)
-        pass_layout.setSpacing(6)
-        pass_layout.addWidget(self._email_password, 1)
+        btn_row = QHBoxLayout()
+        self._new_btn = QPushButton("+ New MCP")
+        self._edit_btn = QPushButton("View / Edit")
+        self._toggle_btn = QPushButton("Enable / Disable")
+        self._del_btn = QPushButton("Delete")
+        for b in (self._new_btn, self._edit_btn, self._toggle_btn, self._del_btn):
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn_row.addWidget(b)
+        btn_row.addStretch()
+        g1.layout().addRow(btn_row)
 
-        self._eye_btn = QPushButton("👁")
-        self._eye_btn.setFixedSize(30, 28)
-        self._eye_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._eye_btn.setToolTip("Show/Hide Password")
-        self._eye_btn.setStyleSheet("""
-            QPushButton {
-                background-color: #1e293b;
-                color: #cbd5e1;
-                border: 1px solid #334155;
-                border-radius: 6px;
-                font-size: 14px;
-                padding: 0;
-            }
-            QPushButton:hover {
-                background-color: #334155;
-                color: #14b8a6;
-                border-color: #14b8a6;
-            }
-        """)
-        self._eye_btn.clicked.connect(self._toggle_password_visibility)
-        pass_layout.addWidget(self._eye_btn)
+        self._list = QListWidget()
+        self._list.setMinimumHeight(240)
+        self._list.setStyleSheet(
+            "QListWidget { background-color: #0b1120; color: #e2e8f0; border: 1px solid #334155; "
+            "border-radius: 6px; padding: 4px; font-family: Consolas, monospace; font-size: 12px; }"
+            "QListWidget::item { padding: 6px 8px; border-radius: 4px; }"
+            "QListWidget::item:selected { background-color: #134e4a; color: #f0fdfa; }"
+        )
+        g1.layout().addRow(self._list)
 
-        _add_row(g1, "App Password", pass_container, "The App Password generated from your email account settings.")
+        self._new_btn.clicked.connect(self._on_new)
+        self._edit_btn.clicked.connect(self._on_edit)
+        self._toggle_btn.clicked.connect(self._on_toggle)
+        self._del_btn.clicked.connect(self._on_delete)
+        self._list.itemDoubleClicked.connect(lambda _item: self._on_edit())
+
         self.container_layout.addWidget(g1)
-
-        # ── Upstox Analytics ──
-        g2 = _make_section("Upstox Analytics", self.container)
-        self._upstox_api_key = _make_field(
-            getattr(config, "UPSTOX_ANALYTICS_API", ""),
-            "JWT token for Upstox API authentication",
-        )
-        _add_row(g2, "Upstox JWT Key", self._upstox_api_key, "Your Upstox Analytics JWT access token.")
-
-        self._ip_label = QLabel("Fetching public IP address...")
-        self._ip_label.setStyleSheet("color: #14b8a6; font-weight: bold; font-family: Consolas; font-size: 12px;")
-        _add_row(g2, "Your Public IP", self._ip_label, "Whitelist this IP address in your Upstox API settings to fetch profile details.")
-        self.container_layout.addWidget(g2)
-
         self.container_layout.addStretch()
+        self._refresh_list()
 
-        self._fetch_ip()
+    def _load_initial_servers(self) -> dict[str, dict]:
+        import json
 
-    def _fetch_ip(self):
-        self._ip_thread = FetchIPThread(parent=self)
-        self._ip_thread.done.connect(self._on_ip_fetched)
-        self._ip_thread.finished.connect(self._ip_thread.deleteLater)
-        self._ip_thread.start()
+        raw = getattr(config, "MCP_SERVERS", None)
+        if isinstance(raw, str) and raw.strip():
+            try:
+                raw = json.loads(raw)
+            except Exception:
+                raw = None
+        servers: dict[str, dict] = {}
+        if isinstance(raw, dict):
+            for k, v in raw.items():
+                if isinstance(v, dict):
+                    servers[str(k)] = dict(v)
+        elif isinstance(raw, list):
+            for idx, v in enumerate(raw):
+                if isinstance(v, dict):
+                    name = str(v.get("name", "")).strip() or f"server_{idx}"
+                    servers[name] = {k: val for k, val in v.items() if k != "name"}
+        return servers
 
-    def _on_ip_fetched(self, ip: str):
-        self._ip_label.setText(ip)
+    def _refresh_list(self):
+        self._list.clear()
+        for name in sorted(self._servers):
+            cfg = self._servers[name]
+            enabled = bool(cfg.get("enabled", True))
+            badge = "ON " if enabled else "OFF"
+            cmd = cfg.get("command", "")
+            args = " ".join(str(a) for a in cfg.get("args", []))
+            item = QListWidgetItem(f"[{badge}] {name}  —  {cmd} {args}".strip())
+            item.setData(Qt.ItemDataRole.UserRole, name)
+            self._list.addItem(item)
 
-    def _toggle_password_visibility(self):
-        if self._email_password.echoMode() == QLineEdit.EchoMode.Password:
-            self._email_password.setEchoMode(QLineEdit.EchoMode.Normal)
-            self._eye_btn.setText("🙈")
-        else:
-            self._email_password.setEchoMode(QLineEdit.EchoMode.Password)
-            self._eye_btn.setText("👁")
+    def _selected_name(self) -> str | None:
+        item = self._list.currentItem()
+        return item.data(Qt.ItemDataRole.UserRole) if item else None
+
+    def _on_new(self):
+        dlg = MCPConfigEditorDialog(parent=self)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            self._servers.update(dlg.parsed_servers)
+            self._refresh_list()
+
+    def _on_add_mws(self):
+        import sys
+
+        default_cfg = self._servers.get("mws") or {
+            "command": sys.executable.replace("\\", "/"),
+            "args": ["-m", "mcp_win_stdio.server"],
+            "env": {},
+            "enabled": True,
+        }
+        dlg = MCPConfigEditorDialog(name="mws", cfg=default_cfg, parent=self)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            self._servers.update(dlg.parsed_servers)
+            self._refresh_list()
+
+    def _on_edit(self):
+        name = self._selected_name()
+        if not name:
+            return
+        dlg = MCPConfigEditorDialog(name=name, cfg=self._servers.get(name), parent=self)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            if name not in dlg.parsed_servers and len(dlg.parsed_servers) == 1:
+                self._servers.pop(name, None)
+            self._servers.update(dlg.parsed_servers)
+            self._refresh_list()
+
+    def _on_toggle(self):
+        name = self._selected_name()
+        if not name or name not in self._servers:
+            return
+        self._servers[name]["enabled"] = not bool(self._servers[name].get("enabled", True))
+        self._refresh_list()
+
+    def _on_delete(self):
+        name = self._selected_name()
+        if not name:
+            return
+        self._servers.pop(name, None)
+        self._refresh_list()
 
     def collect(self) -> dict:
-        return {
-            "EMAIL_USER": self._email_user.text().strip(),
-            "EMAIL_PASSWORD": self._email_password.text().strip(),
-            "UPSTOX_ANALYTICS_API": self._upstox_api_key.text().strip(),
-        }
+        import json
+
+        return {"MCP_SERVERS": json.dumps(self._servers, ensure_ascii=False)}
 
 
 class PriorityTab(ScrollableTab):
@@ -2112,7 +2272,7 @@ class SettingsDialog(QDialog):
         self._tabs.addTab(self._priority_tab, "Priority")
         self._tabs.addTab(self._voice_tab, "Voice")
         self._tabs.addTab(self._general_tab, "General")
-        self._tabs.addTab(self._tools_tab, "Tools")
+        self._tabs.addTab(self._tools_tab, "MCP Servers")
 
         # Wire up tab changed signal to sync endpoints with Priority tab
         self._tabs.currentChanged.connect(self._on_tab_changed)

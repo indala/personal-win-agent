@@ -62,7 +62,21 @@ from orchestrator.log_utils import (
 )
 from orchestrator.plugin import get_hooks
 from orchestrator.policy import ConfirmationRequest, evaluate_tool_call, permission_message
-from orchestrator.tools import get_tool_schemas
+from orchestrator.tool_usage import (
+    OUTCOME_CACHE_HIT,
+    OUTCOME_DENIED,
+    OUTCOME_FAILED,
+    OUTCOME_UNKNOWN,
+    UNKNOWN_TOOL_MARKER,
+    classify_result_outcome,
+    record_tool_usage,
+    resolve_provider_kind,
+)
+from orchestrator.tools import (
+    are_mcp_tools_initialized,
+    get_mcp_generation,
+    get_tool_schemas,
+)
 from orchestrator.loop_guard import LoopGuard
 
 logger = logging.getLogger(__name__)
@@ -188,28 +202,42 @@ class LLMClient:
         self._vision_client = None
         self._vision_client_lock = threading.Lock()
 
-        self._fallback_models = []
-        if self._ep.fallback_models:
-            self._fallback_models = list(self._ep.fallback_models)
-        elif self._ep.fallback_model:
-            self._fallback_models = [self._ep.fallback_model]
-        if fallback_model:
-            self._fallback_models = [fallback_model]
+        self._fallback_models = self._resolve_fallback_models(self._ep, fallback_model)
         self._fallback_model = self._fallback_models[0] if self._fallback_models else None
+
+    @staticmethod
+    def _resolve_fallback_models(ep: Any, override: str | None = None) -> list[str]:
+        """Resolve fallback model list for an endpoint, with optional explicit override."""
+        if override:
+            return [override]
+        if getattr(ep, "fallback_models", None):
+            return list(ep.fallback_models)
+        if getattr(ep, "fallback_model", None):
+            return [ep.fallback_model]
+        return []
 
     def _build_http_client(self) -> httpx.Client:
         """Shared persistent HTTP client with HTTP/2 multiplexing & connection pooling."""
         if not hasattr(self, "_shared_http_client") or getattr(self._shared_http_client, "is_closed", True):  # type: ignore[has-type]
-            self._shared_http_client = httpx.Client(  # type: ignore[has-type]
-                http2=True,
-                timeout=httpx.Timeout(
-                    connect=config.LLM_CONNECT_TIMEOUT,
-                    read=config.LLM_READ_TIMEOUT,
-                    write=10.0,
-                    pool=5.0,
-                ),
-                limits=httpx.Limits(max_keepalive_connections=20, max_connections=50),
+            timeout = httpx.Timeout(
+                connect=config.LLM_CONNECT_TIMEOUT,
+                read=config.LLM_READ_TIMEOUT,
+                write=10.0,
+                pool=5.0,
             )
+            limits = httpx.Limits(max_keepalive_connections=20, max_connections=50)
+            try:
+                self._shared_http_client = httpx.Client(  # type: ignore[has-type]
+                    http2=True,
+                    timeout=timeout,
+                    limits=limits,
+                )
+            except Exception:
+                self._shared_http_client = httpx.Client(  # type: ignore[has-type]
+                    http2=False,
+                    timeout=timeout,
+                    limits=limits,
+                )
         return self._shared_http_client
 
     def _build_client_from_ep(self) -> OpenAI:
@@ -232,6 +260,64 @@ class LLMClient:
         # Fallback: all endpoints in registry order
         return [ep.name for ep in _all_eps() if ep.name != self.backend]
 
+    @staticmethod
+    def _is_rate_limit_error(error: Exception) -> tuple[bool, int | None]:
+        """Detect whether *error* is a rate-limit (429) and extract Retry-After seconds if present."""
+        status_code = getattr(error, "status_code", None)
+        resp = getattr(error, "response", None)
+        if status_code is None and resp is not None:
+            status_code = getattr(resp, "status_code", None)
+
+        error_str = str(error).lower()
+        is_rl = status_code == 429 or any(
+            phrase in error_str
+            for phrase in ("429", "rate limit", "rate_limit", "too many requests", "quota exceeded")
+        )
+        retry_after: int | None = None
+        if is_rl and resp is not None and hasattr(resp, "headers"):
+            raw_ra = resp.headers.get("retry-after")
+            if raw_ra:
+                with contextlib.suppress(ValueError, TypeError):
+                    retry_after = max(1, int(float(raw_ra)))
+        return is_rl, retry_after
+
+    def _ordered_endpoints(
+        self, use_vision_model: bool = False, exclude: set[str] | None = None
+    ) -> list[str]:
+        """Return configured endpoints in priority order, excluding failed/skipped ones."""
+        from orchestrator.endpoint_registry import (
+            all as _all_eps,
+            get_text_priority,
+            get_vision_priority,
+        )
+
+        excluded = set(self._auth_failed_backends)
+        if exclude:
+            excluded.update(exclude)
+
+        priority = get_vision_priority() if use_vision_model else get_text_priority()
+        if not priority:
+            priority = config.VISION_PRIORITY if use_vision_model else config.TEXT_PRIORITY
+
+        all_names = [ep.name for ep in _all_eps()]
+        ordered: list[str] = []
+        seen: set[str] = set()
+        for name in [*priority, *self.fallback_backends, *all_names]:
+            if name and name not in seen and name not in excluded:
+                seen.add(name)
+                ordered.append(name)
+        return ordered
+
+    def _pick_next_available_endpoint(
+        self, use_vision_model: bool = False, exclude: set[str] | None = None
+    ) -> str | None:
+        """Pick the highest-priority endpoint that is not auth-failed or rate-limited."""
+        mgr = get_model_state_manager() if MODEL_STATE_TRACKING_ENABLED else None
+        for name in self._ordered_endpoints(use_vision_model=use_vision_model, exclude=exclude):
+            if mgr is None or mgr.is_available(name):
+                return name
+        return None
+
 
     def _switch_backend(self, backend: str) -> bool:
         """Switch to a different LLM backend. Returns True on success."""
@@ -250,7 +336,8 @@ class LLMClient:
             self.client = self._build_client_from_ep()
             self.model = ep.text_model
             self.vision_model = ep.vision_model or ep.text_model
-            self._fallback_model = ep.fallback_model or self._fallback_model
+            self._fallback_models = self._resolve_fallback_models(ep)
+            self._fallback_model = self._fallback_models[0] if self._fallback_models else None
             logger.info("Switched LLM backend: %s → %s (model: %s)", old_backend, backend, self.model)
             return True
         except Exception as e:
@@ -267,7 +354,7 @@ class LLMClient:
 
         Runs in a background thread and fails silently — never blocks.
         """
-        warmup_backends = {"ollama-local", "ollama-cloud", "vllm"}
+        warmup_backends = {"ollama-local", "ollama-cloud", "vllm", "llamacpp"}
         if self.backend not in warmup_backends:
             return
 
@@ -342,11 +429,19 @@ class LLMClient:
         if main_id and TaskManager.is_cancelled(main_id):
             raise RuntimeError("Task cancelled by user")
 
-        # Task 19: Track model state (health, rate limits, dedup)
+        # Task 19: If the active endpoint is currently rate-limited/unavailable,
+        # proactively switch to the highest-priority available endpoint before calling.
         if MODEL_STATE_TRACKING_ENABLED:
             mgr = get_model_state_manager()
-            if self.backend and self.model:
-                mgr.record_success(self.backend, self.model)
+            if self.backend and not mgr.is_available(self.backend):
+                next_ep = self._pick_next_available_endpoint(
+                    use_vision_model=use_vision_model, exclude={self.backend}
+                )
+                if next_ep and self._switch_backend(next_ep):
+                    logger.info(
+                        "Active endpoint rate-limited; routed to priority endpoint '%s'",
+                        next_ep,
+                    )
 
         kwargs = {
             "model": self.vision_model if use_vision_model else self.model,
@@ -369,6 +464,7 @@ class LLMClient:
             kwargs["messages"] = _cached_messages
 
         last_error = ""
+        rate_limited_primary = False
         # Try primary backend with retries
         for attempt in range(3):
             try:
@@ -376,9 +472,11 @@ class LLMClient:
                     logger.debug("Calling %s (reason=%s, attempt %d)...", backend_label, reason, attempt + 1)
                 response = self.client.chat.completions.create(**kwargs)  # type: ignore[arg-type]
                 msg = response.choices[0].message
-                # Track token usage
+                # Track token usage and endpoint health
                 from orchestrator.token_tracker import get_tracker
                 get_tracker().record(response, backend=self.backend, model=str(kwargs["model"]), reason=reason)
+                if MODEL_STATE_TRACKING_ENABLED and self.backend and kwargs["model"]:
+                    get_model_state_manager().record_success(self.backend, str(kwargs["model"]))
                 # Handle reasoning models that return empty content
                 if not msg.content and hasattr(msg, "reasoning_content") and msg.reasoning_content and (not hasattr(msg, "tool_calls") or not msg.tool_calls):
                     msg.content = msg.reasoning_content
@@ -395,12 +493,20 @@ class LLMClient:
                 is_auth_error = "401" in error_str or "unauthorized" in error_str
                 if is_auth_error:
                     self._auth_failed_backends.add(self.backend)
-                if error_str and "429" in error_str:
-                    # Task 19: Record rate limit
-                    if self.backend:
-                        mgr = get_model_state_manager()
-                        retry_after = int(e.response.headers.get("retry-after", 0)) if hasattr(e, "response") else None
-                        mgr.record_rate_limit(self.backend, retry_after)
+                is_rl, retry_after = self._is_rate_limit_error(e)
+                if is_rl:
+                    rate_limited_primary = True
+                    if MODEL_STATE_TRACKING_ENABLED and self.backend:
+                        get_model_state_manager().record_rate_limit(self.backend, retry_after)
+                    # Immediately switch to next priority endpoint if one is available
+                    if self._pick_next_available_endpoint(
+                        use_vision_model=use_vision_model, exclude={self.backend}
+                    ):
+                        logger.warning(
+                            "Endpoint '%s' rate-limited (reason=%s); failing over to next priority endpoint.",
+                            self.backend, reason,
+                        )
+                        break
                 is_retryable = any(
                     phrase in error_str
                     for phrase in ["timeout", "timed out", "503", "502", "504",
@@ -416,8 +522,19 @@ class LLMClient:
                                reason, attempt + 1, last_error, sleep_time)
                 time.sleep(sleep_time)
 
-        # Primary exhausted — try fallback models on same backend in order
-        if last_error and self._fallback_models and self.backend not in self._auth_failed_backends:
+        # Primary exhausted — try fallback models on same backend unless we hit an endpoint-level rate limit
+        # with another priority endpoint available.
+        if (
+            last_error
+            and self._fallback_models
+            and self.backend not in self._auth_failed_backends
+            and not (
+                rate_limited_primary
+                and self._pick_next_available_endpoint(
+                    use_vision_model=use_vision_model, exclude={self.backend}
+                )
+            )
+        ):
             kwargs["model"]
             for fallback_m in self._fallback_models:
                 if not fallback_m:
@@ -449,22 +566,19 @@ class LLMClient:
                             break
                         time.sleep(2)
 
-        # Primary + fallback model exhausted — try fallback backends
+        # Primary + fallback model exhausted — try fallback backends in priority order
         if last_error and self.fallback_backends:
-            priority_list = config.VISION_PRIORITY if use_vision_model else config.TEXT_PRIORITY
-            if priority_list:
-                def sort_key(name):
-                    try:
-                        return priority_list.index(name)
-                    except ValueError:
-                        return len(priority_list)
-                sorted_fallbacks = sorted(self.fallback_backends, key=sort_key)
-            else:
-                sorted_fallbacks = self.fallback_backends
-
-            available = [fb for fb in sorted_fallbacks if fb not in self._auth_failed_backends]
+            sorted_fallbacks = self._ordered_endpoints(
+                use_vision_model=use_vision_model, exclude={self.backend}
+            )
+            mgr = get_model_state_manager() if MODEL_STATE_TRACKING_ENABLED else None
+            available = [
+                fb
+                for fb in sorted_fallbacks
+                if fb not in self._auth_failed_backends and (mgr is None or mgr.is_available(fb))
+            ]
             if not available:
-                available = sorted_fallbacks  # fall through to get a proper error message
+                available = [fb for fb in sorted_fallbacks if fb not in self._auth_failed_backends] or sorted_fallbacks
             for fb in available:
                 if not self._switch_backend(fb):
                     continue
@@ -483,41 +597,43 @@ class LLMClient:
                         logger.info("Fallback backend '%s' succeeded after primary failure (reason=%s)", fb, reason)
                         from orchestrator.token_tracker import get_tracker
                         get_tracker().record(response, backend=fb, model=str(kwargs["model"]), reason=reason)
-                        if self.backend and kwargs["model"]:
-                            mgr = get_model_state_manager()
-                            mgr.record_success(self.backend, kwargs["model"])
+                        if MODEL_STATE_TRACKING_ENABLED and self.backend and kwargs["model"]:
+                            get_model_state_manager().record_success(self.backend, str(kwargs["model"]))
                         return msg  # type: ignore[return-value]
                     except Exception as e:
                         last_error = str(e)
+                        is_rl, retry_after = self._is_rate_limit_error(e)
+                        if is_rl:
+                            if MODEL_STATE_TRACKING_ENABLED and fb:
+                                get_model_state_manager().record_rate_limit(fb, retry_after)
+                            logger.warning("Fallback backend '%s' rate-limited; trying next priority endpoint", fb)
+                            break
                         if "401" in last_error or "unauthorized" in last_error.lower():
                             self._auth_failed_backends.add(fb)
                             if fb:
-                                mgr = get_model_state_manager()
-                                mgr.record_failure(fb, "401")
+                                get_model_state_manager().record_failure(fb, "401")
                             break
                         if "403" in last_error or "forbidden" in last_error.lower():
                             self._auth_failed_backends.add(fb)
                             if fb:
-                                mgr = get_model_state_manager()
-                                mgr.record_failure(fb, "403")
+                                get_model_state_manager().record_failure(fb, "403")
                             break
                         if "404" in last_error or "not found" in last_error.lower():
                             self._auth_failed_backends.add(fb)
                             if fb:
-                                mgr = get_model_state_manager()
-                                mgr.record_failure(fb, "404")
+                                get_model_state_manager().record_failure(fb, "404")
                             break
                         if "503" in last_error or "502" in last_error or "504" in last_error.lower():
                             self._auth_failed_backends.add(fb)
                             if fb:
-                                mgr = get_model_state_manager()
-                                mgr.record_failure(fb, "503")
+                                get_model_state_manager().record_failure(fb, "503")
                             break
                         if attempt >= 1:
                             break
                         time.sleep(2)
-            # Restore original backend for next request
-            self._switch_backend(self._original_backend)
+            # Restore original backend for next request only if it is available
+            if mgr is None or mgr.is_available(self._original_backend):
+                self._switch_backend(self._original_backend)
 
         # Classify the error and produce a user-facing recovery message
         from orchestrator.error_classifier import classify_api_error, format_error_for_user
@@ -567,6 +683,14 @@ class LLMClient:
         Returns the same structure as chat() — a dict-like object with .content and .tool_calls.
         Tool calls are accumulated from stream deltas.
         """
+        # Proactively route away from a currently rate-limited endpoint
+        if MODEL_STATE_TRACKING_ENABLED and self.backend and not get_model_state_manager().is_available(self.backend):
+            next_ep = self._pick_next_available_endpoint(
+                use_vision_model=use_vision_model, exclude={self.backend}
+            )
+            if next_ep and self._switch_backend(next_ep):
+                logger.info("Stream: active endpoint rate-limited; routed to '%s'", next_ep)
+
         kwargs = {
             "model": self.vision_model if use_vision_model else self.model,
             "messages": messages,
@@ -615,6 +739,9 @@ class LLMClient:
                     if on_token is not None:
                         on_token(clean_token)  # type: ignore[misc]
 
+                if MODEL_STATE_TRACKING_ENABLED and self.backend and kwargs["model"]:
+                    get_model_state_manager().record_success(self.backend, str(kwargs["model"]))
+
                 # Reconstruct response object from accumulated data
                 msg = _LLMResponse(content=full_content)
 
@@ -641,6 +768,21 @@ class LLMClient:
                 error_str = last_error.lower()
                 if "401" in error_str or "unauthorized" in error_str:
                     self._auth_failed_backends.add(self.backend)
+                is_rl, retry_after = self._is_rate_limit_error(e)
+                if is_rl:
+                    if MODEL_STATE_TRACKING_ENABLED and self.backend:
+                        get_model_state_manager().record_rate_limit(self.backend, retry_after)
+                    next_ep = self._pick_next_available_endpoint(
+                        use_vision_model=use_vision_model, exclude={self.backend}
+                    )
+                    if next_ep and self._switch_backend(next_ep):
+                        kwargs["model"] = self.vision_model if use_vision_model else self.model
+                        logger.warning(
+                            "Stream endpoint rate-limited; immediately switched to priority endpoint '%s'",
+                            next_ep,
+                        )
+                        continue
+                    break
                 is_retryable = any(
                     phrase in error_str
                     for phrase in ["timeout", "timed out", "503", "502", "504",
@@ -765,6 +907,44 @@ class LLMClient:
                 return response.content or ""
         return "(reached max rounds without final response)"
 
+    def chat_parsed(
+        self,
+        messages: list[dict],
+        response_format: type[Any],
+        use_vision_model: bool = False,
+        reason: str = "structured",
+    ) -> Any:
+        """Request a Pydantic-validated Structured Output using OpenAI SDK ``.parse()``.
+
+        Automatically routes away from rate-limited endpoints and fails over to the
+        next priority endpoint on 429. Returns the parsed Pydantic instance or ``None``.
+        """
+        if MODEL_STATE_TRACKING_ENABLED and self.backend and not get_model_state_manager().is_available(self.backend):
+            next_ep = self._pick_next_available_endpoint(use_vision_model=use_vision_model, exclude={self.backend})
+            if next_ep:
+                self._switch_backend(next_ep)
+
+        candidates = [self.backend, *self._ordered_endpoints(use_vision_model=use_vision_model, exclude={self.backend})]
+        for ep_name in candidates:
+            if ep_name != self.backend and not self._switch_backend(ep_name):
+                continue
+            model = self.vision_model if use_vision_model else self.model
+            try:
+                completion = self.client.chat.completions.parse(
+                    model=model,
+                    messages=messages,  # type: ignore[arg-type]
+                    response_format=response_format,
+                )
+                if MODEL_STATE_TRACKING_ENABLED and self.backend and model:
+                    get_model_state_manager().record_success(self.backend, str(model))
+                return completion.choices[0].message.parsed
+            except Exception as e:
+                is_rl, retry_after = self._is_rate_limit_error(e)
+                if is_rl and MODEL_STATE_TRACKING_ENABLED and self.backend:
+                    get_model_state_manager().record_rate_limit(self.backend, retry_after)
+                logger.warning("chat_parsed failed on %s (%s): %s", ep_name, reason, e)
+        return None
+
     def _get_vision_client(self) -> LLMClient:
         """Return the client that serves image-analysis requests.
 
@@ -877,8 +1057,6 @@ class ToolExecutor:
         "desktop_tray": 60,           # 1 min
         "desktop_taskbar": 60,        # 1 min
         "desktop_snapshot_v2": 30,    # 30 sec
-        "get_market_quote": 120,      # 2 min
-        "get_portfolio_summary": 120, # 2 min
         "read_clipboard": 5,          # 5 sec (just debounce)
         "get_music_volume": 10,       # 10 sec
         "get_playback_status": 10,    # 10 sec
@@ -892,9 +1070,27 @@ class ToolExecutor:
         "list_goals": 30,             # 30 sec
         "list_workflows": 300,        # 5 min
         "list_playlists": 60,         # 1 min
-        "get_portfolio_holdings": 120,# 2 min
-        "get_positions": 120,         # 2 min
+        "mcp_mws_search_tools": 120,  # 2 min (keyed with mcp_generation)
+        "mcp_mws_describe_tool": 300, # 5 min (keyed with mcp_generation)
+        "mcp_mws_list_servers": 120,  # 2 min (keyed with mcp_generation)
     }
+
+    # File/dir read tools cached using filesystem (mtime_ns, size) freshness
+    FILE_CACHEABLE_TOOLS: ClassVar[dict[str, int]] = {
+        "read_file": 300,
+        "view_file": 300,
+        "read_file_range": 300,
+        "list_directory": 120,
+        "get_code_outline": 300,
+        "find_files": 120,
+    }
+
+    # Mutating file tools that invalidate cached file/dir entries
+    FILE_INVALIDATING_TOOLS: ClassVar[frozenset[str]] = frozenset({
+        "write_file",
+        "edit_file",
+        "replace_file_content",
+    })
 
     def __init__(
         self,
@@ -902,8 +1098,15 @@ class ToolExecutor:
     ):
         from orchestrator.tools import get_tool_map
         self.tool_map = get_tool_map()
+        self._mcp_generation = get_mcp_generation()
         # Resolves confirm_required decisions. None => auto-deny (headless/tests).
         self.confirmation_provider = confirmation_provider
+
+    def refresh_tool_map(self) -> None:
+        """Refresh the cached tool map if MCP discovery has updated."""
+        from orchestrator.tools import get_tool_map
+        self.tool_map = get_tool_map()
+        self._mcp_generation = get_mcp_generation()
 
     @classmethod
     def observe_tool(cls, name: str, elapsed_ms: float) -> None:
@@ -975,12 +1178,56 @@ class ToolExecutor:
                 del cls._result_cache[k]
             return len(keys)
 
+    @staticmethod
+    def _normalize_args_key(args: dict) -> tuple[tuple[str, str], ...]:
+        """Convert arbitrary JSON-like args dict into a hashable cache key."""
+        return tuple(sorted((str(k), repr(v)) for k, v in args.items()))
+
+    def _build_cache_entry(self, tool_name: str, args: dict) -> tuple[tuple[Any, ...], int] | None:
+        """Return (cache_key, ttl_seconds) or None if tool_name is not cacheable."""
+        ttl = self.CACHEABLE_TOOLS.get(tool_name)
+        if ttl is not None:
+            gen = self._mcp_generation if tool_name.startswith("mcp_") else 0
+            return (tool_name, gen, self._normalize_args_key(args)), ttl
+
+        fttl = self.FILE_CACHEABLE_TOOLS.get(tool_name)
+        if fttl is not None:
+            raw_path = args.get("path") or args.get("file_path") or args.get("directory") or "."
+            try:
+                p = Path(str(raw_path)).resolve()
+                st = p.stat()
+                stamp = (str(p), st.st_mtime_ns, st.st_size)
+            except OSError:
+                stamp = (str(raw_path), 0, 0)
+            return (tool_name, stamp, self._normalize_args_key(args)), fttl
+
+        return None
+
+    @classmethod
+    def invalidate_path_cache(cls, raw_path: str | None) -> int:
+        """Invalidate file/directory cache entries matching raw_path or its parent dir."""
+        if not raw_path:
+            return 0
+        try:
+            target = Path(str(raw_path)).resolve()
+            targets = {str(target), str(target.parent)}
+        except OSError:
+            targets = {str(raw_path)}
+        with cls._cache_lock:
+            keys = [
+                k for k in cls._result_cache
+                if len(k) >= 2 and isinstance(k[1], tuple) and k[1] and k[1][0] in targets
+            ]
+            for k in keys:
+                del cls._result_cache[k]
+            return len(keys)
+
     @baseline_timed("tool_exec")
     def execute(self, tool_name: str, args: dict) -> str:
         """Execute a tool and return its result as a string.
 
-        For cacheable read-only tools, returns the cached result if still
-        within TTL, avoiding redundant re-execution.
+        For cacheable read-only tools and mtime-validated file tools,
+        returns the cached result if still fresh, avoiding redundant re-execution.
         """
         if not isinstance(args, dict):
             args = {}
@@ -1000,23 +1247,53 @@ class ToolExecutor:
         if main_id and TaskManager.is_cancelled(main_id):
             raise RuntimeError("Task cancelled by user")
 
+        from orchestrator.tools import get_tool_registrations
+
+        reg = get_tool_registrations().get(tool_name)
+        tool_kind = reg.kind if reg is not None else None
+        provider_kind = resolve_provider_kind(tool_name, reg_kind=tool_kind)
+
+        # ── Invalidate file/dir cache on writes ──
+        if tool_name in self.FILE_INVALIDATING_TOOLS:
+            mutated_path = args.get("path") or args.get("file_path") or args.get("target_file")
+            self.invalidate_path_cache(mutated_path)
+
         # ── Cache check ──
-        ttl = self.CACHEABLE_TOOLS.get(tool_name)
-        if ttl is not None:
-            cache_key = (tool_name, frozenset(args.items()))
+        cache_entry = self._build_cache_entry(tool_name, args)
+        if cache_entry is not None:
+            cache_key, ttl = cache_entry
             with self._cache_lock:
                 cached = self._result_cache.get(cache_key)
                 if cached is not None:
                     result, expiry = cached
                     if time.monotonic() < expiry:
                         logger.debug("tool=%s cache HIT", tool_name)
+                        record_tool_usage(
+                            tool_name,
+                            caller_surface="tool_executor",
+                            provider_kind=provider_kind,
+                            outcome=OUTCOME_CACHE_HIT,
+                            duration_ms=0.0,
+                        )
                         return result
+
+        if self._mcp_generation != get_mcp_generation() or (
+            tool_name.startswith("mcp_") and tool_name not in self.tool_map and not are_mcp_tools_initialized()
+        ):
+            self.refresh_tool_map()
 
         func = self.tool_map.get(tool_name)
         if not func:
+            record_tool_usage(
+                UNKNOWN_TOOL_MARKER,
+                caller_surface="tool_executor",
+                provider_kind=provider_kind,
+                outcome=OUTCOME_FAILED,
+                duration_ms=0.0,
+            )
             return f"Error: Unknown tool '{tool_name}'"
 
-        decision = evaluate_tool_call(tool_name, args)
+        decision = evaluate_tool_call(tool_name, args, tool_kind=tool_kind)
         if not decision.allowed:
             granted = False
             if decision.requires_confirmation and self.confirmation_provider is not None:
@@ -1028,6 +1305,13 @@ class ToolExecutor:
                 )
                 granted = self.confirmation_provider(request)
             if not granted:
+                record_tool_usage(
+                    tool_name,
+                    caller_surface="tool_executor",
+                    provider_kind=provider_kind,
+                    outcome=OUTCOME_DENIED,
+                    duration_ms=0.0,
+                )
                 return permission_message(tool_name, decision)
 
         start = time.perf_counter()
@@ -1039,8 +1323,8 @@ class ToolExecutor:
             logger.info("tool=%s duration=%.2fs", tool_name, elapsed / 1000.0)
 
             # ── Cache store ──
-            if ttl is not None:
-                cache_key = (tool_name, frozenset(args.items()))
+            if cache_entry is not None:
+                cache_key, ttl = cache_entry
                 with self._cache_lock:
                     self._result_cache[cache_key] = (str(result), time.monotonic() + ttl)
 
@@ -1049,8 +1333,29 @@ class ToolExecutor:
                 modified = hook(tool_name, args, str(result))
                 if modified is not None:
                     result = modified
-            return str(result)
+            result_str = str(result)
+            record_tool_usage(
+                tool_name,
+                caller_surface="tool_executor",
+                provider_kind=provider_kind,
+                outcome=classify_result_outcome(result_str),
+                duration_ms=elapsed,
+            )
+            return result_str
         except Exception as e:
+            elapsed = (time.perf_counter() - start) * 1000
+            outcome = (
+                OUTCOME_UNKNOWN
+                if isinstance(e, ConnectionError) and "outcome unknown" in str(e).lower()
+                else OUTCOME_FAILED
+            )
+            record_tool_usage(
+                tool_name,
+                caller_surface="tool_executor",
+                provider_kind=provider_kind,
+                outcome=outcome,
+                duration_ms=elapsed,
+            )
             return f"Error executing {tool_name}: {e}"
 
 
@@ -1090,6 +1395,7 @@ class RaphaelOrchestrator:
         self.llm = LLMClient()
         self.executor = ToolExecutor()
         self.tool_schemas = get_tool_schemas()
+        self._mcp_generation = get_mcp_generation()
         self._extra_tool_schemas: list[dict] = []  # injected at runtime
         from orchestrator.tool_orchestrator import ToolOrchestrator
         self.tool_orchestrator = ToolOrchestrator()
@@ -1341,6 +1647,17 @@ class RaphaelOrchestrator:
 
         return {"role": "system", "content": content}
 
+    def _refresh_mcp_schemas_if_needed(self) -> None:
+        """Refresh cached orchestrator/executor tool registries after late MCP discovery."""
+        if are_mcp_tools_initialized() and self._mcp_generation == get_mcp_generation():
+            return
+        latest_schemas = get_tool_schemas()
+        current_gen = get_mcp_generation()
+        if current_gen != self._mcp_generation:
+            self.tool_schemas = latest_schemas
+            self._mcp_generation = current_gen
+            self.executor.refresh_tool_map()
+
     @property
     def _all_tool_schemas(self) -> list[dict]:
         """Merged tool schemas: native + MCP + dynamically injected.
@@ -1348,12 +1665,14 @@ class RaphaelOrchestrator:
         ``update_tools()`` appends to ``_extra_tool_schemas``, which is
         then included in every LLM tool-use request.
         """
+        self._refresh_mcp_schemas_if_needed()
         base = list(self.tool_schemas)
         base.extend(self._extra_tool_schemas)
         return base
 
     def _get_domain_schemas(self, user_input: str) -> list[dict]:
         """Return tool schemas dynamically filtered by ToolOrchestrator."""
+        self._refresh_mcp_schemas_if_needed()
         return self.tool_orchestrator.get_filtered_schemas(
             user_input, extra_schemas=self._extra_tool_schemas
         )
