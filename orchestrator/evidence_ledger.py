@@ -46,7 +46,7 @@ class EvidenceLedger:
     """Thread-safe ledger recording verification actions across agent turns."""
 
     def __init__(self) -> None:
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._evidence: list[VerificationEvidence] = []
         self._modified_files: set[str] = set()
 

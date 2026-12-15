@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "report_id": "eng-20261215T072327Z-e8b47ad000",
+  "created_at": "2026-12-15T07:23:27Z",
+  "project_path": "E:\\mohan\\raphael",
+  "task": "Audit the Raphael project structure, codebase, dependencies, configuration, and git status",
+  "intent": "engineering_audit",
+  "plan_id": "plan-f988ec1ee072",
+  "planned_stage_ids": [
+    "project_reconnaissance",
+    "execution_trace",
+    "data_model",
+    "security_boundaries",
+    "test_coverage",
+    "repository_context"
+  ],
+  "evidence": [
+    {
+      "evidence_id": "E001",
+      "stage_id": "project_reconnaissance",
+      "server": "explorer",
+      "tool": "workspace_summary",
+      "status": "observed",
+      "summary": "Repository has 339 files (5.92 MB) across 43 directories, dominated by 252 Python files (2.34 MB) and 64 Markdown files (912.2 KB). Includes `raphael/` package namespace (`cli.py`, `server.py`), `crates/raphael_core/` (Rust/PyO3 crate), `orchestrator/`, `agents/`, `controller/`, `modules/`, `audio/`, `memory/`, `cron/`, `goals/`, `market_analysis_system/`, and `tests/`.",
+      "source_refs": []
+    },
+    {
+      "evidence_id": "E002",
+      "stage_id": "project_reconnaissance",
+      "server": "explorer",
+      "tool": "grep_search",
+      "status": "observed",
+      "summary": "Zero matches found for `csharp|C#|dotnet|bridge` across 318 scanned files, confirming cleanup of the legacy C# bridge in favor of Python + `raphael_core` Rust extension and MCP gateway. Zero TODO/FIXME/XXX/HACK markers found.",
+      "source_refs": []
+    },
+    {
+      "evidence_id": "E003",
+      "stage_id": "execution_trace",
+      "server": "explorer",
+      "tool": "get_code_outline",
+      "status": "observed",
+      "summary": "Core modules inspected: `orchestrator/core.py` (2,814 lines: `LLMClient`, `ToolExecutor`, `RaphaelOrchestrator`), `controller/raphael_controller.py` (1,649 lines: `RaphaelController`), `raphael_mcp_server.py` (632 lines: `RaphaelToolsMCP`), `audio/music_player.py` (1,239 lines: `MusicPlayer`, `NetworkMonitor`), and `market_profile_analyzer.py` (1,989 lines: `MarketProfileAnalyzer`).",
+      "source_refs": []
+    },
+    {
+      "evidence_id": "E004",
+      "stage_id": "test_coverage",
+      "server": "explorer",
+      "tool": "find_files",
+      "status": "observed",
+      "summary": "Found 46 `test_*.py` files under `tests/` plus `conftest.py` and `test_stt.py` at root. Recently modified tests on 2026-12-15 include `test_core_loop_reset.py`, `test_cache_manager.py`, and `test_raphael_mcp_gateway.py`.",
+      "source_refs": []
+    },
+    {
+      "evidence_id": "E005",
+      "stage_id": "test_coverage",
+      "server": "tsc",
+      "tool": "get_error_summary",
+      "status": "observed",
+      "summary": "TypeScript checker reported 0 errors across 0 TypeScript projects in `E:\\mohan\\raphael` (Python/Rust repository).",
+      "source_refs": []
+    },
+    {
+      "evidence_id": "E006",
+      "stage_id": "repository_context",
+      "server": "git",
+      "tool": "repo_overview",
+      "status": "observed",
+      "summary": "Branch `main` is clean and synchronized with `origin/main` (0 ahead, 0 behind, 0 uncommitted files). Recent commits on 2026-12-15 and 2026-12-14 added MCP gateway/profiles/read-only-read-write modes, cache & loop-guard fixes, `raphael` PyPI package namespace, Maturin/CI/Release workflows, and removed C# bridge references. GitHub CI run `CI Test Suite` (#49485975675) on `main` was in progress at audit time.",
+      "source_refs": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "F001",
+      "title": "High file size and multi-responsibility concentration in core modules",
+      "severity": "medium",
+      "status": "suspected",
+      "description": "`orchestrator/core.py` is 2,814 lines with three major classes (`LLMClient`, `ToolExecutor`, `RaphaelOrchestrator`), `market_profile_analyzer.py` is 1,989 lines, `controller/raphael_controller.py` is 1,649 lines, and `audio/music_player.py` is 1,239 lines. Large monolith files increase coupling, merge/edit risk, and cognitive load during fast feature iteration.",
+      "evidence_ids": [
+        "E003"
+      ]
+    },
+    {
+      "finding_id": "F002",
+      "title": "Root-level utility scripts, media fixtures, and docs mixed with core entry points",
+      "severity": "low",
+      "status": "suspected",
+      "description": "Root directory contains standalone scripts, sample media, and documentation alongside package code (`market_profile_analyzer.py`, `stock_monitor.py`, `test_stt.py`, `currency-game-FIXED.html`, `demo_speech.wav`, `fx.mp3`, `last_recording.wav`, `PLAYGROUND_WINDOW_IMPROVEMENTS.md`, `UI_IMPROVEMENT_SUGGESTIONS.md`), plus a nested `market_analysis_system/` folder. Verify which artifacts belong in packaged distributions (`pyproject.toml` / `raphael.spec` / `raphael.iss`) versus local scratch/test fixtures.",
+      "evidence_ids": [
+        "E001"
+      ]
+    },
+    {
+      "finding_id": "F003",
+      "title": "Latest CI Test Suite run on `main` was still in progress during audit",
+      "severity": "low",
+      "status": "suspected",
+      "description": "`repo_overview` reported GitHub CI workflow `CI Test Suite` (run `49485975675` on `main`) in progress right after commits `e1c2c86` and `9776b39` (cache expiry accounting and per-request loop guard reset). Confirm final CI pass/fail status once the run completes.",
+      "evidence_ids": [
+        "E006"
+      ]
+    }
+  ],
+  "test_results": [
+    {
+      "suite": "pytest / CI Test Suite",
+      "status": "skipped",
+      "summary": "46 `test_*.py` files exist under `tests/` (plus `test_stt.py` at root); GitHub Actions `CI Test Suite` run `49485975675` on `main` was in progress during audit. Local pytest execution was not run in this read-only audit pass.",
+      "passed": null,
+      "failed": null,
+      "skipped": null
+    }
+  ],
+  "unresolved_questions": [
+    "What is the final status of GitHub CI run `49485975675` after the `9776b39` loop-guard and cache-expiry commits?",
+    "Should standalone scripts/fixtures at root (`market_profile_analyzer.py`, `stock_monitor.py`, `test_stt.py`, `currency-game-FIXED.html`, `*.wav`/`*.mp3`) remain in the repo root or move under `scripts/` / `tests/fixtures/`?"
+  ],
+  "provenance": {
+    "evidence_submitted_by": "calling_agent",
+    "independently_verified": false,
+    "tool_execution_performed_by_report_writer": false
+  }
+}

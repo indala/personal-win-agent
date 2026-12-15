@@ -213,5 +213,12 @@ def apply_to_config(config_module):
                 continue
             if isinstance(parsed, list):
                 setattr(config_module, key, parsed)
+            elif isinstance(parsed, dict):
+                normalized = [
+                    {"name": str(k), **v}
+                    for k, v in parsed.items()
+                    if isinstance(v, dict)
+                ]
+                setattr(config_module, key, normalized)
             else:
                 logger.warning("Ignoring non-list JSON for list setting %s", key)

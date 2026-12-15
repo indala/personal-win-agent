@@ -2108,7 +2108,11 @@ class ToolsTab(ScrollableTab):
     def collect(self) -> dict:
         import json
 
-        return {"MCP_SERVERS": json.dumps(self._servers, ensure_ascii=False)}
+        entries = [
+            {"name": name, **cfg}
+            for name, cfg in sorted(self._servers.items())
+        ]
+        return {"MCP_SERVERS": json.dumps(entries, ensure_ascii=False)}
 
 
 class PriorityTab(ScrollableTab):
