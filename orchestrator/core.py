@@ -1561,10 +1561,11 @@ class RaphaelOrchestrator:
         cache = get_cache_manager()
 
         # Static prompt (cached, invalidated only on tool registry change or config reload)
+        from orchestrator.tools import get_tool_registry_version
+
+        cache.set_version("system_prompt", get_tool_registry_version())
         static_prompt = cache.get("system_prompt", "static")
         if static_prompt is None:
-            from orchestrator.tools import get_tool_registry_version
-            cache.set_version("system_prompt", get_tool_registry_version())
             # Build static sections (tool guide, policies, security, failure handling, etc.)
             static_prompt = (
                 SystemPromptBuilder._build_identity_section("", "")  # Will be filled in dynamic
@@ -2041,6 +2042,7 @@ class RaphaelOrchestrator:
         _task_id = self._init_task(user_input)
         loop_guard = LoopGuard() if config.LOOP_GUARD_ENABLED else None
         request_budget = RequestBudget()
+        cumulative_tokens = 0
 
         for round_idx in range(max_tool_rounds):
             completed_rounds += 1
@@ -2048,7 +2050,7 @@ class RaphaelOrchestrator:
                 with contextlib.suppress(Exception):
                     self._activity_callback()  # type: ignore[misc]
 
-            if request_budget.is_exceeded():
+            if request_budget.is_exceeded(cumulative_tokens):
                 budget_err = "Request budget exceeded (took >30s or >4096 tokens). Stopped execution safely."
                 self.history.append({"role": "assistant", "content": budget_err})
                 log_event("Budget Exceeded")
@@ -2098,6 +2100,9 @@ class RaphaelOrchestrator:
                 return response.content  # type: ignore[no-any-return]
 
             # Check for tool calls
+            cumulative_tokens += len(
+                str(response.content or "") + str(getattr(response, "reasoning_content", "") or "")
+            ) // 4
             if hasattr(response, "tool_calls") and response.tool_calls:
                 # Convert OpenAI Message object to plain dict for compatibility
                 assistant_msg = {
@@ -2268,34 +2273,6 @@ class RaphaelOrchestrator:
         clear_request_id()
         return error_msg
 
-    def process_message_stream(
-        self,
-        user_input: str,
-        on_token: Callable[[str], None] | None = None,
-        file_path: str | None = None,
-        input_mode: str = "text",
-    ) -> str:
-        """
-        Process a user message through the LLM loop with token streaming.
-
-        Legacy blocking wrapper around the event-based generator.
-        Calls ``on_token`` for each token event and returns the final text.
-        New code should prefer ``process_message_events()``.
-
-        Returns the final assistant response as a string (same as process_message).
-        """
-        final_result: str = ""
-        for event in self.process_message_events(user_input, file_path=file_path, input_mode=input_mode):
-            if isinstance(event, TokenEvent) and on_token:
-                on_token(event.token)  # type: ignore[misc]
-            elif isinstance(event, TaskCompleteEvent):
-                final_result = event.result
-            elif isinstance(event, TaskErrorEvent):
-                final_result = event.error
-            elif isinstance(event, InterruptedEvent):
-                final_result = "(interrupted)"
-        return final_result
-
     def process_message_events(
         self,
         user_input: str,
@@ -2395,16 +2372,30 @@ class RaphaelOrchestrator:
         max_tool_rounds = 25
         completed_rounds = 0
         _task_id = self._init_task(user_input)
+        from orchestrator.task_manager import TaskManager
+
         loop_guard = LoopGuard() if config.LOOP_GUARD_ENABLED else None
+        request_budget = RequestBudget()
+        cumulative_tokens = 0
         for round_idx in range(max_tool_rounds):
             completed_rounds += 1
             if self._activity_callback:
                 with contextlib.suppress(Exception):
                     self._activity_callback()  # type: ignore[misc]
 
+            if request_budget.is_exceeded(cumulative_tokens):
+                budget_err = "Request budget exceeded (took >30s or >4096 tokens). Stopped execution safely."
+                self.history.append({"role": "assistant", "content": budget_err})
+                TaskManager.fail_task(_task_id, budget_err)
+                TaskManager.write_output(_task_id, f"=== TASK {_task_id} ===\nStatus: BUDGET_EXCEEDED\n{budget_err}\n==================\n")
+                log_event("Budget Exceeded")
+                finalize_timeline()
+                clear_request_id()
+                yield TaskErrorEvent(task_id=_task_id, error=budget_err)
+                return
+
             yield ProgressEvent(round=round_idx, total_rounds=max_tool_rounds)
 
-            from orchestrator.task_manager import TaskManager
             if TaskManager.is_cancelled(_task_id):
                 self.history.append({"role": "assistant", "content": "(interrupted)"})
                 TaskManager.fail_task(_task_id, "interrupted")
@@ -2451,6 +2442,7 @@ class RaphaelOrchestrator:
             _est_tokens = len(str(response.content or "") + str(
                 getattr(response, "reasoning_content", "") or ""
             )) // 4  # rough estimate: ~4 chars per token
+            cumulative_tokens += _est_tokens
             TaskManager.record_usage(_task_id, tokens=_est_tokens)
             budget_msg = TaskManager.budget_exceeded(_task_id)
             if budget_msg:

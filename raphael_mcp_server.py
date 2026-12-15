@@ -226,6 +226,10 @@ def _build_gateway_tools() -> list[types.Tool]:
                         "items": {"type": "string"},
                         "description": "Updated allowed_tools list.",
                     },
+                    "reset_allowed_tools": {
+                        "type": "boolean",
+                        "description": "Set true to clear explicit allowed_tools and inherit base_agent access.",
+                    },
                 },
                 "required": ["name"],
             },
@@ -516,6 +520,7 @@ class RaphaelToolsMCP:
                     tips=args.get("tips"),
                     base_agent=args.get("base_agent"),
                     allowed_tools=args.get("allowed_tools"),
+                    reset_allowed_tools=bool(args.get("reset_allowed_tools", False)),
                 )
                 return types.CallToolResult(
                     content=[types.TextContent(type="text", text=_format_result(prof))]

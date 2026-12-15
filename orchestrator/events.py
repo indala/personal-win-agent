@@ -1,7 +1,7 @@
 """
 Streaming event types for the orchestrator.
 
-Typed events that the orchestrator yields during process_message_stream(),
+Typed events that the orchestrator yields during process_message_events(),
 enabling the UI/controller to stream intermediate state in real time
 instead of waiting for a final blocking result.
 """

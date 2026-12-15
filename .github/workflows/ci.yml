@@ -1,9 +1,8 @@
-name: CI
+name: CI Test Suite
 
 on:
   push:
     branches: ["main"]
-    tags: ["v*"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:
@@ -15,20 +14,24 @@ jobs:
   test:
     name: Test Python 3.14 on Windows
     runs-on: windows-latest
+    timeout-minutes: 25
     steps:
       - name: Check out repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.14
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: "3.14"
           cache: "pip"
+          cache-dependency-path: |
+            requirements.txt
+            pyproject.toml
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pytest ruff
+          python -m pip install -r requirements.txt pytest
 
       - name: Syntax & Audit Check
         run: |
@@ -38,136 +41,74 @@ jobs:
       - name: Run Test Suite
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -m pytest tests/ -v --tb=short
+        run: python -m pytest tests/ -q --tb=short --durations=20 --maxfail=3
 
-  sdk-min-compat:
-    name: MCP SDK Minimum Bound Smoke Check (2.0.0)
+  build-validation:
+    name: Validate Wheel & Sdist Builds (Maturin)
     runs-on: windows-latest
+    needs: test
+    timeout-minutes: 15
     steps:
       - name: Check out repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.14
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install build tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "maturin>=1.7,<2.0" twine
+
+      - name: Build wheel and sdist with Maturin
+        run: |
+          maturin build --release --out dist
+          maturin sdist --out dist
+
+      - name: Validate distribution packages with Twine
+        run: twine check dist/*
+
+      - name: Clean Wheel Install & Import Smoke Check
+        shell: pwsh
+        run: |
+          python -m venv .smoke_venv
+          .\.smoke_venv\Scripts\python.exe -m pip install --upgrade pip
+          $whl = Get-ChildItem dist\*.whl | Select-Object -First 1 -ExpandProperty FullName
+          .\.smoke_venv\Scripts\python.exe -m pip install --no-deps $whl
+          .\.smoke_venv\Scripts\python.exe -m pip install pytest numpy
+          Push-Location $env:TEMP
+          & "$env:GITHUB_WORKSPACE\.smoke_venv\Scripts\python.exe" -c "import raphael_core, _user_settings; from modules.native_core import is_rust_accelerated; assert is_rust_accelerated(), 'Expected Rust acceleration to be active'"
+          & "$env:GITHUB_WORKSPACE\.smoke_venv\Scripts\raphael.exe" --version
+          Pop-Location
+          .\.smoke_venv\Scripts\python.exe -m pytest tests/test_native_core.py -q
+
+  # The minimum-SDK compatibility check duplicates the full dependency install.
+  # Keep it available for manual runs rather than every push.
+  sdk-min-compat:
+    name: MCP SDK Minimum Bound Smoke Check (2.0.0)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v7
         with:
           python-version: "3.14"
           cache: "pip"
+          cache-dependency-path: |
+            requirements.txt
+            pyproject.toml
 
       - name: Install minimum declared MCP SDK & run MCP gateway tests
         run: |
           python -m pip install --upgrade pip
-          pip install "mcp==2.0.0" -r requirements.txt pytest
+          python -m pip install "mcp==2.0.0" -r requirements.txt pytest
           python -m pytest tests/test_raphael_mcp_gateway.py tests/test_tool_audit.py -q
-
-  build:
-    needs: test
-    runs-on: windows-latest
-    if: startsWith(github.ref, 'refs/tags/v')
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Set up Python 3.14
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.14"
-          cache: "pip"
-
-      - name: Install build dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt pyinstaller
-
-      - name: Decode Code Signing PFX Certificate
-        shell: pwsh
-        run: |
-          $pfxBase64 = "${{ secrets.CERT_PFX_BASE64 }}"
-          if ($pfxBase64) {
-              [IO.File]::WriteAllBytes("$pwd/raphael_codesign.pfx", [Convert]::FromBase64String($pfxBase64))
-              Write-Host "PFX certificate decoded successfully."
-          } else {
-              Write-Host "WARNING: CERT_PFX_BASE64 secret is not set. Build will skip signing."
-          }
-
-      - name: Build with PyInstaller
-        run: python build_app.py
-
-      - name: Upload dist artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: raphael-dist
-          path: dist/Raphael/
-
-  package:
-    needs: build
-    runs-on: windows-latest
-    if: startsWith(github.ref, 'refs/tags/v')
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Download dist artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: raphael-dist
-          path: dist/Raphael/
-
-      - name: Decode Code Signing PFX Certificate
-        shell: pwsh
-        run: |
-          $pfxBase64 = "${{ secrets.CERT_PFX_BASE64 }}"
-          if ($pfxBase64) {
-              [IO.File]::WriteAllBytes("$pwd/raphael_codesign.pfx", [Convert]::FromBase64String($pfxBase64))
-              Write-Host "PFX certificate decoded successfully."
-          } else {
-              Write-Host "WARNING: CERT_PFX_BASE64 secret is not set. Package will skip signing."
-          }
-
-      - name: Install Inno Setup
-        run: choco install innosetup -y
-
-      - name: Build installer
-        run: iscc raphael.iss
-
-      - name: Sign installer
-        shell: pwsh
-        run: |
-          $pfxPath = "$pwd/raphael_codesign.pfx"
-          $signtool = Get-ChildItem -Path "C:\Program Files (x86)\Windows Kits" -Filter "signtool.exe" -Recurse | Select-Object -First 1
-          if ($signtool -and (Test-Path $pfxPath)) {
-              Write-Host "Signing installer..."
-              & $signtool.FullName sign /f $pfxPath /p "RaphaelCert123" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 installer/Raphael_Setup.exe
-              Write-Host "Installer signed successfully."
-          } else {
-              Write-Host "WARNING: SignTool or PFX file not found. Skipping installer signing."
-          }
-
-      - name: Zip installer and release assets
-        shell: pwsh
-        run: |
-          $assets = @("installer/Raphael_Setup.exe", "raphael_public.cer")
-          if (Test-Path "HOW_TO_INSTALL.md") { $assets += "HOW_TO_INSTALL.md" }
-          Compress-Archive -Path $assets -DestinationPath "installer/Raphael_${{ github.ref_name }}_Release.zip" -Force
-
-      - name: Upload installer artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: raphael-installer
-          path: installer/Raphael_${{ github.ref_name }}_Release.zip
-
-  release:
-    needs: package
-    runs-on: windows-latest
-    if: startsWith(github.ref, 'refs/tags/v')
-    permissions:
-      contents: write
-    steps:
-      - name: Download installer
-        uses: actions/download-artifact@v4
-        with:
-          name: raphael-installer
-          path: Output/
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: Output/Raphael_*_Release.zip
-          generate_release_notes: true

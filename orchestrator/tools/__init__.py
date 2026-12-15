@@ -28,7 +28,6 @@ class ToolRegistration:
     kind: str  # "native" | "generated"
 
 
-_TOOL_MODULES: list = []
 _TOOL_ENTRIES: dict[str, ToolRegistration] = {}
 _TOOL_MAP: dict[str, Callable] = {}
 _filtered_schema_cache: dict[tuple[str, ...], list[dict]] = {}
@@ -58,8 +57,6 @@ def _record_diagnostic(message: str) -> None:
 def _register(module, *, kind: str = "native"):
     """Register a tool module explicitly from its declared schemas."""
     mod_name = getattr(module, "__name__", str(module))
-    if module not in _TOOL_MODULES:
-        _TOOL_MODULES.append(module)
 
     get_schemas_fn = getattr(module, "get_schemas", None)
     if not callable(get_schemas_fn):
@@ -234,8 +231,7 @@ PARALLEL_SAFE_TOOLS: set[str] = {
     "get_weather",
 
     # File I/O (read-only operations)
-    "process_file", "analyze_image", "read_file",
-    "save_output",
+    "analyze_image", "read_file",
 
     # Memory & Knowledge
     "recall_memory", "list_memories",
@@ -339,7 +335,6 @@ def invalidate_tool_cache():
     """Clear schema caches and tool map state."""
     global _tools_initialized
     _filtered_schema_cache.clear()
-    _TOOL_MODULES.clear()
     _TOOL_ENTRIES.clear()
     _TOOL_MAP.clear()
     _loaded_native_modules.clear()

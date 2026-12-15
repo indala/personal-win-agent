@@ -45,17 +45,32 @@ def ensure_discovered():
 def _get_routing_cache_key(query: str) -> str:
     """Generate SHA-256 cache key for routing result (Task 14).
 
-    Key includes query normalization and agent registry version.
+    Key includes query normalization, agent registry metadata, and profile versions.
     """
     from agents import _AGENT_REGISTRY
 
     # Normalize query: strip whitespace, lowercase
     normalized = query.strip().lower()
 
-    # Include registry version so cache auto-invalidates on agent reload
+    registry_state = [
+        (name, getattr(_AGENT_REGISTRY[name], "description", ""))
+        for name in sorted(_AGENT_REGISTRY.keys())
+    ]
+    profile_versions: list[tuple[str, int]] = []
+    try:
+        from orchestrator.mcp_agent_profiles import list_profiles
+
+        profile_versions = [
+            (str(p.get("name", "")), int(p.get("version", 0)))
+            for p in list_profiles()
+        ]
+    except Exception:
+        pass
+
+    # Include registry & profile versions so cache auto-invalidates on agent/profile changes
     registry_hash = hashlib.sha256(
-        str(sorted(_AGENT_REGISTRY.keys())).encode()
-    ).hexdigest()[:8]
+        f"{registry_state}|{sorted(profile_versions)}".encode()
+    ).hexdigest()[:12]
 
     # SHA-256 of normalized query + registry hash
     cache_input = f"{normalized}|{registry_hash}"

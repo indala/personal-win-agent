@@ -290,6 +290,8 @@ def delegate_parallel(tasks: list[dict]) -> str:
     from orchestrator.core import ToolExecutor
 
     def _run_one(task: dict) -> dict:
+        prev_depth = _get_depth()
+        _thread_local.delegation_depth = new_depth
         agent_name = task["agent_name"]
         query = task["query"]
         context = task.get("context")
@@ -333,6 +335,8 @@ def delegate_parallel(tasks: list[dict]) -> str:
                 "status": "error",
                 "result": str(e),
             }
+        finally:
+            _thread_local.delegation_depth = prev_depth
 
     try:
         results = pre_errors  # start with pre-validation errors

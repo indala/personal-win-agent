@@ -224,14 +224,14 @@ class TestParallelToolExecution:
         """Verify PARALLEL_SAFE_TOOLS is expanded per Task 15."""
         from orchestrator.tools import PARALLEL_SAFE_TOOLS
 
-        # Should have 40+ tools after Task 15 expansion
-        assert len(PARALLEL_SAFE_TOOLS) >= 35
+        # Excludes file-writing tools (process_file, save_output) for concurrency safety
+        assert len(PARALLEL_SAFE_TOOLS) >= 33
 
         # Sample of expected tools
         expected = {
             "web_search", "web_fetch", "read_file", "capture_screen",
             "recall_memory", "list_goals", "desktop_processes",
-            "get_system_volume", "list_local_songs", "read_inbox"
+            "get_system_volume", "list_local_songs", "get_current_song"
         }
         assert expected.issubset(PARALLEL_SAFE_TOOLS)
 

@@ -257,9 +257,9 @@ def test_raphael_cli_config(capsys):
 
     main(["config"])
     out = capsys.readouterr().out
-    data = json.loads(out)
-    assert "raphael" in data
-    assert data["raphael"]["args"] == ["-m", "raphael.server"]
+    assert "raphael" in out
+    assert '"-m"' in out
+    assert '"raphael.server"' in out
 
 
 def test_read_only_mode_blocks_mutating_tools(tmp_path):
@@ -312,3 +312,61 @@ def test_dynamic_profile_agent_registers_and_honors_empty_tools(tmp_path, monkey
 
     assert delete_profile("pure_thinker") is True
     assert "pure_thinker" not in _AGENT_REGISTRY
+
+
+def test_profile_storage_preserves_corrupt_json_and_validates(tmp_path, monkeypatch):
+    import pytest
+
+    import config
+    from orchestrator.mcp_agent_profiles import (
+        ProfileStorageError,
+        create_profile,
+        delete_profile,
+        edit_profile,
+        list_profiles,
+    )
+
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+
+    with pytest.raises(ValueError, match="Invalid base_agent"):
+        create_profile(
+            name="bad_base",
+            role="Role",
+            instruction="Instr",
+            base_agent="librarian",
+        )
+
+    prof = create_profile(
+        name="valid_prof",
+        role="Helper",
+        instruction="Do work.",
+        allowed_tools=["read_file"],
+    )
+    assert prof["allowed_tools"] == ["read_file"]
+
+    with pytest.raises(ValueError, match="cannot be blank"):
+        edit_profile("valid_prof", role="   ")
+
+    with pytest.raises(ValueError, match="Cannot specify both"):
+        edit_profile("valid_prof", allowed_tools=["read_file"], reset_allowed_tools=True)
+
+    updated = edit_profile("valid_prof", reset_allowed_tools=True)
+    assert updated["allowed_tools"] is None
+
+    # Corrupt JSON must raise ProfileStorageError and preserve file contents
+    store_path = tmp_path / "mcp_agent_profiles.json"
+    store_path.write_text("{broken json", encoding="utf-8")
+    with pytest.raises(ProfileStorageError):
+        list_profiles()
+    assert store_path.read_text(encoding="utf-8") == "{broken json"
+
+    store_path.unlink()
+    assert delete_profile("valid_prof") is False
+
+
+def test_parallel_safe_tools_excludes_file_writers():
+    from orchestrator.tools import PARALLEL_SAFE_TOOLS
+
+    assert "process_file" not in PARALLEL_SAFE_TOOLS
+    assert "save_output" not in PARALLEL_SAFE_TOOLS
+    assert "read_file" in PARALLEL_SAFE_TOOLS

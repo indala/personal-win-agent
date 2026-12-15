@@ -27,11 +27,12 @@ T = TypeVar("T")
 class CacheManager:
     """Thread-safe unified cache with namespace support and version tracking."""
 
-    def __init__(self) -> None:
+    def __init__(self, max_entries: int = 2048) -> None:
         self._lock = threading.RLock()
         self._cache: dict[str, tuple[Any, float, int]] = {}  # (value, ttl_expiry, version)
         self._versions: dict[str, int] = {}  # namespace -> version
         self._stats: dict[str, dict[str, int]] = {}  # namespace -> {hits, misses, evictions}
+        self._max_entries = max(1, max_entries)
 
     def set_version(self, namespace: str, version: int) -> int:
         """Atomically set the version for a namespace, invalidating all cached entries.
@@ -75,7 +76,27 @@ class CacheManager:
         with self._lock:
             cache_key = f"{namespace}:{key}"
             ttl_expiry = time.time() + ttl_seconds if ttl_seconds else float("inf")
+            if cache_key not in self._cache and len(self._cache) >= self._max_entries:
+                self._evict_if_needed()
             self._cache[cache_key] = (value, ttl_expiry, self._versions.get(namespace, 0))
+
+    def _evict_if_needed(self) -> None:
+        """Sweep expired/stale entries, then evict oldest entries to stay bounded."""
+        now = time.time()
+        expired = [
+            k for k, (_, ttl_exp, ver) in self._cache.items()
+            if ttl_exp < now or ver != self._versions.get(k.split(":", 1)[0], 0)
+        ]
+        for k in expired:
+            del self._cache[k]
+            ns = k.split(":", 1)[0]
+            self._stats.setdefault(ns, {"hits": 0, "misses": 0, "evictions": 0})["evictions"] += 1
+
+        while len(self._cache) >= self._max_entries:
+            oldest_key = next(iter(self._cache))
+            del self._cache[oldest_key]
+            ns = oldest_key.split(":", 1)[0]
+            self._stats.setdefault(ns, {"hits": 0, "misses": 0, "evictions": 0})["evictions"] += 1
 
     def get(self, namespace: str, key: str) -> Any | None:
         """Retrieve a value from the cache, or None if not found/expired.

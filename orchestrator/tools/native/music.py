@@ -10,7 +10,6 @@ import tempfile
 from pathlib import Path
 
 import config
-from audio.music_player import MusicPlayer
 
 logger = logging.getLogger(__name__)
 
@@ -45,13 +44,6 @@ def get_schemas() -> list[dict]:
             },
         },
     ]
-
-
-def play_song(song_name: str) -> str:
-    """Play a song — delegates to the native MusicPlayer."""
-    logger.info("play_song: query: %s", song_name)
-    result = MusicPlayer.get_instance().play_song(song_name)
-    return str(result)
 
 
 def save_song(song_name: str) -> str:

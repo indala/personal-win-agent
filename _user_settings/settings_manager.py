@@ -6,12 +6,16 @@ Module-level config.py takes precedence for hardcoded defaults and env vars;
 settings.toml merges on top as the user's overrides.
 """
 
+import contextlib
+import json
+import logging
 import re
 from pathlib import Path
 from typing import Any
 
 from .paths import get_config_dir
-import contextlib
+
+logger = logging.getLogger(__name__)
 
 SETTINGS_FILE = "settings.toml"
 
@@ -201,3 +205,13 @@ def apply_to_config(config_module):
                 continue
         elif (isinstance(existing, str) and isinstance(val, str)) or (isinstance(existing, list) and isinstance(val, list)):
             setattr(config_module, key, val)
+        elif isinstance(existing, list) and isinstance(val, str):
+            try:
+                parsed = json.loads(val)
+            except (TypeError, ValueError) as exc:
+                logger.warning("Ignoring invalid JSON for list setting %s: %s", key, exc)
+                continue
+            if isinstance(parsed, list):
+                setattr(config_module, key, parsed)
+            else:
+                logger.warning("Ignoring non-list JSON for list setting %s", key)

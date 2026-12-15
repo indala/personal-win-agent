@@ -1,6 +1,6 @@
 [build-system]
-requires = ["setuptools>=68.0"]
-build-backend = "setuptools.build_meta"
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
 
 [project]
 name = "raphael"
@@ -24,6 +24,7 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Rust",
 ]
 
 # ── Runtime dependencies (from requirements.txt) ─────────────────────
@@ -90,6 +91,7 @@ dev = [
     "mypy>=1.8.0",
     "pyinstaller>=6.0.0",
     "build>=1.2.0",
+    "maturin>=1.7,<2.0",
     "twine>=5.0.0",
 ]
 local-stt = [
@@ -101,10 +103,34 @@ local-stt = [
 raphael = "raphael.cli:main"
 raphael-mcp = "raphael.server:main"
 
-# ── Package discovery ─────────────────────────────────────────────────
-[tool.setuptools]
-packages = { find = {} }
-py-modules = ["config", "main", "raphael_mcp_server"]
+# ── Maturin: Rust (PyO3) + Python package discovery ──────────────────
+[tool.maturin]
+manifest-path = "crates/raphael_core/Cargo.toml"
+module-name = "raphael_core"
+python-packages = [
+    "_user_settings",
+    "actions",
+    "agents",
+    "audio",
+    "controller",
+    "cron",
+    "goals",
+    "memory",
+    "modules",
+    "orchestrator",
+    "plugins",
+    "raphael",
+    "raphael_app",
+    "skills",
+    "tools_meta",
+    "ui",
+    "workflows",
+]
+include = [
+    "config.py",
+    "main.py",
+    "raphael_mcp_server.py",
+]
 
 # ── Ruff: linter + formatter ──────────────────────────────────────────
 [tool.ruff]
