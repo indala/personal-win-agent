@@ -1910,6 +1910,10 @@ class RaphaelOrchestrator:
 
         self._notified_sub_tasks = notified
 
+    def _reset_tool_loop_cache(self) -> None:
+        """Reset the legacy failure-loop detector at the start of each request."""
+        self._tool_loop_cache = {"last_name": "", "sig": "", "fail_count": 0}
+
     def _check_tool_loop(
         self, tool_name: str, tool_args: dict, result: str,
     ) -> str | None:
@@ -1972,6 +1976,7 @@ class RaphaelOrchestrator:
         # ── Request tracking ───────────────────────────────────────
         set_request_id()
         start_timeline()
+        self._reset_tool_loop_cache()
 
         # Reset read-before-edit registry for this request
         from orchestrator.tools.native.files import clear_read_file_registry
@@ -2313,6 +2318,7 @@ class RaphaelOrchestrator:
         # ── Request tracking ───────────────────────────────────────
         set_request_id()
         start_timeline()
+        self._reset_tool_loop_cache()
 
         # ── Proactive check mode ──
         is_proactive = "[PROACTIVE_CHECK]" in user_input

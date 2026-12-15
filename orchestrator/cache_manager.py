@@ -75,7 +75,7 @@ class CacheManager:
         """
         with self._lock:
             cache_key = f"{namespace}:{key}"
-            ttl_expiry = time.time() + ttl_seconds if ttl_seconds else float("inf")
+            ttl_expiry = time.time() + ttl_seconds if ttl_seconds is not None else float("inf")
             if cache_key not in self._cache and len(self._cache) >= self._max_entries:
                 self._evict_if_needed()
             self._cache[cache_key] = (value, ttl_expiry, self._versions.get(namespace, 0))
@@ -172,11 +172,17 @@ class CacheManager:
         Returns count of entries.
         """
         with self._lock:
+            now = time.time()
+            valid_keys = (
+                key
+                for key, (_, ttl_expiry, cached_version) in self._cache.items()
+                if ttl_expiry >= now
+                and cached_version == self._versions.get(key.split(":", 1)[0], 0)
+            )
             if namespace is None:
-                return len(self._cache)
-            else:
-                prefix = f"{namespace}:"
-                return sum(1 for k in self._cache if k.startswith(prefix))
+                return sum(1 for _ in valid_keys)
+            prefix = f"{namespace}:"
+            return sum(1 for key in valid_keys if key.startswith(prefix))
 
     def stats(self, namespace: str | None = None) -> dict[str, Any]:
         """Get cache statistics (hits, misses, hit rate, etc.).
