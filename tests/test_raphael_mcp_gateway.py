@@ -198,21 +198,19 @@ def test_mcp_agent_profile_crud_and_cache_invalidation(tmp_path, monkeypatch):
     assert not res_del.is_error
 
 
-def test_tool_executor_mtime_file_cache_and_invalidation(tmp_path):
+def test_retired_file_tools_are_not_available_locally(tmp_path):
     from orchestrator.core import ToolExecutor
 
     target = tmp_path / "sample.txt"
     target.write_text("hello v1", encoding="utf-8")
 
     ex = ToolExecutor()
-    ex.invalidate_cache()
-    out1 = ex.execute("read_file", {"file_path": str(target)})
-    assert "hello v1" in out1
+    read_result = ex.execute("read_file", {"file_path": str(target)})
+    write_result = ex.execute("write_file", {"file_path": str(target), "content": "hello v2"})
 
-    # Write via ToolExecutor should invalidate path cache
-    ex.execute("write_file", {"file_path": str(target), "content": "hello v2"})
-    out2 = ex.execute("read_file", {"file_path": str(target)})
-    assert "hello v2" in out2
+    assert "Unknown tool" in read_result
+    assert "Unknown tool" in write_result
+    assert target.read_text(encoding="utf-8") == "hello v1"
 
 
 def test_run_agent_stateless_uses_cache(tmp_path, monkeypatch):
@@ -267,7 +265,7 @@ def test_raphael_cli_config(capsys):
     assert '"raphael.server"' in out
 
 
-def test_read_only_mode_blocks_mutating_tools(tmp_path):
+def test_retired_file_tools_are_not_exported_from_mcp_server(tmp_path):
     from raphael_mcp_server import RaphaelToolsMCP
 
     target = tmp_path / "ro_test.txt"
@@ -281,7 +279,7 @@ def test_read_only_mode_blocks_mutating_tools(tmp_path):
         )
     )
     assert res.is_error
-    assert "--read-only" in res.content[0].text
+    assert "Unknown Raphael tool" in res.content[0].text
     assert not target.exists()
 
 
@@ -366,4 +364,4 @@ def test_parallel_safe_tools_excludes_file_writers():
 
     assert "process_file" not in PARALLEL_SAFE_TOOLS
     assert "save_output" not in PARALLEL_SAFE_TOOLS
-    assert "read_file" in PARALLEL_SAFE_TOOLS
+    assert "read_file" not in PARALLEL_SAFE_TOOLS

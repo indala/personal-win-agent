@@ -1,15 +1,9 @@
-"""
-Tool registry — collects schemas + functions from native and generated tool modules.
-
-Native tools:  orchestrator/tools/native/  (human-written, never overwritten)
-Generated tools: orchestrator/tools/generated/  (AI-created, can be freely updated)
-"""
+"""Tool registry for Raphael's Windows desktop tools and configured MCP servers."""
 
 import contextlib
 import importlib
 import logging
 import os
-import pkgutil
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -39,12 +33,20 @@ _failed_modules: dict[str, str] = {}
 _registry_diagnostics: list[str] = []
 
 _NATIVE_MODULE_NAMES = [
-    "memory", "clipboard", "system", "tts", "chart", "web", "files",
-    "browser", "ui", "screen", "weather", "background_tools", "knowledge",
-    "web_fetch", "delegation", "playground_tools", "goals",
-    "music", "music_player_tools", "agent", "desktop", "audio", "power",
-    "dev_tools",
+    "clipboard", "system", "tts", "ui", "screen", "desktop", "audio", "power",
 ]
+
+_SYSTEM_DESKTOP_TOOLS = {
+    "launch_app",
+    "open_url",
+    "get_system_volume",
+    "set_system_volume",
+    "service_list",
+    "service_start",
+    "service_stop",
+    "process_kill",
+    "process_wait",
+}
 
 
 def _record_diagnostic(message: str) -> None:
@@ -80,6 +82,9 @@ def _register(module, *, kind: str = "native"):
             continue
 
         tool_name = normalized["name"]
+        if mod_name.endswith(".native.system") and tool_name not in _SYSTEM_DESKTOP_TOOLS:
+            continue
+
         if tool_name in _TOOL_ENTRIES:
             existing = _TOOL_ENTRIES[tool_name]
             _record_diagnostic(
@@ -107,7 +112,7 @@ def _register(module, *, kind: str = "native"):
 
 
 def _ensure_tools_loaded():
-    """Lazily import native and generated production tool modules with retry on failure."""
+    """Lazily import the approved Windows desktop tool modules."""
     global _tools_initialized
     if _tools_initialized and not _failed_modules:
         return
@@ -126,29 +131,6 @@ def _ensure_tools_loaded():
         except Exception as e:
             _failed_modules[full_name] = str(e)
             logger.warning("Native tool module '%s' failed to load: %s", mod_name, e)
-
-    # ── Generated Tools ──
-    gen_pkg_key = f"{__name__}.generated.production"
-    try:
-        from .generated import production as _gen_prod_pkg
-        _failed_modules.pop(gen_pkg_key, None)
-        for _importer, _modname, _ispkg in pkgutil.iter_modules(
-            _gen_prod_pkg.__path__, _gen_prod_pkg.__name__ + "."
-        ):
-            if _modname in _loaded_generated_modules:
-                continue
-            try:
-                _mod = importlib.import_module(_modname)
-                _register(_mod, kind="generated")
-                _loaded_generated_modules.add(_modname)
-                _failed_modules.pop(_modname, None)
-                logger.debug("Loaded generated tool: %s", _modname)
-            except Exception as e:
-                _failed_modules[_modname] = str(e)
-                logger.warning("Generated tool '%s' failed to load: %s", _modname, e)
-    except Exception as e:
-        _failed_modules[gen_pkg_key] = str(e)
-        logger.warning("Generated production package search failed: %s", e)
 
     _tools_initialized = len(_failed_modules) == 0
 
@@ -226,44 +208,30 @@ def reset_mcp_tools():
 # These tools have no shared state or side effects that would cause
 # race conditions when executed concurrently.
 PARALLEL_SAFE_TOOLS: set[str] = {
-    # Search & Web
-    "web_search", "web_fetch", "web_fetch_multi",
-    "get_weather",
-
-    # File I/O (read-only operations)
-    "analyze_image", "read_file",
-
-    # Memory & Knowledge
-    "recall_memory", "list_memories",
-    "search_knowledge", "query_knowledge",
-
-    # Screen & UI (read-only)
-    "capture_screen", "desktop_snapshot_v2", "desktop_taskbar",
-    "read_clipboard",
-    "list_agents", "list_workflows",
-
-    # Stock/Finance (read-only)
-    "list_stocks", "get_stock_data",
-    "get_current_song",
-
-    # Goals & Tasks (read-only)
-    "list_goals", "list_tasks",
-    "check_task",
-
-    # System Info (read-only)
-    "desktop_processes", "desktop_system_info", "desktop_network",
+    "capture_screen",
+    "desktop_snapshot_v2",
+    "desktop_taskbar",
+    "desktop_tray",
+    "desktop_processes",
+    "desktop_system_info",
+    "desktop_network",
     "desktop_environment",
-    "service_list", "env_get",
-
-    # Monitor Info (read-only)
-    "monitor_get_dpi", "get_brightness",
-    "recycle_bin_get",
-
-    # Audio (read-only)
+    "get_active_window_info",
+    "get_raphael_ui_state",
+    "ui_enum_windows",
+    "ui_get_explorer_selection",
+    "ui_get_monitors",
+    "ui_get_mouse_position",
+    "ui_get_screen_size",
+    "ui_get_system_state",
+    "ui_get_window_rect",
+    "monitor_get_dpi",
+    "get_brightness",
+    "read_clipboard",
+    "get_clipboard_files",
     "get_system_volume",
-
-    # Music (read-only playlist/song data, not playback control)
-    "list_local_songs",
+    "service_list",
+    "process_wait",
 }
 
 

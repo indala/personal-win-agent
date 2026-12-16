@@ -20,38 +20,25 @@ logger = logging.getLogger(__name__)
 class SystemPromptBuilder:
     """Builds composable system prompts for Raphael LLM calls."""
 
-    # Curated tool guide (label → tool names). Only names registered in the
-    # tool registry are emitted; unregistered names are dropped with a warning.
+    # Curated Windows tool guide. MWS gateway functions are added dynamically.
     _TOOL_GUIDE = (
-        ("Memory", ("save_memory", "recall_memory", "list_memories")),
-        ("Search", ("web_search", "web_fetch", "search_online")),
         (
-            "System & Volume",
-            ("set_system_volume", "get_system_volume"),
-        ),
-        (
-            "Music & Library",
+            "Desktop and Windows state",
             (
-                "play_song",
-                "stream_song",
-                "save_song",
-                "pause_music",
-                "resume_music",
-                "stop_music",
-                "list_local_songs",
-                "play_playlist",
-                "create_playlist",
-                "stream_playlist",
+                "desktop_snapshot_v2",
+                "get_active_window_info",
+                "desktop_processes",
+                "desktop_system_info",
+                "desktop_network",
+                "desktop_taskbar",
+                "desktop_tray",
+                "capture_screen",
+                "launch_app",
+                "open_url",
             ),
         ),
         (
-            "Files",
-            ("edit_file", "write_file", "read_file", "process_file", "save_output"),
-        ),
-        ("Vision", ("analyze_image",)),
-        ("Browser", ("browser_control",)),
-        (
-            "Desktop UI",
+            "Windows UI",
             (
                 "ui_click",
                 "ui_type_text",
@@ -63,31 +50,35 @@ class SystemPromptBuilder:
             ),
         ),
         (
-            "Desktop State",
+            "Clipboard and audio",
             (
-                "desktop_snapshot_v2",
-                "desktop_taskbar",
-                "desktop_tray",
-                "desktop_processes",
-                "desktop_system_info",
-                "desktop_network",
-                "desktop_environment",
-                "launch_app",
-                "run_command",
+                "read_clipboard",
+                "copy_to_clipboard",
+                "copy_image_to_clipboard",
+                "get_clipboard_files",
+                "get_system_volume",
+                "set_system_volume",
+                "play_audio_file",
+                "stop_audio",
+                "tts_list_voices",
+                "tts_set_voice",
             ),
         ),
         (
-            "Agents & Tasks",
+            "Windows system and power",
             (
-                "spawn_agent",
-                "delegate_to_agent",
-                "delegate_background",
-                "check_task",
-                "list_tasks",
-                "list_agents",
+                "service_list",
+                "service_start",
+                "service_stop",
+                "process_kill",
+                "process_wait",
+                "power_sleep",
+                "power_hibernate",
+                "power_lock",
+                "power_shutdown",
+                "power_reboot",
             ),
         ),
-        ("Background", ("run_in_background",)),
     )
 
     @staticmethod
@@ -177,7 +168,9 @@ class SystemPromptBuilder:
                 "Provide all responses directly in text."
             )
         else:
-            audio_desc += "Spoken output is handled automatically by the built-in TTS system when enabled."
+            audio_desc += (
+                "Spoken output is handled automatically by the built-in TTS system when enabled."
+            )
 
         content = f"=== SYSTEM HARDWARE STATE ===\n{audio_desc}"
 
@@ -203,28 +196,16 @@ class SystemPromptBuilder:
     @staticmethod
     def _build_tool_policies_section() -> str:
         return (
-            "=== TOOL POLICIES ===\n"
-            + SystemPromptBuilder._build_tool_guide()
-            + "\n"
-            "CODE: Use edit_file with old→new replacement for targeted edits. Use write_file for new files. "
-            "Always read_file before editing. "
-            "IMPORTANT — when fixing a file you previously created: check the '=== FILES CREATED THIS SESSION ===' "
-            "section in this prompt for the exact path. Do NOT use run_command or list_directory to "
-            "search for it — that wastes time. The path is already known. Correct flow: "
-            "(1) read_file(known_path) → (2) edit_file(known_path, old, new) → done.\n\n"
+            "=== TOOL POLICIES ===\n" + SystemPromptBuilder._build_tool_guide() + "\n"
+            "GENERAL CAPABILITIES: Use MWS for code, files, web research, databases, documents, "
+            "spreadsheets, Git, terminal, and other non-desktop work. Discover a suitable capability "
+            "with the gateway's search or server-discovery functions, inspect its schema, then invoke "
+            "the relevant server tool. Do not substitute Raphael-local tools for MWS. If MWS "
+            "is unavailable, state that it must be installed/enabled in Settings; do not claim the "
+            "requested operation was completed.\n\n"
             "WINDOWS: Always desktop_snapshot_v2 or ui_enum_windows before acting on windows. "
             "Never close PROTECTED windows (Raphael's own process). "
             "Use ui_close_window (WM_CLOSE), not Alt+F4/kill.\n\n"
-            "STRICT ACTION RULE: Whenever user asks to perform an action (e.g. play music, pause, resume, stop, set volume, create playlist, write file), "
-            "you MUST invoke the appropriate tool (stream_song, play_song, pause_music, resume_music, stop_music, set_system_volume, create_playlist) IN YOUR TURN. "
-            "NEVER write conversational text claiming an action succeeded (e.g. 'Now playing Flowers', 'Music paused', 'Resuming') without calling the tool in that turn! "
-            "Do NOT call desktop_snapshot_v2 for music or volume tasks — use the native music tools directly.\n\n"
-            "MUSIC PLAYER: You have your OWN built-in native Music Player. "
-            "For specific song requests (e.g. 'play Faded by Alan Walker'), call stream_song or play_song directly. "
-            "For generic requests (e.g. 'play a song from online', 'play something popular', 'play music'), "
-            "ALWAYS search first using search_online to discover top real song tracks, "
-            "then stream or play a specific resolved song title or stream_playlist. "
-            "Always state the EXACT song title and artist being played in your response.\n\n"
             "If user asks NOT to use a tool, respect it and use alternatives."
         )
 
@@ -232,7 +213,7 @@ class SystemPromptBuilder:
     def _build_tool_guide() -> str:
         """Build the tool bullet list from _TOOL_GUIDE, dropping any name that is
         not actually registered so the prompt can never reference phantom tools.
-        
+
         Task 9: Cache the result via CacheManager with tool registry version.
         Automatically invalidates when tools are reloaded.
         """
@@ -260,6 +241,20 @@ class SystemPromptBuilder:
                 )
             if existing:
                 lines.append(f"• {label} → {', '.join(existing)}")
+
+        mws_tools = [
+            name
+            for name in (
+                "mcp_mws_search_tools",
+                "mcp_mws_list_servers",
+                "mcp_mws_describe_tool",
+                "mcp_mws_call_tool",
+                "mcp_mws_call_server",
+            )
+            if name in registered
+        ]
+        if mws_tools:
+            lines.append(f"• MWS gateway → {', '.join(mws_tools)}")
 
         result = "\n".join(lines) + "\n"
         # Cache with no TTL (expires only on version change)
@@ -290,20 +285,17 @@ class SystemPromptBuilder:
     @staticmethod
     def _build_delegation_section() -> str:
         return (
-            "=== AGENT DELEGATION ===\n"
-            "Use `list_agents` to see available sub-agents.\n"
-            "• `delegate_to_agent(agent, query)` — USE FOR DIRECT QUESTIONS & IMMEDIATE ANSWERS (e.g. search queries, stock analysis, code generation, memory lookups) where the user expects an answer in the current turn.\n"
-            "• `delegate_background(agent, query)` — USE FOR LONG-RUNNING / INDEPENDENT BACKGROUND TASKS (e.g. batch jobs, background monitoring). Returns immediately with a task ID.\n"
-            "• `check_task(task_id)` — get results from a background task.\n"
-            "Always prefer providing complete, direct answers to the user's questions."
+            "=== CAPABILITY ROUTING ===\n"
+            "Raphael owns Windows desktop interaction. Route every other tool-backed capability "
+            "through MWS discovery and its child-server tools. For long or multi-step MWS tasks, "
+            "use MWS planning, bounded parallel execution, or saved workflows when appropriate."
         )
 
     @staticmethod
     def _build_output_and_knowledge_section(screenshot_dir: str) -> str:
         return (
-            "=== OUTPUTS & KNOWLEDGE ===\n"
-            f"• Save files to `{screenshot_dir}`.\n"
-            "• For interactive content (HTML): write_file to temp dir, open with `open_url`, "
-            "use `save_output()` if user likes it.\n"
-            "• Knowledge: use `list_knowledge_files` / `read_knowledge_file` in `knowledge/`."
+            "=== FILES AND KNOWLEDGE ===\n"
+            f"Raphael stores desktop captures under `{screenshot_dir}`. For workspace files, "
+            "documents, spreadsheets, and indexed knowledge, use MWS tools discovered for the "
+            "active workspace. Do not use a Raphael-local file or knowledge tool."
         )

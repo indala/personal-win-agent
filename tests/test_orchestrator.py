@@ -5,6 +5,7 @@ Run with: python -m pytest tests/test_orchestrator.py -v
 # ruff: noqa: I001
 
 from orchestrator.core import ToolExecutor
+from orchestrator.tools import get_tool_registrations
 from unittest.mock import MagicMock, patch
 
 
@@ -12,120 +13,67 @@ from unittest.mock import MagicMock, patch
 
 
 def test_tool_executor_has_correct_number():
-    """ToolExecutor should have all tools registered."""
+    """Local registrations remain limited to the approved Windows modules."""
     executor = ToolExecutor()
-    assert len(executor.tool_map) > 150
+    local_tools = get_tool_registrations()
+    local_modules = {entry.module_name.rsplit(".", 1)[-1] for entry in local_tools.values()}
+    assert local_modules == {
+        "audio",
+        "clipboard",
+        "desktop",
+        "power",
+        "screen",
+        "system",
+        "tts",
+        "ui",
+    }
+    assert set(local_tools).issubset(executor.tool_map)
     assert len(executor.tool_map) == len(set(executor.tool_map))
 
 
 def test_tool_executor_has_expected_tools():
-    """All core tool functions must be present."""
+    """Windows controls remain local; general-purpose tools do not fall back locally."""
     executor = ToolExecutor()
-    expected = {
-        "copy_to_clipboard", "read_clipboard", "launch_app", "open_url",
-        "generate_chart", "run_command",
-        "recall_memory", "save_memory", "web_search", "process_file", "browser_control",
-        # System volume
-        "set_system_volume", "get_system_volume", "get_session_cost",
-        "ui_click", "ui_type_text", "ui_press_key", "ui_hotkey",
-        "ui_focus_window", "ui_get_mouse_position", "capture_screen",
-        "copy_image_to_clipboard", "get_weather", "analyze_image",
-        "run_in_background", "get_task_status", "cancel_task", "list_background_tasks",
-        "list_knowledge_files", "read_knowledge_file",
-        "web_fetch",
-        "list_agents", "delegate_to_agent", "delegate_parallel",
-        # Raphael evolution
-        "learn_from_feedback",
-        # Agent performance
-        "get_agent_performance",
-        # Tool health
-        "check_tool_health",
-        # Workflow
-        "execute_workflow",
-        "list_workflows",
-        "generate_workflow",
-        # Goals
-        "create_goal",
-        "list_goals",
-        "update_goal",
-        "archive_goal",
-        # File operations
-        "read_file", "write_file", "edit_file",
-        "list_directory",
-        "get_clipboard_files",
-        # Agent / Tasks
-        "spawn_agent", "list_tasks", "get_task_result",
-        # UI tools
-        "ui_close_window", "ui_enum_windows",
-        "ui_get_explorer_selection", "ui_get_monitors",
-        "ui_get_system_state",
-        "ui_get_screen_size", "ui_double_click", "ui_scroll", "ui_scroll_at",
-        "ui_drag", "ui_smooth_move",
-        # Window state & deep control (C# bridge)
-        "ui_minimize_window", "ui_maximize_window", "ui_get_window_rect",
-        "ui_move_window", "ui_resize_window",
-        "ui_set_always_on_top", "ui_set_window_opacity",
-        "ui_hide_window", "ui_show_window",
-        # Audio playback
-        "play_audio_file", "stop_audio",
-        # TTS voicing
-        "tts_list_voices", "tts_set_voice",
-        # Power & notifications (C# bridge)
-        "power_sleep", "power_hibernate", "power_lock",
-        "power_shutdown", "power_reboot",
-        "show_toast",
-        # Desktop inspection
-        "desktop_processes", "desktop_environment", "desktop_tray",
-        "desktop_taskbar", "desktop_network", "desktop_system_info",
+    expected_windows = {
+        "copy_to_clipboard",
+        "read_clipboard",
+        "launch_app",
+        "open_url",
+        "set_system_volume",
+        "get_system_volume",
+        "ui_click",
+        "ui_type_text",
+        "ui_press_key",
+        "ui_hotkey",
+        "ui_focus_window",
+        "capture_screen",
+        "copy_image_to_clipboard",
         "desktop_snapshot_v2",
-        # Background delegation
-        "delegate_background", "check_task", "save_output",
-        # Extra/New
-        "save_song",
-        "delete_memory_entry",
-        "flush_memory",
-        "list_memories",
-        "get_immediate_response",
-        "play_song",
-        "web_fetch_multi",
-        # Music Player
-        "add_to_library", "remove_from_library", "scan_local_library",
-        "list_local_songs",
-        "play_playlist",
-        "stream_song", "stream_playlist", "search_online",
-        "add_to_queue", "clear_queue", "show_queue",
-        "pause_music", "resume_music", "stop_music",
-        "next_song", "previous_song", "seek_music",
-        "set_music_volume", "get_music_volume",
-        "set_repeat_mode", "set_shuffle",
-        "get_current_song", "get_playback_status", "get_playback_progress",
-        "show_recently_played",
-        "create_playlist", "delete_playlist", "list_playlists",
-        "add_to_playlist", "save_playlist",
-        "like_current_song", "unlike_current_song",
-        "list_liked_songs", "play_liked_songs",
-        # Phase D: services, env vars, process lifecycle
-        "service_list", "service_start", "service_stop",
-        "env_get", "env_set", "process_kill", "process_wait",
-        # Phase D: shortcuts + recycle bin
-        "create_shortcut", "recycle_bin_get", "recycle_bin_empty",
-        # Phase D: keyboard state + DPI/brightness
-        "monitor_get_dpi", "get_brightness", "set_brightness",
-        # Raphael UI Presentation State
-        "get_raphael_ui_state", "show_raphael_window", "hide_raphael_window",
-        # Raphael Playground Tools
-        "render_playground_chart", "render_playground_diagram",
-        "render_playground_html", "clear_playground",
-        # Coding & workspace tools
-        "run_tests", "grep_search", "view_file", "find_files", "index_codebase",
-        "tree_directory", "replace_file_content", "get_active_window_info",
-        "get_code_outline", "read_file_range", "count_lines_of_code", "git_diff",
-        "run_linter", "scan_secrets", "git_status", "search_codebase", "query_json",
+        "play_audio_file",
+        "stop_audio",
+        "tts_list_voices",
+        "tts_set_voice",
+        "power_sleep",
+        "power_shutdown",
+        "service_list",
+        "process_wait",
     }
-    missing = expected - set(executor.tool_map.keys())
-    extra = set(executor.tool_map.keys()) - expected
-    assert not missing, f"Missing tools: {missing}"
-    assert not extra, f"Extra tools: {extra}"
+    retired_local_tools = {
+        "web_search",
+        "read_file",
+        "write_file",
+        "process_file",
+        "browser_control",
+        "recall_memory",
+        "save_memory",
+        "delegate_to_agent",
+        "run_command",
+        "get_weather",
+        "play_song",
+        "git_status",
+    }
+    assert expected_windows.issubset(executor.tool_map)
+    assert retired_local_tools.isdisjoint(executor.tool_map)
 
 
 def test_tool_executor_unknown_tool():
@@ -154,6 +102,7 @@ def test_tool_executor_execute_with_none_args():
 def test_parse_tool_args_handles_null_and_malformed():
     """_parse_tool_args should always return a valid dict, never None or crash."""
     from orchestrator.core import _parse_tool_args
+
     assert _parse_tool_args("null") == {}
     assert _parse_tool_args(None) == {}
     assert _parse_tool_args("") == {}
@@ -175,6 +124,7 @@ def test_process_message_simple(mock_llm_class):
     mock_llm_class.return_value = mock_llm
 
     from orchestrator.core import RaphaelOrchestrator
+
     orch = RaphaelOrchestrator()
     orch.llm = mock_llm
 
@@ -211,6 +161,7 @@ def test_process_message_with_tool_call(mock_llm_class, _mock_get_context, _mock
     mock_llm_class.return_value = mock_llm
 
     from orchestrator.core import RaphaelOrchestrator
+
     orch = RaphaelOrchestrator()
     orch.llm = mock_llm
 
@@ -223,6 +174,7 @@ def test_orchestrator_reset_conversation(mock_llm_class):
     """reset_conversation should clear history."""
     mock_llm_class.return_value = MagicMock()
     from orchestrator.core import RaphaelOrchestrator
+
     orch = RaphaelOrchestrator()
     orch.history = [{"role": "user", "content": "hello"}]
     assert len(orch.history) == 1
@@ -233,6 +185,7 @@ def test_orchestrator_reset_conversation(mock_llm_class):
 def test_policy_allows_safe_read_only_command():
     """Safe read-only commands should run without confirmation."""
     from orchestrator.policy import evaluate_tool_call
+
     decision = evaluate_tool_call("run_command", {"command": "git status"})
     assert decision.allowed
     assert decision.risk == "safe"
@@ -241,6 +194,7 @@ def test_policy_allows_safe_read_only_command():
 def test_policy_allows_non_destructive_command():
     """Non-destructive commands should remain available for a desktop assistant."""
     from orchestrator.policy import evaluate_tool_call
+
     decision = evaluate_tool_call("run_command", {"command": "echo hello"})
     assert decision.allowed, "Non-destructive commands should be auto-allowed"
 
@@ -248,6 +202,7 @@ def test_policy_allows_non_destructive_command():
 def test_policy_blocks_destructive_command():
     """Destructive commands should be blocked instead of merely confirmed."""
     from orchestrator.policy import evaluate_tool_call
+
     decision = evaluate_tool_call("run_command", {"command": "del /s important"})
     assert decision.blocked
     assert "destructive" in decision.reason
@@ -256,6 +211,7 @@ def test_policy_blocks_destructive_command():
 def test_policy_high_impact_tool_requires_confirmation():
     """Unconfirmed high-impact tools must raise a confirm_required decision."""
     from orchestrator.policy import evaluate_tool_call
+
     decision = evaluate_tool_call("power_shutdown", {})
     assert decision.requires_confirmation
     assert not decision.blocked, "confirm_required is not a hard block"
@@ -265,6 +221,7 @@ def test_policy_high_impact_tool_requires_confirmation():
 def test_policy_allows_high_impact_tool_with_confirmation():
     """Confirmed high-impact actions can still be used by a personal assistant."""
     from orchestrator.policy import evaluate_tool_call
+
     decision = evaluate_tool_call("power_shutdown", {"confirm": True})
     assert decision.allowed
 
@@ -285,9 +242,7 @@ def test_executor_denies_confirm_required_without_provider():
 
     executor = ToolExecutor()  # confirmation_provider defaults to None
     result = executor.execute("power_shutdown", {})
-    assert result == permission_message(
-        "power_shutdown", evaluate_tool_call("power_shutdown", {})
-    )
+    assert result == permission_message("power_shutdown", evaluate_tool_call("power_shutdown", {}))
     assert "confirmation" in result
 
 
@@ -301,9 +256,7 @@ def test_executor_denies_when_provider_says_no():
 def test_executor_runs_when_provider_grants():
     """A granting provider lets the call proceed — no shutdown in tests."""
     calls: list = []
-    executor = ToolExecutor(
-        confirmation_provider=lambda req: calls.append(req.tool_name) or True
-    )
+    executor = ToolExecutor(confirmation_provider=lambda req: calls.append(req.tool_name) or True)
     # power_shutdown is a stub in the test env; granting must reach the tool.
     executor.execute("power_shutdown", {"confirm": False})
     assert calls == ["power_shutdown"]
@@ -349,7 +302,9 @@ def test_startup_routine_daily_runs_once_per_day():
 
     from orchestrator.routines import RoutineSpec, should_run
 
-    routine = RoutineSpec(name="weather", tool_name="get_weather", last_run="2026-06-30", frequency="daily")
+    routine = RoutineSpec(
+        name="weather", tool_name="get_weather", last_run="2026-06-30", frequency="daily"
+    )
     due, reason = should_run(routine, datetime(2026, 6, 30, 9, 0))
     assert not due
     assert reason == "already ran today"
@@ -358,6 +313,7 @@ def test_startup_routine_daily_runs_once_per_day():
 def test_startup_routine_builds_weather_and_stock_tasks():
     """Personal startup preferences should become standard routine specs."""
     from orchestrator.routines import build_default_startup_routines
+
     routines = build_default_startup_routines(location="Hyderabad", stock_symbols=["NVDA"])
     assert [routine.name for routine in routines] == ["daily_weather", "stock_nvda"]
     assert routines[0].tool_name == "get_weather"
@@ -367,6 +323,7 @@ def test_startup_routine_builds_weather_and_stock_tasks():
 def test_subagent_routes_tools_to_standard_profiles():
     """Tools should map to scoped worker profiles."""
     from orchestrator.subagents import route_tool_to_subagent
+
     assert route_tool_to_subagent("get_weather").name == "research"
     assert route_tool_to_subagent("ui_click").name == "desktop"
     assert route_tool_to_subagent("run_command").name == "desktop"
@@ -386,13 +343,11 @@ def test_get_relevant_context_librarian(mock_load_memory, mock_search_memory):
             "job": {"value": "Web Developer", "updated": "2026-07-01"},
             "motto": {"value": "Learning new things", "updated": "2026-07-01"},
             "city": {"value": "Indala's Location", "updated": "2026-07-01"},
-            "favorite_food": {"value": "Pizza", "updated": "2026-07-01"}
+            "favorite_food": {"value": "Pizza", "updated": "2026-07-01"},
         },
         "daily_task_memory": {},
         "chat_memory": {},
-        "feature_memory": {
-            "programming_language": {"value": "Python", "updated": "2026-07-01"}
-        }
+        "feature_memory": {"programming_language": {"value": "Python", "updated": "2026-07-01"}},
     }
     # FTS5 search returns the matching feature entry
     mock_search_memory.return_value = [

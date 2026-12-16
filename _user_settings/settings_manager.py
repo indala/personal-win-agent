@@ -68,6 +68,7 @@ _SECTION_MAP: dict[str, str] = {
     "LLM_CONNECT_TIMEOUT": "general",
     "LLM_RETRY_BACKOFF": "general",
     "MCP_SERVERS": "mcp",
+    "MWS_MCP_ENABLED": "mcp",
 }
 
 

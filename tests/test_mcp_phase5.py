@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from mcp.types import TextContent
+from mcp.types import TextContent, Tool as MCPTool
 
 import config
 from orchestrator.mcp.client import MCPServerConnection
@@ -36,6 +36,7 @@ class TestMCPConfigConsolidation:
                 {"name": "srv_disabled", "command": "python", "enabled": False},
             ],
         )
+        monkeypatch.setattr(config, "MWS_MCP_ENABLED", False)
         monkeypatch.setattr(
             config,
             "MCP_SERVERS_JSON",
@@ -64,6 +65,7 @@ class TestMCPConfigConsolidation:
             json.dumps([{"name": "alpha", "command": "python", "args": ["a.py"]}]),
         )
         monkeypatch.setattr(config, "MCP_SERVERS_JSON", "")
+        monkeypatch.setattr(config, "MWS_MCP_ENABLED", False)
 
         reg = MCPConnectorRegistry()
         active = {s.name: s for s in reg.get_active_servers()}
@@ -77,6 +79,7 @@ class TestMCPConfigConsolidation:
             [{"name": "custom", "command": "python", "args": ["s.py"], "cwd": "C:/tmp"}],
         )
         monkeypatch.setattr(config, "MCP_SERVERS_JSON", "")
+        monkeypatch.setattr(config, "MWS_MCP_ENABLED", False)
 
         mgr = MCPManager()
         mgr.initialize()
@@ -88,13 +91,42 @@ class TestMCPConfigConsolidation:
         finally:
             mgr.close()
 
+    def test_installed_mws_is_registered_by_default(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+        monkeypatch.setattr(config, "MWS_MCP_ENABLED", True)
+        monkeypatch.setattr(
+            "orchestrator.mcp.connectors.importlib.util.find_spec",
+            lambda name: object() if name == "mcp_win_stdio.server" else None,
+        )
+
+        reg = MCPConnectorRegistry()
+        active = {server.name: server for server in reg.get_active_servers()}
+
+        assert active["mws"].command
+        assert active["mws"].args == ["-m", "mcp_win_stdio.server"]
+
+    def test_disabled_mws_setting_overrides_saved_entry(self, monkeypatch):
+        monkeypatch.setattr(config, "MWS_MCP_ENABLED", False)
+        monkeypatch.setattr(
+            config,
+            "MCP_SERVERS",
+            [{"name": "mws", "command": "python", "args": ["-m", "mcp_win_stdio.server"]}],
+        )
+        monkeypatch.setattr(config, "MCP_SERVERS_JSON", "")
+
+        reg = MCPConnectorRegistry()
+
+        assert all(server.name != "mws" for server in reg.get_active_servers())
+
 
 class TestMCPAdapterRetries:
     def test_transient_failure_is_not_sticky_and_recovers(self):
         conn = MagicMock(spec=MCPServerConnection)
         conn._initialized = False
         conn.initialize = AsyncMock(side_effect=[False, True])
-        conn.list_tools = AsyncMock(return_value=[{"name": "ping", "description": "p", "inputSchema": {}}])
+        conn.list_tools = AsyncMock(
+            return_value=[{"name": "ping", "description": "p", "inputSchema": {}}]
+        )
 
         adapter = MCPToolAdapter("demo", conn, retry_cooldown_s=0.0)
 
@@ -122,6 +154,21 @@ class TestMCPAdapterRetries:
 
 
 class TestMCPConnectionReconnectAndCleanup:
+    def test_list_tools_supports_snake_case_sdk_schema_field(self):
+        conn = MCPServerConnection("demo", "python", ["x.py"])
+        session = MagicMock()
+        session.list_tools = AsyncMock(
+            return_value=SimpleNamespace(
+                tools=[MCPTool(name="ping", description="p", inputSchema={"type": "object"})]
+            )
+        )
+        conn._session = session
+        conn._initialized = True
+
+        tools = asyncio.run(conn.list_tools())
+
+        assert tools == [{"name": "ping", "description": "p", "inputSchema": {"type": "object"}}]
+
     def test_list_tools_reconnects_once_and_recovers(self):
         conn = MCPServerConnection("demo", "python", ["x.py"])
 

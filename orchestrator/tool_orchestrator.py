@@ -23,100 +23,21 @@ logger = logging.getLogger(__name__)
 
 class ToolDomain(enum.StrEnum):
     AUDIO = "audio"
-    MUSIC = "music"
-    FILES = "files"
     DESKTOP = "desktop"
     SYSTEM = "system"
     POWER = "power"
-    WEB = "web"
-    MEMORY = "memory"
-    AGENTS = "agents"
-    MCP = "mcp"
+    MWS = "mws"
     GENERAL = "general"
 
 
-# Tool mapping per domain
 DOMAIN_TOOL_MAP: dict[ToolDomain, tuple[str, ...]] = {
     ToolDomain.AUDIO: (
         "set_system_volume",
         "get_system_volume",
-        "check_tool_health",
         "play_audio_file",
         "stop_audio",
-    ),
-    ToolDomain.MUSIC: (
-        "play_song",
-        "stream_song",
-        "add_to_library",
-        "save_song",
-        "pause_music",
-        "resume_music",
-        "stop_music",
-        "list_local_songs",
-        "list_playlists",
-        "play_playlist",
-        "create_playlist",
-        "get_current_song",
-        "set_music_volume",
-        "get_music_volume",
-        "next_song",
-        "previous_song",
-        "seek_music",
-        "set_shuffle",
-        "set_repeat_mode",
-        "add_to_playlist",
-        "add_to_queue",
-        "remove_from_library",
-        "save_playlist",
-        "scan_local_library",
-        "show_queue",
-        "show_recently_played",
-        "clear_queue",
-        "delete_playlist",
-        "get_playback_status",
-        "get_playback_progress",
-        "stream_playlist",
-        "like_current_song",
-        "unlike_current_song",
-        "list_liked_songs",
-        "play_liked_songs",
-    ),
-    ToolDomain.FILES: (
-        "view_file",
-        "read_file",
-        "replace_file_content",
-        "write_file",
-        "edit_file",
-        "list_directory",
-        "tree_directory",
-        "count_lines_of_code",
-        "grep_search",
-        "find_files",
-        "search_codebase",
-        "index_codebase",
-        "get_code_outline",
-        "read_file_range",
-        "query_json",
-        "scan_secrets",
-        "git_status",
-        "git_diff",
-        "run_tests",
-        "run_linter",
-        "process_file",
-        "analyze_image",
-        "read_clipboard",
-        "copy_to_clipboard",
-        "copy_image_to_clipboard",
-        "get_clipboard_files",
-        "save_output",
-        "generate_chart",
-        "render_playground_chart",
-        "render_playground_diagram",
-        "render_playground_html",
-        "clear_playground",
-        "create_shortcut",
-        "recycle_bin_get",
-        "recycle_bin_empty",
+        "tts_list_voices",
+        "tts_set_voice",
     ),
     ToolDomain.DESKTOP: (
         "desktop_snapshot_v2",
@@ -131,8 +52,12 @@ DOMAIN_TOOL_MAP: dict[ToolDomain, tuple[str, ...]] = {
         "show_raphael_window",
         "hide_raphael_window",
         "capture_screen",
+        "read_clipboard",
+        "copy_to_clipboard",
+        "copy_image_to_clipboard",
+        "get_clipboard_files",
         "launch_app",
-        "run_command",
+        "open_url",
         "ui_click",
         "ui_type_text",
         "ui_press_key",
@@ -167,11 +92,8 @@ DOMAIN_TOOL_MAP: dict[ToolDomain, tuple[str, ...]] = {
         "service_list",
         "service_start",
         "service_stop",
-        "env_get",
-        "env_set",
         "process_kill",
         "process_wait",
-        "get_session_cost",
     ),
     ToolDomain.POWER: (
         "power_sleep",
@@ -181,61 +103,12 @@ DOMAIN_TOOL_MAP: dict[ToolDomain, tuple[str, ...]] = {
         "power_reboot",
         "show_toast",
     ),
-    ToolDomain.WEB: (
-        "web_search",
-        "web_fetch",
-        "web_fetch_multi",
-        "open_url",
-        "get_weather",
-        "browser_control",
-        "search_online",
-    ),
-    ToolDomain.MEMORY: (
-        "recall_memory",
-        "save_memory",
-        "list_memories",
-        "delete_memory_entry",
-        "flush_memory",
-        "learn_from_feedback",
-        "create_goal",
-        "list_goals",
-        "update_goal",
-        "archive_goal",
-        "read_knowledge_file",
-        "list_knowledge_files",
-    ),
-    ToolDomain.AGENTS: (
-        "spawn_agent",
-        "list_agents",
-        "delegate_to_agent",
-        "delegate_parallel",
-        "get_agent_performance",
-        "run_in_background",
-        "delegate_background",
-        "check_task",
-        "cancel_task",
-        "get_task_result",
-        "get_task_status",
-        "list_background_tasks",
-        "list_tasks",
-        "get_immediate_response",
-        "execute_workflow",
-        "generate_workflow",
-        "list_workflows",
-    ),
+    ToolDomain.MWS: (),
 }
 
-# Domain keyword patterns for fast intent matching
 DOMAIN_PATTERNS: dict[ToolDomain, re.Pattern] = {
     ToolDomain.AUDIO: re.compile(
-        r"\b(volume|sound|speaker|audio|mute|unmute|louder|quieter|db)\b", re.IGNORECASE
-    ),
-    ToolDomain.MUSIC: re.compile(
-        r"\b(music|song|playlist|play|stream|track|album|artist|lofi|youtube|library|download|save song|listen)\b",
-        re.IGNORECASE,
-    ),
-    ToolDomain.FILES: re.compile(
-        r"\b(file|folder|dir|directory|read|write|edit|create file|delete file|path|txt|json|code|csv|clipboard)\b",
+        r"\b(volume|sound|speaker|audio|mute|unmute|louder|quieter|voice|tts)\b",
         re.IGNORECASE,
     ),
     ToolDomain.DESKTOP: re.compile(
@@ -250,52 +123,29 @@ DOMAIN_PATTERNS: dict[ToolDomain, re.Pattern] = {
         r"\b(power|shutdown|shut down|restart|reboot|sleep|hibernate|lock screen|lock workstation|toast|notification)\b",
         re.IGNORECASE,
     ),
-    ToolDomain.WEB: re.compile(
-        r"\b(search|find online|browse|website|url|http|weather|forecast|google|fetch|web)\b",
-        re.IGNORECASE,
-    ),
-    ToolDomain.MEMORY: re.compile(
-        r"\b(remember|memory|recall|forget|goal|target|knowledge|note)\b",
-        re.IGNORECASE,
-    ),
-    ToolDomain.AGENTS: re.compile(
-        r"\b(agent|subagent|delegate|spawn|background task|performance|worker)\b",
-        re.IGNORECASE,
-    ),
-    ToolDomain.MCP: re.compile(
-        r"\b(mcp|external tool|plugin|connector|server tool)\b",
+    ToolDomain.MWS: re.compile(
+        r"\b(code|repository|repo|database|excel|spreadsheet|word|document|terminal|shell|ssh|"
+        r"architecture|search|web|file|folder|write|read|query|workflow|mcp|tool)\b",
         re.IGNORECASE,
     ),
 }
 
-# Curated core tools for general queries when domain is broad/ambiguous
 CORE_FALLBACK_TOOLS: tuple[str, ...] = (
-    "web_search",
-    "web_fetch",
-    "read_file",
-    "edit_file",
-    "write_file",
-    "recall_memory",
-    "save_memory",
-    "list_memories",
     "set_system_volume",
     "get_system_volume",
-    "play_song",
     "desktop_snapshot_v2",
-    "spawn_agent",
-    "run_command",
     "launch_app",
     "open_url",
-    "get_weather",
     "tts_list_voices",
     "tts_set_voice",
-    "save_output",
-    "list_tasks",
-    "check_task",
-    "render_playground_chart",
-    "render_playground_diagram",
-    "render_playground_html",
     "get_raphael_ui_state",
+)
+
+MWS_CORE_TOOLS: tuple[str, ...] = (
+    "mcp_mws_search_tools",
+    "mcp_mws_list_servers",
+    "mcp_mws_describe_tool",
+    "mcp_mws_call_tool",
 )
 
 
@@ -303,11 +153,7 @@ UNIVERSAL_CONTROL_TOOLS: tuple[str, ...] = (
     "set_system_volume",
     "get_system_volume",
     "get_raphael_ui_state",
-    "save_output",
 )
-
-
-_TOKEN_RE = re.compile(r"[a-z0-9]{3,}")
 
 
 def classify_query_domains(query: str) -> set[ToolDomain]:
@@ -321,32 +167,6 @@ def classify_query_domains(query: str) -> set[ToolDomain]:
             matched.add(domain)
 
     return matched if matched else {ToolDomain.GENERAL}
-
-
-def _is_mcp_tool_relevant(
-    schema: dict[str, Any],
-    query: str,
-    domains: set[ToolDomain],
-) -> bool:
-    """Classify whether an ``mcp_*`` schema is relevant to the current query."""
-    if ToolDomain.MCP in domains:
-        return True
-    if not query or not query.strip():
-        return False
-
-    func = schema.get("function", {})
-    name = str(func.get("name", ""))
-    desc = str(func.get("description", ""))
-
-    query_tokens = set(_TOKEN_RE.findall(query.lower()))
-    if not query_tokens:
-        return False
-
-    # Strip leading 'mcp_' server prefix noise and compare name/description tokens
-    trimmed_name = name[4:] if name.startswith("mcp_") else name
-    tool_tokens = set(_TOKEN_RE.findall(f"{trimmed_name.replace('_', ' ')} {desc}".lower()))
-    tool_tokens.discard("mcp")
-    return bool(query_tokens & tool_tokens)
 
 
 def select_tool_schemas(
@@ -366,8 +186,9 @@ def select_tool_schemas(
     - ``mcp_allowlist`` acts as a restriction (filter) on ``mcp_*`` schemas across
       every mode: when supplied, only ``mcp_*`` names in ``mcp_allowlist`` can be
       selected.
-    - Otherwise, selects schemas by query/domain classification without
-      unconditional ``mcp_*`` injection.
+    - Unclassified requests receive the basic MWS discovery/dispatch schemas;
+      classified general-purpose requests receive the full discovered MWS
+      surface. Local Windows requests do not receive MWS schemas by default.
     """
     all_schemas = get_tool_schemas()
     mcp_allow_set = set(mcp_allowlist) if mcp_allowlist is not None else None
@@ -389,6 +210,12 @@ def select_tool_schemas(
 
         if ToolDomain.GENERAL in domains or len(domains) > 4:
             tool_names.update(CORE_FALLBACK_TOOLS)
+            if include_mcp is None:
+                tool_names.update(
+                    s["function"]["name"]
+                    for s in all_schemas
+                    if s["function"]["name"] in MWS_CORE_TOOLS
+                )
         else:
             for d in domains:
                 tool_names.update(DOMAIN_TOOL_MAP.get(d, ()))
@@ -401,12 +228,12 @@ def select_tool_schemas(
                 for s in all_schemas
                 if s["function"]["name"].startswith("mcp_")
             )
-        elif include_mcp is None:
+
+        if include_mcp is None and ToolDomain.MWS in domains:
             tool_names.update(
                 s["function"]["name"]
                 for s in all_schemas
-                if s["function"]["name"].startswith("mcp_")
-                and _is_mcp_tool_relevant(s, query, domains)
+                if s["function"]["name"].startswith("mcp_mws_")
             )
 
         selected = [s for s in all_schemas if s["function"]["name"] in tool_names]
@@ -438,30 +265,12 @@ def select_tool_schemas(
             or s["function"]["name"] in mcp_allow_set
         ]
 
-    # Prevent mws <-> Raphael circular calls and native tool shadow duplicates
-    native_names = {
-        str(s.get("function", {}).get("name", ""))
-        for s in selected
-        if not str(s.get("function", {}).get("name", "")).startswith("mcp_")
-    }
-    _mws_raphael_markers = (
-        "mcp_mws_raphael_",
-        "mcp_mws_search_raphael_tools",
-        "mcp_mws_describe_raphael_tool",
-        "mcp_mws_call_raphael_tool",
-        "mcp_mws_list_raphael_agents",
-        "mcp_mws_run_raphael_agent",
-    )
-    filtered: list[dict[str, Any]] = []
-    for s in selected:
-        sname = str(s.get("function", {}).get("name", ""))
-        if sname.startswith(_mws_raphael_markers):
-            continue
-        if sname.startswith("mcp_mws_") and sname[len("mcp_mws_"):] in native_names:
-            continue
-        filtered.append(s)
-
-    return filtered
+    return [
+        schema
+        for schema in selected
+        if str(schema.get("function", {}).get("name", "")) != "mcp_mws_run_raphael_agent"
+        and not str(schema.get("function", {}).get("name", "")).startswith("mcp_mws_raphael_")
+    ]
 
 
 class ToolOrchestrator:

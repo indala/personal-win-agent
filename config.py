@@ -156,6 +156,7 @@ MARKETPLACE_AUTO_UPDATE = False
 MCP_SERVERS: list[dict] = []
 # Deprecated legacy JSON blob fallback (prefer MCP_SERVERS).
 MCP_SERVERS_JSON = ""
+MWS_MCP_ENABLED = True
 
 INTERRUPT_WORDS = ["stop", "cancel", "shut up", "quiet", "enough", "never mind", "abort"]
 

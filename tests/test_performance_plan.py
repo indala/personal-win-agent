@@ -180,9 +180,7 @@ class TestProcessingLanes:
                 errors.append(e)
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
-            futures = [
-                executor.submit(_lane_user) for _ in range(4)
-            ] + [
+            futures = [executor.submit(_lane_user) for _ in range(4)] + [
                 executor.submit(_lane_proactive) for _ in range(4)
             ]
             concurrent.futures.wait(futures)
@@ -221,19 +219,21 @@ class TestParallelToolExecution:
     """Integration tests for parallel tool execution with concurrency limits."""
 
     def test_parallel_safe_tools_set_expanded(self):
-        """Verify PARALLEL_SAFE_TOOLS is expanded per Task 15."""
-        from orchestrator.tools import PARALLEL_SAFE_TOOLS
+        """Parallel-safe registrations stay within the local Windows surface."""
+        from orchestrator.tools import PARALLEL_SAFE_TOOLS, get_tool_registrations
 
-        # Excludes file-writing tools (process_file, save_output) for concurrency safety
-        assert len(PARALLEL_SAFE_TOOLS) >= 33
+        assert PARALLEL_SAFE_TOOLS
+        assert PARALLEL_SAFE_TOOLS.issubset(get_tool_registrations())
 
-        # Sample of expected tools
-        expected = {
-            "web_search", "web_fetch", "read_file", "capture_screen",
-            "recall_memory", "list_goals", "desktop_processes",
-            "get_system_volume", "list_local_songs", "get_current_song"
+        expected_windows_tools = {
+            "capture_screen",
+            "desktop_processes",
+            "get_system_volume",
+            "read_clipboard",
+            "service_list",
+            "process_wait",
         }
-        assert expected.issubset(PARALLEL_SAFE_TOOLS)
+        assert expected_windows_tools.issubset(PARALLEL_SAFE_TOOLS)
 
     def test_concurrent_tool_execution_stress(self):
         """Stress: simulate 50+ parallel tool calls."""
@@ -278,6 +278,7 @@ class TestPromptCaching:
         # After importing prompt builder and calling _build_tool_guide,
         # it should be cached
         from orchestrator.prompt_builder import SystemPromptBuilder
+
         guide1 = SystemPromptBuilder._build_tool_guide()
 
         # Should be cached now
@@ -295,7 +296,18 @@ class TestLocalIntents:
         assert len(INTENT_MATCHERS) >= 18
 
         intent_names = [name for _, name, _ in INTENT_MATCHERS]
-        expected = {"stop", "mute", "unmute", "help", "battery", "wifi", "time", "date", "cpu", "memory"}
+        expected = {
+            "stop",
+            "mute",
+            "unmute",
+            "help",
+            "battery",
+            "wifi",
+            "time",
+            "date",
+            "cpu",
+            "memory",
+        }
         assert expected.issubset(set(intent_names))
 
     def test_local_intent_matching(self):
@@ -359,7 +371,7 @@ class TestProcessIsolation:
             BACKGROUND_COOLDOWN_SECONDS,
             BACKGROUND_MAX_CONCURRENT,
             BACKGROUND_TASK_TIMEOUT,
-            BACKGROUND_RESULT_DELIVERY_DELAY
+            BACKGROUND_RESULT_DELIVERY_DELAY,
         )
 
         assert BACKGROUND_COOLDOWN_SECONDS == 30
@@ -376,13 +388,21 @@ class TestModelStateManagement:
         from orchestrator.model_state_manager import ModelStateManager
 
         manager = ModelStateManager()
-        manager.register_endpoint("openrouter", ["openrouter/openrouter/free", "mistral-small-latest"])
+        manager.register_endpoint(
+            "openrouter", ["openrouter/openrouter/free", "mistral-small-latest"]
+        )
         manager.register_endpoint("mistral", ["mistral-small-latest", "mistral-tiny-latest"])
 
         assert "openrouter" in manager._endpoints
         assert "mistral" in manager._endpoints
-        assert manager._endpoints["openrouter"].model_priority == ["openrouter/openrouter/free", "mistral-small-latest"]
-        assert manager._endpoints["mistral"].model_priority == ["mistral-small-latest", "mistral-tiny-latest"]
+        assert manager._endpoints["openrouter"].model_priority == [
+            "openrouter/openrouter/free",
+            "mistral-small-latest",
+        ]
+        assert manager._endpoints["mistral"].model_priority == [
+            "mistral-small-latest",
+            "mistral-tiny-latest",
+        ]
 
     def test_record_success_reorders_priority(self):
         """Test that successful calls reorder model priority."""
@@ -546,11 +566,7 @@ class TestConcurrencyRaceConditions:
                 results["errors"].append(e)
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
-            futures = [
-                executor.submit(_reader) for _ in range(3)
-            ] + [
-                executor.submit(_invalidator)
-            ]
+            futures = [executor.submit(_reader) for _ in range(3)] + [executor.submit(_invalidator)]
             concurrent.futures.wait(futures)
 
         assert not results["errors"], f"Cache race condition errors: {results['errors']}"

@@ -106,6 +106,7 @@ def audit_tool_registry(schemas: list[dict] | None = None) -> list[str]:
         exposed.update(names)
     exposed.update(CORE_FALLBACK_TOOLS)
     exposed.update(_prompt_referenced_tools())
+    exposed.update(name for name in registered if name.startswith("mcp_mws_"))
     for name in sorted(registered - exposed):
         warnings.append(
             f"UNREACHABLE TOOL: '{name}' is registered but never exposed in "

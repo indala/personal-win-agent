@@ -97,6 +97,9 @@ dev = [
 local-stt = [
     "useful-sensors-moonshine",
 ]
+mws = [
+    "mcp-win-stdio[all]>=0.5.7",
+]
 
 # ── Entry points: raphael CLI & MCP commands ────────────────────────
 [project.scripts]

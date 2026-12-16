@@ -5,11 +5,31 @@ Settings are saved to settings.toml in the user data directory.
 
 from PyQt6.QtCore import QPoint, QRect, QSize, Qt, QThread, pyqtSignal
 from PyQt6.QtWidgets import (
-    QCheckBox, QComboBox, QCompleter, QDialog, QFileDialog, QFormLayout, QGroupBox,
-    QHBoxLayout, QLabel, QLayout, QLayoutItem, QLineEdit, QListWidget,
-    QListWidgetItem, QPlainTextEdit, QPushButton, QSpinBox, QTabWidget,
-    QVBoxLayout, QWidget,
-    QDoubleSpinBox, QMessageBox, QDialogButtonBox, QScrollArea, QFrame,
+    QCheckBox,
+    QComboBox,
+    QCompleter,
+    QDialog,
+    QFileDialog,
+    QFormLayout,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QLayout,
+    QLayoutItem,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QPlainTextEdit,
+    QPushButton,
+    QSpinBox,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+    QDoubleSpinBox,
+    QMessageBox,
+    QDialogButtonBox,
+    QScrollArea,
+    QFrame,
     QAbstractItemView,
 )
 
@@ -204,6 +224,7 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
 
 # ── Helpers ────────────────────────────────────────────────────
 
+
 def _make_section(title: str, parent: QWidget) -> QGroupBox:
     g = QGroupBox(title, parent)
     layout = QFormLayout()
@@ -222,7 +243,9 @@ def _add_row(box: QGroupBox, label: str, widget: QWidget, help_text: str = ""):
     layout.addRow(lbl, widget)
     if help_text:
         help_lbl = QLabel(help_text)
-        help_lbl.setStyleSheet("color: #94a3b8; font-size: 11px; margin-top: -4px; margin-bottom: 4px;")
+        help_lbl.setStyleSheet(
+            "color: #94a3b8; font-size: 11px; margin-top: -4px; margin-bottom: 4px;"
+        )
         layout.addRow("", help_lbl)
 
 
@@ -239,8 +262,9 @@ class FlowLayout(QLayout):
     the available width (like CSS flex-wrap). Used for tag rows that would
     otherwise overflow the fixed window width."""
 
-    def __init__(self, parent: QWidget | None = None, margin: int = 0,
-                 hspacing: int = 6, vspacing: int = 6):
+    def __init__(
+        self, parent: QWidget | None = None, margin: int = 0, hspacing: int = 6, vspacing: int = 6
+    ):
         super().__init__(parent)
         self._hspacing = hspacing
         self._vspacing = vspacing
@@ -309,6 +333,7 @@ class FlowLayout(QLayout):
 
 class ScrollableTab(QWidget):
     """Base scrollable tab to prevent overflow."""
+
     def __init__(self, parent=None):
         super().__init__(parent)
         main_layout = QVBoxLayout(self)
@@ -335,6 +360,7 @@ class ScrollableTab(QWidget):
 
 # ── Tabs ───────────────────────────────────────────────────────
 
+
 class _DiscoverThread(QThread):
     """Background thread for model discovery without blocking the UI."""
 
@@ -347,12 +373,140 @@ class _DiscoverThread(QThread):
 
     def run(self):
         from orchestrator.health_check import discover_models
+
         models = discover_models(self._base_url, self._api_key)
         self.done.emit(models)
 
 
+class _MwsInstallWorker(QThread):
+    """Create an isolated Python environment and install the complete MWS suite."""
+
+    process_started = pyqtSignal(int)
+    output_line = pyqtSignal(str)
+    completed = pyqtSignal(bool, str, str)
+
+    def __init__(self, environment_dir, parent=None):
+        super().__init__(parent)
+        import threading
+
+        self._environment_dir = environment_dir
+        self._cancel_requested = threading.Event()
+        self._process = None
+
+    @staticmethod
+    def _base_python_command() -> list[str]:
+        import shutil
+        import subprocess
+        import sys
+
+        candidates: list[list[str]] = []
+        if not getattr(sys, "frozen", False):
+            candidates.append([sys.executable])
+        for name in ("python.exe", "python3.exe", "python", "python3"):
+            executable = shutil.which(name)
+            if executable:
+                candidates.append([executable])
+        launcher = shutil.which("py.exe") or shutil.which("py")
+        if launcher:
+            candidates.append([launcher, "-3"])
+
+        for command in candidates:
+            try:
+                result = subprocess.run(
+                    [
+                        *command,
+                        "-c",
+                        "import sys; raise SystemExit(sys.version_info < (3, 11))",
+                    ],
+                    capture_output=True,
+                    check=False,
+                    timeout=10,
+                )
+                if result.returncode == 0:
+                    return command
+            except OSError, subprocess.SubprocessError:
+                continue
+        raise RuntimeError("Python 3.11+ is required to install MWS. Install Python and retry.")
+
+    def _run_process(self, command: list[str]) -> None:
+        import subprocess
+
+        if self._cancel_requested.is_set():
+            raise RuntimeError("MWS installation cancelled.")
+        self.output_line.emit("> " + " ".join(command))
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        process = subprocess.Popen(
+            command,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
+            creationflags=flags,
+        )
+        self._process = process
+        self.process_started.emit(process.pid)
+        assert process.stdout is not None
+        for line in process.stdout:
+            if self._cancel_requested.is_set() and process.poll() is None:
+                process.terminate()
+            clean_line = line.rstrip()
+            if clean_line:
+                self.output_line.emit(clean_line)
+        return_code = process.wait()
+        self._process = None
+        if self._cancel_requested.is_set():
+            raise RuntimeError("MWS installation cancelled.")
+        if return_code:
+            raise RuntimeError(f"Installer exited with status {return_code}.")
+
+    def run(self) -> None:
+        import subprocess
+        import sys
+
+        try:
+            python_executable = (
+                self._environment_dir / "Scripts" / "python.exe"
+                if sys.platform == "win32"
+                else self._environment_dir / "bin" / "python"
+            )
+            if not python_executable.is_file():
+                base_python = self._base_python_command()
+                self._run_process(
+                    [*base_python, "-m", "venv", str(self._environment_dir)]
+                )
+            self._run_process(
+                [
+                    str(python_executable),
+                    "-m",
+                    "pip",
+                    "install",
+                    "--upgrade",
+                    "--disable-pip-version-check",
+                    "mcp-win-stdio[all]",
+                ]
+            )
+            self._run_process(
+                [
+                    str(python_executable),
+                    "-c",
+                    "import mcp_win_stdio.server",
+                ]
+            )
+            self.completed.emit(True, str(python_executable), "MWS full suite installed.")
+        except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+            self.completed.emit(False, "", str(exc))
+
+    def cancel(self) -> None:
+        self._cancel_requested.set()
+        if self._process is not None and self._process.poll() is None:
+            self._process.terminate()
+
+
 class AddFallbackModelDialog(QDialog):
     """Custom premium dialog to select/type fallback models with fuzzy search."""
+
     def __init__(self, available_models: list[str], parent=None):
         super().__init__(parent)
         self.setWindowTitle("Add Fallback Model")
@@ -416,8 +570,12 @@ class AddEndpointDialog(QDialog):
         self._discover_thread: _DiscoverThread | None = None
         self._disco_gen = 0  # incremented each time discovery starts; _on_discovery_done checks it to avoid stale callbacks
         self._discoving_models: list[str] = []  # discovered + already in combos
-        self._processing_source = False  # guard against double fire from builtin.activated + textActivated
-        self._last_source_text = ""  # track actual source changes, skipping completer popup-dismissal noise
+        self._processing_source = (
+            False  # guard against double fire from builtin.activated + textActivated
+        )
+        self._last_source_text = (
+            ""  # track actual source changes, skipping completer popup-dismissal noise
+        )
         self._closed = False
         self.setMinimumWidth(560)
         self._build_ui()
@@ -446,6 +604,7 @@ class AddEndpointDialog(QDialog):
 
         # Populate once at startup to avoid clearing/rebuilding model while typing
         from orchestrator.provider_catalog import list_providers
+
         providers = list_providers()
         self._source_combo.addItem("")  # Empty initial option
         for src in providers:
@@ -606,6 +765,7 @@ class AddEndpointDialog(QDialog):
 
     def _do_source_changed(self, text: str):
         from orchestrator.provider_catalog import list_providers
+
         providers = list_providers()
 
         t = text.strip().lower()
@@ -628,7 +788,9 @@ class AddEndpointDialog(QDialog):
                 label = f"{src.get('label', src.get('name', '?'))}".lower()
                 name = f"{src.get('name', '')}".lower()
                 url = f"{src.get('base_url', '')}".lower()
-                if (matched_endpoint.name.strip().lower() in (label, name)) or (matched_endpoint.base_url.strip().rstrip("/").lower() == url.rstrip("/")):
+                if (matched_endpoint.name.strip().lower() in (label, name)) or (
+                    matched_endpoint.base_url.strip().rstrip("/").lower() == url.rstrip("/")
+                ):
                     matched = src
                     break
 
@@ -643,7 +805,9 @@ class AddEndpointDialog(QDialog):
             self._set_combo_text_or_add(self._tts_model, matched_endpoint.tts_model)
 
             self._fallback_list.clear()
-            fbs = matched_endpoint.fallback_models or ([matched_endpoint.fallback_model] if matched_endpoint.fallback_model else [])
+            fbs = matched_endpoint.fallback_models or (
+                [matched_endpoint.fallback_model] if matched_endpoint.fallback_model else []
+            )
             for fb in fbs:
                 if fb:
                     self._fallback_list.addItem(fb)
@@ -694,18 +858,27 @@ class AddEndpointDialog(QDialog):
 
             # Populate model dropdowns from static data
             static_text: list[str] = [
-                m for m in (src.get("text_models") or [])
+                m
+                for m in (src.get("text_models") or [])
                 if m and not m.lower().startswith("dynamic") and not m.startswith("1000")
             ]
             default_text = src.get("text_model", "")
-            if default_text and (default_text.lower().startswith("dynamic") or default_text.startswith("1000")):
+            if default_text and (
+                default_text.lower().startswith("dynamic") or default_text.startswith("1000")
+            ):
                 default_text = ""
 
             self._all_source_models = list(static_text)
             self._populate_model_combo(self._text_model, static_text, default_text)
-            self._populate_model_combo(self._vision_model, src.get("vision_models") or [], src.get("vision_model", ""))
-            self._populate_model_combo(self._stt_model, src.get("stt_models") or [], src.get("stt_model", ""))
-            self._populate_model_combo(self._tts_model, src.get("tts_models") or [], src.get("tts_model", ""))
+            self._populate_model_combo(
+                self._vision_model, src.get("vision_models") or [], src.get("vision_model", "")
+            )
+            self._populate_model_combo(
+                self._stt_model, src.get("stt_models") or [], src.get("stt_model", "")
+            )
+            self._populate_model_combo(
+                self._tts_model, src.get("tts_models") or [], src.get("tts_model", "")
+            )
 
             # Trigger dynamic discovery if this source needs it
             if src.get("_needs_discovery"):
@@ -842,7 +1015,9 @@ class AddEndpointDialog(QDialog):
         # providers like OpenCode don't carry capability flags (e.g. no
         # "vision" keyword), so the user decides which model is vision-capable.
         current_vision = self._vision_model.currentText()
-        existing_vision = set(self._vision_model.itemText(i) for i in range(self._vision_model.count()))
+        existing_vision = set(
+            self._vision_model.itemText(i) for i in range(self._vision_model.count())
+        )
         all_for_vision = sorted(existing_vision | set(merged))
         self._populate_model_combo(self._vision_model, all_for_vision, current_vision or "")
 
@@ -934,14 +1109,14 @@ class AddEndpointDialog(QDialog):
             errors.append(f"Primary model '{primary}' cannot also be a fallback.")
 
         if errors:
-            QMessageBox.warning(self, "Validation Error",
-                                "\n\n".join(errors))
+            QMessageBox.warning(self, "Validation Error", "\n\n".join(errors))
             return
 
         if self._test_check.isChecked():
             self._save_btn.setEnabled(False)
             self._save_btn.setText("Testing...")
             from PyQt6.QtWidgets import QApplication
+
             QApplication.processEvents()  # render "Testing..." before blocking
             test_passed = self._run_test(data)
             if not test_passed:
@@ -961,24 +1136,25 @@ class AddEndpointDialog(QDialog):
             )
             if result.ok:
                 QMessageBox.information(
-                    self, "Test Passed",
+                    self,
+                    "Test Passed",
                     f"✅  {data['text_model']} responded OK ({result.latency_ms}ms)\n\n"
-                    "Endpoint is ready to use."
+                    "Endpoint is ready to use.",
                 )
                 return True
             else:
                 reply = QMessageBox.warning(
-                    self, "Test Failed",
-                    f"❌  {data['text_model']} — {result.error}\n\n"
-                    "Save anyway?",
+                    self,
+                    "Test Failed",
+                    f"❌  {data['text_model']} — {result.error}\n\nSave anyway?",
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 )
                 return reply == QMessageBox.StandardButton.Yes
         except Exception as e:
             reply = QMessageBox.warning(
-                self, "Test Failed",
-                f"❌  Testing crashed — {e}\n\n"
-                "Save anyway?",
+                self,
+                "Test Failed",
+                f"❌  Testing crashed — {e}\n\nSave anyway?",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             )
             return reply == QMessageBox.StandardButton.Yes
@@ -1006,6 +1182,7 @@ class AddEndpointDialog(QDialog):
             "fallback_models": fallback_items,
             "fallback_model": fallback_items[0] if fallback_items else "",
         }
+
 
 class EndpointsConfigTab(ScrollableTab):
     """Dynamic endpoint configuration — no hardcoded backends.
@@ -1053,6 +1230,7 @@ class EndpointsConfigTab(ScrollableTab):
     def _refresh_from_registry(self):
         """Load current endpoints from the dynamic registry."""
         from orchestrator.endpoint_registry import all as _all_eps
+
         self._endpoints = list(_all_eps())
 
     def _render_cards(self):
@@ -1068,7 +1246,8 @@ class EndpointsConfigTab(ScrollableTab):
             card = self._build_card(ep, i)
             self._card_widgets.append(card)
             self.container_layout.insertWidget(
-                self.container_layout.count() - 1, card  # before stretch
+                self.container_layout.count() - 1,
+                card,  # before stretch
             )
 
     def _build_card(self, ep: Endpoint, index: int) -> QGroupBox:
@@ -1094,7 +1273,9 @@ class EndpointsConfigTab(ScrollableTab):
         name_field = _make_field(ep.name, placeholder="e.g. my-ollama")
         name_field.setObjectName(f"ep_name_{index}")
         name_field.setReadOnly(True)
-        name_field.setStyleSheet("color: #e2e8f0; background: transparent; border: none; font-weight: bold;")
+        name_field.setStyleSheet(
+            "color: #e2e8f0; background: transparent; border: none; font-weight: bold;"
+        )
         name_field.setToolTip("Unique name for this endpoint")
         layout.addRow("Name", name_field)
 
@@ -1116,7 +1297,8 @@ class EndpointsConfigTab(ScrollableTab):
         key_toggle.setFixedWidth(36)
         key_toggle.clicked.connect(
             lambda checked, f=key_field: f.setEchoMode(
-                QLineEdit.EchoMode.Normal if f.echoMode() == QLineEdit.EchoMode.Password
+                QLineEdit.EchoMode.Normal
+                if f.echoMode() == QLineEdit.EchoMode.Password
                 else QLineEdit.EchoMode.Password
             )
         )
@@ -1222,6 +1404,7 @@ class EndpointsConfigTab(ScrollableTab):
         data = dialog.get_endpoint_data()
         if not data["name"] or not data["base_url"]:
             from PyQt6.QtWidgets import QMessageBox
+
             QMessageBox.warning(self, "Incomplete", "Name and Base URL are required.")
             return
 
@@ -1243,12 +1426,14 @@ class EndpointsConfigTab(ScrollableTab):
     def _on_delete(self, name: str):
         """Confirm and delete an endpoint."""
         reply = QMessageBox.question(
-            self, "Delete Endpoint",
+            self,
+            "Delete Endpoint",
             f'Delete endpoint "{name}"?\nThis cannot be undone.',
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
         if reply == QMessageBox.StandardButton.Yes:
             from orchestrator.endpoint_registry import remove
+
             remove(name)
             self._render_cards()
 
@@ -1366,11 +1551,13 @@ class EndpointsConfigTab(ScrollableTab):
         if dialog and hasattr(dialog, "_priority_tab"):
             text_priority_list = dialog._priority_tab.collect().get("TEXT_PRIORITY", [])
             if text_priority_list:
+
                 def sort_key(ep):
                     try:
                         return text_priority_list.index(ep.name)
                     except ValueError:
                         return len(text_priority_list)
+
                 valid = sorted(valid, key=sort_key)
 
         # Persist valid endpoints
@@ -1382,16 +1569,18 @@ class EndpointsConfigTab(ScrollableTab):
         for ep in _all_eps():
             if ep.name not in kept_names:
                 from orchestrator.endpoint_registry import remove
+
                 remove(ep.name)
 
         # Warn about skipped endpoints
         if skipped:
             from PyQt6.QtWidgets import QMessageBox
+
             QMessageBox.warning(
-                self, "Skipped Endpoints",
+                self,
+                "Skipped Endpoints",
                 "The following endpoints have empty names or invalid URLs "
-                "and were not saved:\n\n  "
-                + "\n  ".join(skipped)
+                "and were not saved:\n\n  " + "\n  ".join(skipped),
             )
 
         return {"LLM_BACKEND": valid[0].name if valid else ""}
@@ -1401,20 +1590,37 @@ class VoiceTab(ScrollableTab):
     """Voice configuration — ordered TTS/STT endpoint lists, voice selection, wake words."""
 
     _EDGETTS_VOICES = [
-        "en-US-JennyNeural", "en-US-AriaNeural", "en-US-GuyNeural",
-        "en-US-ChristopherNeural", "en-US-EricNeural",
-        "te-IN-ShrutiNeural", "te-IN-MohanNeural",
-        "hi-IN-SwaraNeural", "hi-IN-MadhurNeural",
-        "en-IN-NeerjaNeural", "en-IN-PrabhatNeural",
-        "en-GB-SoniaNeural", "en-GB-RyanNeural", "en-GB-LibbyNeural",
-        "en-AU-NatashaNeural", "en-AU-WilliamNeural",
-        "en-CA-ClaraNeural", "en-IE-EmilyNeural", "en-SG-LunaNeural",
-        "fr-FR-DeniseNeural", "fr-FR-HenriNeural",
-        "de-DE-KatjaNeural", "de-DE-ConradNeural",
-        "es-ES-ElviraNeural", "es-ES-AlvaroNeural",
-        "ja-JP-NanamiNeural", "ja-JP-KeitaNeural",
-        "ko-KR-SunHiNeural", "ko-KR-InJoonNeural",
-        "zh-CN-XiaoxiaoNeural", "zh-CN-YunxiNeural",
+        "en-US-JennyNeural",
+        "en-US-AriaNeural",
+        "en-US-GuyNeural",
+        "en-US-ChristopherNeural",
+        "en-US-EricNeural",
+        "te-IN-ShrutiNeural",
+        "te-IN-MohanNeural",
+        "hi-IN-SwaraNeural",
+        "hi-IN-MadhurNeural",
+        "en-IN-NeerjaNeural",
+        "en-IN-PrabhatNeural",
+        "en-GB-SoniaNeural",
+        "en-GB-RyanNeural",
+        "en-GB-LibbyNeural",
+        "en-AU-NatashaNeural",
+        "en-AU-WilliamNeural",
+        "en-CA-ClaraNeural",
+        "en-IE-EmilyNeural",
+        "en-SG-LunaNeural",
+        "fr-FR-DeniseNeural",
+        "fr-FR-HenriNeural",
+        "de-DE-KatjaNeural",
+        "de-DE-ConradNeural",
+        "es-ES-ElviraNeural",
+        "es-ES-AlvaroNeural",
+        "ja-JP-NanamiNeural",
+        "ja-JP-KeitaNeural",
+        "ko-KR-SunHiNeural",
+        "ko-KR-InJoonNeural",
+        "zh-CN-XiaoxiaoNeural",
+        "zh-CN-YunxiNeural",
     ]
 
     def __init__(self, parent=None):
@@ -1431,8 +1637,12 @@ class VoiceTab(ScrollableTab):
         self._tts_list.setDragDropMode(QListWidget.DragDropMode.InternalMove)
         self._tts_list.setMinimumHeight(120)
         self._tts_list.setMaximumHeight(180)
-        _add_row(g1, "TTS Endpoint Order", self._tts_list,
-                 "Priority order — first is primary, rest are fallbacks. Drag or use buttons to reorder.")
+        _add_row(
+            g1,
+            "TTS Endpoint Order",
+            self._tts_list,
+            "Priority order — first is primary, rest are fallbacks. Drag or use buttons to reorder.",
+        )
 
         tts_btns = QHBoxLayout()
         self._tts_up = QPushButton("▲ Move Up")
@@ -1454,8 +1664,12 @@ class VoiceTab(ScrollableTab):
             self._edgetts_voice.setCurrentIndex(idx)
         else:
             self._edgetts_voice.setCurrentText(current_voice)
-        _add_row(g1, "Edge TTS Voice", self._edgetts_voice,
-                 "Voice speaker for Edge TTS (e.g. en-US-AriaNeural, te-IN-ShrutiNeural, hi-IN-SwaraNeural). Scroll or type.")
+        _add_row(
+            g1,
+            "Edge TTS Voice",
+            self._edgetts_voice,
+            "Voice speaker for Edge TTS (e.g. en-US-AriaNeural, te-IN-ShrutiNeural, hi-IN-SwaraNeural). Scroll or type.",
+        )
 
         # Speech Rate (Speed)
         self._tts_rate = QComboBox()
@@ -1469,7 +1683,12 @@ class VoiceTab(ScrollableTab):
             self._tts_rate.setCurrentIndex(4)
         else:
             self._tts_rate.setCurrentText(curr_rate)
-        _add_row(g1, "Voice Rate (Speed)", self._tts_rate, "Speech speed adjustment (e.g. +20% faster, -20% slower).")
+        _add_row(
+            g1,
+            "Voice Rate (Speed)",
+            self._tts_rate,
+            "Speech speed adjustment (e.g. +20% faster, -20% slower).",
+        )
 
         # Speech Pitch
         self._tts_pitch = QComboBox()
@@ -1483,7 +1702,12 @@ class VoiceTab(ScrollableTab):
             self._tts_pitch.setCurrentIndex(3)
         else:
             self._tts_pitch.setCurrentText(curr_pitch)
-        _add_row(g1, "Voice Pitch", self._tts_pitch, "Tonal pitch height adjustment (e.g. +5Hz higher, -5Hz lower).")
+        _add_row(
+            g1,
+            "Voice Pitch",
+            self._tts_pitch,
+            "Tonal pitch height adjustment (e.g. +5Hz higher, -5Hz lower).",
+        )
 
         # Speech Volume
         self._tts_volume = QComboBox()
@@ -1497,7 +1721,12 @@ class VoiceTab(ScrollableTab):
             self._tts_volume.setCurrentIndex(2)
         else:
             self._tts_volume.setCurrentText(curr_vol)
-        _add_row(g1, "Voice Volume", self._tts_volume, "Loudness adjustment (e.g. +20% louder, -20% softer).")
+        _add_row(
+            g1,
+            "Voice Volume",
+            self._tts_volume,
+            "Loudness adjustment (e.g. +20% louder, -20% softer).",
+        )
 
         self.container_layout.addWidget(g1)
 
@@ -1512,8 +1741,12 @@ class VoiceTab(ScrollableTab):
         self._stt_list.setDragDropMode(QListWidget.DragDropMode.InternalMove)
         self._stt_list.setMinimumHeight(140)
         self._stt_list.setMaximumHeight(200)
-        _add_row(g2, "STT Endpoint Order", self._stt_list,
-                 "Priority order — first is primary, rest are fallbacks. Drag or use buttons to reorder.")
+        _add_row(
+            g2,
+            "STT Endpoint Order",
+            self._stt_list,
+            "Priority order — first is primary, rest are fallbacks. Drag or use buttons to reorder.",
+        )
 
         stt_btns = QHBoxLayout()
         self._stt_up = QPushButton("▲ Move Up")
@@ -1532,8 +1765,12 @@ class VoiceTab(ScrollableTab):
         w_idx = self._whisper_model.findText(current_whisper_model)
         if w_idx >= 0:
             self._whisper_model.setCurrentIndex(w_idx)
-        _add_row(g2, "Local Whisper Model", self._whisper_model,
-                 "Model size for offline local Whisper STT (base, tiny, small, medium).")
+        _add_row(
+            g2,
+            "Local Whisper Model",
+            self._whisper_model,
+            "Model size for offline local Whisper STT (base, tiny, small, medium).",
+        )
 
         # Wake words
         self._wake_words = _make_field(
@@ -1553,7 +1790,12 @@ class VoiceTab(ScrollableTab):
             ",".join(getattr(config, "INTERRUPT_WORDS", ["stop", "cancel"])),
             "comma-separated interrupt words",
         )
-        _add_row(g3, "Interrupt Words", self._interrupt_words, "Verbal cues that instantly stop active spoken output.")
+        _add_row(
+            g3,
+            "Interrupt Words",
+            self._interrupt_words,
+            "Verbal cues that instantly stop active spoken output.",
+        )
         self.container_layout.addWidget(g3)
 
         self.container_layout.addStretch()
@@ -1579,6 +1821,7 @@ class VoiceTab(ScrollableTab):
         # Gather available TTS providers
         available: dict[str, str] = {"edge-tts": "edge-tts (built-in)"}
         from orchestrator.endpoint_registry import all as _all_eps
+
         for ep in _all_eps():
             if ep.tts_model:
                 available[ep.name] = f"{ep.name}  ({ep.tts_model})"
@@ -1612,6 +1855,7 @@ class VoiceTab(ScrollableTab):
         # backend requires an endpoint and is listed through endpoints below.
         try:
             from modules.stt_backends import STTRegistry
+
             for name in STTRegistry.local_backends():
                 available[name] = f"{name}  (built-in)"
         except Exception:
@@ -1619,6 +1863,7 @@ class VoiceTab(ScrollableTab):
 
         # Endpoint-based STT backends (dynamic — whatever declares stt_model)
         from orchestrator.endpoint_registry import all as _all_eps
+
         for ep in _all_eps():
             if ep.stt_model and ep.base_url:
                 available[ep.name] = f"{ep.name}  ({ep.stt_model})"
@@ -1670,6 +1915,7 @@ class VoiceTab(ScrollableTab):
         self._tts_up.setEnabled(enabled)
         self._tts_down.setEnabled(enabled)
         self._edgetts_voice.setEnabled(enabled)
+
     def _sync_stt_state(self):
         enabled = self._stt_enabled.isChecked()
         self._stt_list.setEnabled(enabled)
@@ -1705,9 +1951,7 @@ class VoiceTab(ScrollableTab):
             "STT_PREFERRED_BACKENDS": stt_order,
             "STT_WHISPER_LOCAL_MODEL": self._whisper_model.currentText().strip(),
             "STT_BACKEND": stt_order[0] if stt_order else "",
-            "STT_WAKE_WORDS": [
-                w.strip() for w in self._wake_words.text().split(",") if w.strip()
-            ],
+            "STT_WAKE_WORDS": [w.strip() for w in self._wake_words.text().split(",") if w.strip()],
             "STT_WAKE_WORD_REQUIRED": self._wake_required.isChecked(),
             "INTERRUPT_WORDS": [
                 w.strip() for w in self._interrupt_words.text().split(",") if w.strip()
@@ -1724,7 +1968,12 @@ class GeneralTab(ScrollableTab):
         self._max_history = QSpinBox()
         self._max_history.setRange(10, 500)
         self._max_history.setValue(getattr(config, "MAX_HISTORY", 50))
-        _add_row(g1, "Max History (turns)", self._max_history, "Maximum conversational history size limit.")
+        _add_row(
+            g1,
+            "Max History (turns)",
+            self._max_history,
+            "Maximum conversational history size limit.",
+        )
         self.container_layout.addWidget(g1)
 
         # ── Proactive Engine ──
@@ -1736,12 +1985,22 @@ class GeneralTab(ScrollableTab):
         self._proactive_cooldown = QSpinBox()
         self._proactive_cooldown.setRange(10, 600)
         self._proactive_cooldown.setValue(getattr(config, "PROACTIVE_COOLDOWN", 60))
-        _add_row(g2, "Cooldown (seconds)", self._proactive_cooldown, "Idle seconds required before suggestions trigger.")
+        _add_row(
+            g2,
+            "Cooldown (seconds)",
+            self._proactive_cooldown,
+            "Idle seconds required before suggestions trigger.",
+        )
 
         self._proactive_min_interval = QSpinBox()
         self._proactive_min_interval.setRange(30, 3600)
         self._proactive_min_interval.setValue(getattr(config, "PROACTIVE_MIN_INTERVAL", 120))
-        _add_row(g2, "Min Interval (seconds)", self._proactive_min_interval, "Minimum delay between proactive prompts.")
+        _add_row(
+            g2,
+            "Min Interval (seconds)",
+            self._proactive_min_interval,
+            "Minimum delay between proactive prompts.",
+        )
         self.container_layout.addWidget(g2)
 
         # ── Performance ──
@@ -1749,30 +2008,55 @@ class GeneralTab(ScrollableTab):
         self._max_tool_chars = QSpinBox()
         self._max_tool_chars.setRange(500, 50000)
         self._max_tool_chars.setValue(getattr(config, "MAX_TOOL_RESULT_CHARS", 5000))
-        _add_row(g3, "Max Tool Output Size", self._max_tool_chars, "Truncates excessive tool payload strings to save prompt tokens.")
+        _add_row(
+            g3,
+            "Max Tool Output Size",
+            self._max_tool_chars,
+            "Truncates excessive tool payload strings to save prompt tokens.",
+        )
 
         self._read_timeout = QSpinBox()
         self._read_timeout.setRange(30, 600)
         self._read_timeout.setSuffix(" s")
         self._read_timeout.setValue(getattr(config, "LLM_READ_TIMEOUT", 180))
-        _add_row(g3, "LLM Read Timeout", self._read_timeout, "Maximum wait time for API response streaming chunks.")
+        _add_row(
+            g3,
+            "LLM Read Timeout",
+            self._read_timeout,
+            "Maximum wait time for API response streaming chunks.",
+        )
 
         self._connect_timeout = QSpinBox()
         self._connect_timeout.setRange(5, 60)
         self._connect_timeout.setSuffix(" s")
         self._connect_timeout.setValue(getattr(config, "LLM_CONNECT_TIMEOUT", 10))
-        _add_row(g3, "LLM Connect Timeout", self._connect_timeout, "Maximum wait time to establish API connection handshake.")
+        _add_row(
+            g3,
+            "LLM Connect Timeout",
+            self._connect_timeout,
+            "Maximum wait time to establish API connection handshake.",
+        )
 
         self._retry_backoff = QDoubleSpinBox()
         self._retry_backoff.setRange(1.0, 10.0)
         self._retry_backoff.setSingleStep(0.5)
         self._retry_backoff.setValue(getattr(config, "LLM_RETRY_BACKOFF", 1.5))
-        _add_row(g3, "Retry Backoff Factor", self._retry_backoff, "Exponent multiplier applied to rate-limit recovery intervals.")
+        _add_row(
+            g3,
+            "Retry Backoff Factor",
+            self._retry_backoff,
+            "Exponent multiplier applied to rate-limit recovery intervals.",
+        )
 
         self._bg_workers = QSpinBox()
         self._bg_workers.setRange(1, 16)
         self._bg_workers.setValue(getattr(config, "BACKGROUND_MAX_WORKERS", 4))
-        _add_row(g3, "BG Worker Threads", self._bg_workers, "Number of concurrent threads allocated to background jobs.")
+        _add_row(
+            g3,
+            "BG Worker Threads",
+            self._bg_workers,
+            "Number of concurrent threads allocated to background jobs.",
+        )
         self.container_layout.addWidget(g3)
 
         # ── Editor ──
@@ -1781,13 +2065,23 @@ class GeneralTab(ScrollableTab):
             getattr(config, "EDITOR_PATH", ""),
             "e.g. code, notepad.exe, or absolute path",
         )
-        _add_row(g4, "Default Text Editor", self._editor_path, "Command or executable used to modify file systems.")
+        _add_row(
+            g4,
+            "Default Text Editor",
+            self._editor_path,
+            "Command or executable used to modify file systems.",
+        )
 
         self._chrome_path = _make_field(
             getattr(config, "CHROME_PATH", ""),
             "Path to Chrome executable",
         )
-        _add_row(g4, "Google Chrome Executable", self._chrome_path, "Custom installation path to chromium binary (optional).")
+        _add_row(
+            g4,
+            "Google Chrome Executable",
+            self._chrome_path,
+            "Custom installation path to chromium binary (optional).",
+        )
         self.container_layout.addWidget(g4)
 
         # ── Background ──
@@ -1803,7 +2097,12 @@ class GeneralTab(ScrollableTab):
         self._bg_preview = QSpinBox()
         self._bg_preview.setRange(50, 2000)
         self._bg_preview.setValue(getattr(config, "BACKGROUND_RESULT_PREVIEW_CHARS", 300))
-        _add_row(g5, "Log Preview Character Limit", self._bg_preview, "Preview character length limit inside background task feeds.")
+        _add_row(
+            g5,
+            "Log Preview Character Limit",
+            self._bg_preview,
+            "Preview character length limit inside background task feeds.",
+        )
         self.container_layout.addWidget(g5)
 
         self.container_layout.addStretch()
@@ -1831,12 +2130,12 @@ class MCPConfigEditorDialog(QDialog):
     """File-view JSON editor dialog for adding/editing an external MCP server."""
 
     _TEMPLATE = (
-        '{\n'
+        "{\n"
         '  "command": "npx",\n'
         '  "args": ["-y", "@modelcontextprotocol/server-filesystem", "."],\n'
         '  "env": {},\n'
         '  "enabled": true\n'
-        '}'
+        "}"
     )
 
     def __init__(self, name: str = "", cfg: dict | None = None, parent=None):
@@ -1962,35 +2261,65 @@ class ToolsTab(ScrollableTab):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._servers: dict[str, dict] = self._load_initial_servers()
+        self._mws_worker = None
+        self._mws_environment_dir = config.DATA_DIR / "mws-runtime"
 
-        g1 = _make_section("External MCP Servers", self.container)
+        g1 = _make_section("MWS MCP Gateway and Additional Servers", self.container)
         desc = QLabel(
-            "Configure external MCP servers that Raphael can connect to (e.g. mws, github, filesystem). "
-            "Click '+ New MCP' to enter or load a JSON configuration."
+            "Raphael provides Windows desktop controls. Use the MWS gateway for coding, files, web, "
+            "databases, documents, spreadsheets, Git, terminal, and other general capabilities. "
+            "MWS is installed separately and Raphael has no local fallback for those capabilities."
         )
         desc.setWordWrap(True)
         desc.setStyleSheet("color: #94a3b8; font-size: 11px;")
         g1.layout().addRow(desc)
 
-        # Built-in mws recommendation banner
         mws_banner = QFrame()
         mws_banner.setStyleSheet(
             "QFrame { background-color: #0f292e; border: 1px solid #14b8a6; border-radius: 6px; padding: 6px; }"
         )
         mws_row = QHBoxLayout(mws_banner)
         mws_row.setContentsMargins(8, 6, 8, 6)
-        mws_lbl = QLabel(
-            "Built-in suggestion: mws (mcp-win-stdio) provides Explorer, Git, DB, Excel, RAG & Terminal tools. "
-            "Install separately: pip install mcp-win-stdio"
-        )
-        mws_lbl.setWordWrap(True)
-        mws_lbl.setStyleSheet("color: #ccfbf1; font-size: 11px; border: none;")
-        mws_row.addWidget(mws_lbl, 1)
-        self._add_mws_btn = QPushButton("Configure mws")
+        self._mws_status = QLabel()
+        self._mws_status.setWordWrap(True)
+        self._mws_status.setStyleSheet("color: #ccfbf1; font-size: 11px; border: none;")
+        mws_row.addWidget(self._mws_status, 1)
+        self._mws_enabled = QCheckBox("Enable MWS")
+        self._mws_enabled.setChecked(bool(getattr(config, "MWS_MCP_ENABLED", True)))
+        self._mws_enabled.toggled.connect(self._on_mws_enabled_changed)
+        mws_row.addWidget(self._mws_enabled)
+        self._refresh_mws_status()
+        self._mws_install_btn = QPushButton("Install / Update MWS Full Suite")
+        self._mws_install_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._mws_install_btn.clicked.connect(self._on_install_mws)
+        mws_row.addWidget(self._mws_install_btn)
+        self._add_mws_btn = QPushButton("Configure MWS")
         self._add_mws_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._add_mws_btn.clicked.connect(self._on_add_mws)
         mws_row.addWidget(self._add_mws_btn)
         g1.layout().addRow(mws_banner)
+
+        self._mws_process_lbl = QLabel("Installer process: idle")
+        self._mws_process_lbl.setStyleSheet("color: #94a3b8; font-size: 11px;")
+        self._mws_cancel_btn = QPushButton("Cancel install")
+        self._mws_cancel_btn.setEnabled(False)
+        self._mws_cancel_btn.clicked.connect(self.cancel_install)
+        process_row = QHBoxLayout()
+        process_row.addWidget(self._mws_process_lbl)
+        process_row.addStretch()
+        process_row.addWidget(self._mws_cancel_btn)
+        g1.layout().addRow(process_row)
+
+        self._mws_output = QPlainTextEdit()
+        self._mws_output.setReadOnly(True)
+        self._mws_output.setMaximumHeight(96)
+        self._mws_output.setMaximumBlockCount(80)
+        self._mws_output.setStyleSheet(
+            "background-color: #0b1120; color: #cbd5e1; border: 1px solid #334155; "
+            "border-radius: 6px; font-family: Consolas, monospace; font-size: 10px;"
+        )
+        self._mws_output.setPlaceholderText("MWS installation output appears here.")
+        g1.layout().addRow(self._mws_output)
 
         btn_row = QHBoxLayout()
         self._new_btn = QPushButton("+ New MCP")
@@ -2023,6 +2352,140 @@ class ToolsTab(ScrollableTab):
         self.container_layout.addStretch()
         self._refresh_list()
 
+    def _refresh_mws_status(self) -> None:
+        if not self._mws_enabled.isChecked():
+            self._mws_status.setText("MWS integration is disabled in Settings.")
+            return
+        configured = self._servers.get("mws")
+        if configured and configured.get("command"):
+            self._mws_status.setText(
+                "MWS gateway configured. Its installed child packages determine which capabilities are available."
+            )
+        else:
+            runtime = self._detect_mws_runtime()
+            if runtime:
+                command, args = runtime
+                self._servers["mws"] = {
+                    "command": command,
+                    "args": args,
+                    "env": {},
+                    "enabled": True,
+                }
+                self._mws_status.setText(
+                    "MWS gateway detected and enabled. Save settings to activate the connection."
+                )
+            else:
+                self._mws_status.setText(
+                    "MWS is not installed. Install the full suite to enable general capabilities; "
+                    "those tools are intentionally unavailable locally."
+                )
+
+    def _on_mws_enabled_changed(self, enabled: bool) -> None:
+        if "mws" in self._servers:
+            self._servers["mws"]["enabled"] = enabled
+        elif enabled:
+            runtime = self._detect_mws_runtime()
+            if runtime:
+                command, args = runtime
+                self._servers["mws"] = {
+                    "command": command,
+                    "args": args,
+                    "env": {},
+                    "enabled": True,
+                }
+        self._refresh_list()
+        self._refresh_mws_status()
+
+    def _detect_mws_runtime(self) -> tuple[str, list[str]] | None:
+        import importlib.util
+        import shutil
+        import sys
+
+        managed_python = (
+            self._mws_environment_dir / "Scripts" / "python.exe"
+            if sys.platform == "win32"
+            else self._mws_environment_dir / "bin" / "python"
+        )
+        if managed_python.is_file():
+            return str(managed_python), ["-m", "mcp_win_stdio.server"]
+        try:
+            if not getattr(sys, "frozen", False) and importlib.util.find_spec(
+                "mcp_win_stdio.server"
+            ):
+                return sys.executable, ["-m", "mcp_win_stdio.server"]
+        except ImportError, ModuleNotFoundError, ValueError:
+            pass
+        mws_executable = shutil.which("mws")
+        if mws_executable:
+            return mws_executable, ["server"]
+        return None
+
+    def _on_install_mws(self) -> None:
+        if self._mws_worker is not None and self._mws_worker.isRunning():
+            return
+        self._mws_output.clear()
+        self._mws_process_lbl.setText("Installer process: starting")
+        self._mws_install_btn.setEnabled(False)
+        self._mws_cancel_btn.setEnabled(True)
+        self._mws_worker = _MwsInstallWorker(self._mws_environment_dir, parent=self)
+        self._mws_worker.process_started.connect(
+            lambda pid: self._mws_process_lbl.setText(f"Installer process ID: {pid}")
+        )
+        self._mws_worker.output_line.connect(self._mws_output.appendPlainText)
+        self._mws_worker.completed.connect(self._on_mws_install_completed)
+        self._mws_worker.finished.connect(self._on_mws_worker_finished)
+        self._mws_worker.start()
+
+    def _on_mws_install_completed(
+        self, success: bool, python_executable: str, message: str
+    ) -> None:
+        self._mws_output.appendPlainText(message)
+        if success:
+            self._servers["mws"] = {
+                "command": python_executable,
+                "args": ["-m", "mcp_win_stdio.server"],
+                "env": {},
+                "enabled": True,
+            }
+            self._mws_enabled.setChecked(True)
+            self._mws_status.setText(
+                "MWS full suite installed and enabled. Save settings to activate the gateway."
+            )
+            self._refresh_list()
+        else:
+            self._mws_status.setText(f"MWS installation failed: {message}")
+
+    def _on_mws_worker_finished(self) -> None:
+        self._mws_install_btn.setEnabled(True)
+        self._mws_cancel_btn.setEnabled(False)
+        self._mws_process_lbl.setText("Installer process: finished")
+        self._mws_worker = None
+
+    def cancel_install(self) -> bool:
+        worker = self._mws_worker
+        if worker is not None and worker.isRunning():
+            worker.cancel()
+            if not worker.wait(5000):
+                self._mws_process_lbl.setText(
+                    "Installer process: cancellation requested; still stopping"
+                )
+                return False
+        self._mws_install_btn.setEnabled(True)
+        self._mws_cancel_btn.setEnabled(False)
+        return True
+
+    def installation_running(self) -> bool:
+        return self._mws_worker is not None and self._mws_worker.isRunning()
+
+    def server_entries(self) -> list[dict]:
+        entries = []
+        for name, cfg in sorted(self._servers.items()):
+            entry = {"name": name, **cfg}
+            if name == "mws":
+                entry["enabled"] = bool(cfg.get("enabled", True)) and self._mws_enabled.isChecked()
+            entries.append(entry)
+        return entries
+
     def _load_initial_servers(self) -> dict[str, dict]:
         import json
 
@@ -2049,6 +2512,8 @@ class ToolsTab(ScrollableTab):
         for name in sorted(self._servers):
             cfg = self._servers[name]
             enabled = bool(cfg.get("enabled", True))
+            if name == "mws":
+                enabled = enabled and self._mws_enabled.isChecked()
             badge = "ON " if enabled else "OFF"
             cmd = cfg.get("command", "")
             args = " ".join(str(a) for a in cfg.get("args", []))
@@ -2069,15 +2534,25 @@ class ToolsTab(ScrollableTab):
     def _on_add_mws(self):
         import sys
 
+        runtime = self._detect_mws_runtime()
+        if runtime:
+            command, args = runtime
+        else:
+            command = str(
+                self._mws_environment_dir
+                / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+            )
+            args = ["-m", "mcp_win_stdio.server"]
         default_cfg = self._servers.get("mws") or {
-            "command": sys.executable.replace("\\", "/"),
-            "args": ["-m", "mcp_win_stdio.server"],
+            "command": command,
+            "args": args,
             "env": {},
             "enabled": True,
         }
         dlg = MCPConfigEditorDialog(name="mws", cfg=default_cfg, parent=self)
         if dlg.exec() == QDialog.DialogCode.Accepted:
             self._servers.update(dlg.parsed_servers)
+            self._mws_enabled.setChecked(True)
             self._refresh_list()
 
     def _on_edit(self):
@@ -2096,6 +2571,8 @@ class ToolsTab(ScrollableTab):
         if not name or name not in self._servers:
             return
         self._servers[name]["enabled"] = not bool(self._servers[name].get("enabled", True))
+        if name == "mws":
+            self._mws_enabled.setChecked(bool(self._servers[name]["enabled"]))
         self._refresh_list()
 
     def _on_delete(self):
@@ -2103,20 +2580,23 @@ class ToolsTab(ScrollableTab):
         if not name:
             return
         self._servers.pop(name, None)
+        if name == "mws":
+            self._mws_enabled.setChecked(False)
         self._refresh_list()
 
     def collect(self) -> dict:
         import json
 
-        entries = [
-            {"name": name, **cfg}
-            for name, cfg in sorted(self._servers.items())
-        ]
-        return {"MCP_SERVERS": json.dumps(entries, ensure_ascii=False)}
+        entries = self.server_entries()
+        return {
+            "MCP_SERVERS": json.dumps(entries, ensure_ascii=False),
+            "MWS_MCP_ENABLED": self._mws_enabled.isChecked(),
+        }
 
 
 class PriorityTab(ScrollableTab):
     """Tab for managing LLM model capability priorities (Text and Vision)."""
+
     def __init__(self, parent=None):
         super().__init__(parent)
 
@@ -2126,8 +2606,12 @@ class PriorityTab(ScrollableTab):
         self._text_list.setDragDropMode(QListWidget.DragDropMode.InternalMove)
         self._text_list.setMinimumHeight(140)
         self._text_list.setMaximumHeight(200)
-        _add_row(g1, "Text Endpoints Priority", self._text_list,
-                 "Order of endpoints for text/chat. First is primary, others are fallback order. Drag to reorder.")
+        _add_row(
+            g1,
+            "Text Endpoints Priority",
+            self._text_list,
+            "Order of endpoints for text/chat. First is primary, others are fallback order. Drag to reorder.",
+        )
 
         text_btns = QHBoxLayout()
         self._text_up = QPushButton("▲ Move Up")
@@ -2147,8 +2631,12 @@ class PriorityTab(ScrollableTab):
         self._vision_list.setDragDropMode(QListWidget.DragDropMode.InternalMove)
         self._vision_list.setMinimumHeight(140)
         self._vision_list.setMaximumHeight(200)
-        _add_row(g2, "Vision Endpoints Priority", self._vision_list,
-                 "Order of endpoints for vision/image queries. First is primary, others are fallback order. Drag to reorder.")
+        _add_row(
+            g2,
+            "Vision Endpoints Priority",
+            self._vision_list,
+            "Order of endpoints for vision/image queries. First is primary, others are fallback order. Drag to reorder.",
+        )
 
         vision_btns = QHBoxLayout()
         self._vision_up = QPushButton("▲ Move Up")
@@ -2236,6 +2724,7 @@ class PriorityTab(ScrollableTab):
 
 # ── Dialog ─────────────────────────────────────────────────────
 
+
 class SettingsDialog(QDialog):
     """Main settings dialog with tabbed interface."""
 
@@ -2245,6 +2734,7 @@ class SettingsDialog(QDialog):
 
         # Calculate dynamic size based on primary screen height (75vh height, 80vh width)
         from PyQt6.QtWidgets import QApplication
+
         screen = QApplication.primaryScreen().size()  # type: ignore[union-attr]
         sh = screen.height()
         dialog_height = int(sh * 0.75)
@@ -2276,7 +2766,7 @@ class SettingsDialog(QDialog):
         self._tabs.addTab(self._priority_tab, "Priority")
         self._tabs.addTab(self._voice_tab, "Voice")
         self._tabs.addTab(self._general_tab, "General")
-        self._tabs.addTab(self._tools_tab, "MCP Servers")
+        self._tabs.addTab(self._tools_tab, "MWS MCP")
 
         # Wire up tab changed signal to sync endpoints with Priority tab
         self._tabs.currentChanged.connect(self._on_tab_changed)
@@ -2300,19 +2790,43 @@ class SettingsDialog(QDialog):
 
     def _on_save(self):
         """Collect all tab settings and persist to settings.toml."""
+        if self._tools_tab.installation_running():
+            QMessageBox.warning(
+                self,
+                "MWS Installation Running",
+                "Wait for the MWS installation to finish or cancel it before saving settings.",
+            )
+            return
+
         settings = {}
-        for tab in [self._endpoints_tab, self._priority_tab, self._voice_tab, self._general_tab, self._tools_tab]:
+        for tab in [
+            self._endpoints_tab,
+            self._priority_tab,
+            self._voice_tab,
+            self._general_tab,
+            self._tools_tab,
+        ]:
             settings.update(tab.collect())
 
         try:
             save(settings)
+            import json
+
+            config.MCP_SERVERS = json.loads(settings["MCP_SERVERS"])
+            config.MWS_MCP_ENABLED = bool(settings["MWS_MCP_ENABLED"])
+            config.MCP_SERVERS_JSON = ""
+            from orchestrator.tools import reset_mcp_tools
+
+            reset_mcp_tools()
             # save() only writes sections from _SECTION_MAP — it does NOT
             # write [[endpoints]]. Re-save them so they survive in the file.
             from orchestrator.endpoint_registry import _save_to_settings, all as _all_eps
+
             _save_to_settings(_all_eps())
 
             QMessageBox.information(
-                self, "Settings Saved",
+                self,
+                "Settings Saved",
                 "Settings saved to settings.toml.\n\n"
                 "Some changes (API keys, backends) will take effect "
                 "after restarting or clicking the Reload (⟳) button in the controls panel.",
@@ -2320,6 +2834,17 @@ class SettingsDialog(QDialog):
             self.accept()
         except Exception as e:
             QMessageBox.warning(
-                self, "Save Failed",
+                self,
+                "Save Failed",
                 f"Could not save settings:\n{e}",
             )
+
+    def reject(self):
+        if not self._tools_tab.cancel_install():
+            QMessageBox.warning(
+                self,
+                "MWS Installation Still Stopping",
+                "Wait for the installer process to stop before closing Settings.",
+            )
+            return
+        super().reject()

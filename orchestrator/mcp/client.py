@@ -67,9 +67,7 @@ class MCPServerConnection:
             return True
         await self._cleanup_unlocked()
         try:
-            transport = await self._exit_stack.enter_async_context(
-                stdio_client(self._params)
-            )
+            transport = await self._exit_stack.enter_async_context(stdio_client(self._params))
             self._stdio, self._write = transport
             self._session = await self._exit_stack.enter_async_context(
                 ClientSession(self._stdio, self._write)
@@ -120,7 +118,9 @@ class MCPServerConnection:
                     {
                         "name": tool.name,
                         "description": tool.description or "",
-                        "inputSchema": tool.inputSchema,
+                        "inputSchema": getattr(
+                            tool, "inputSchema", getattr(tool, "input_schema", {})
+                        ),
                     }
                     for tool in result.tools
                 ]
@@ -153,9 +153,7 @@ class MCPServerConnection:
             ]
             text = "\n".join(parts)
             if result.isError:
-                logger.error(
-                    "MCP tool '%s' on '%s' returned error: %s", name, self.name, text
-                )
+                logger.error("MCP tool '%s' on '%s' returned error: %s", name, self.name, text)
                 raise RuntimeError(f"MCP tool error: {text}")
             return text
         except RuntimeError:

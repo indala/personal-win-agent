@@ -1,13 +1,17 @@
 """
-Pre-configured MCP Client Connectors — Built-in MCP server definitions.
+MCP client connectors for the optional MWS gateway and user-configured servers.
 
-Provides the built-in ``mws`` (mcp-win-stdio) connector suggestion; additional
-external MCP servers are configured by the user in Settings -> MCP Servers.
+MWS is auto-discovered when enabled and installed; additional MCP servers are
+configured by the user in Settings.
 """
 
+import importlib.util
 import json
 import logging
+import shutil
+import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import config
 
@@ -24,15 +28,57 @@ class MCPServerConfig:
     enabled: bool = True
 
 
-# Built-in server presets (empty — users configure external MCP servers via Settings -> MCP Servers)
-STANDARD_MCP_SERVERS: dict[str, MCPServerConfig] = {}
+def _installed_mws_connector() -> dict[str, MCPServerConfig]:
+    """Auto-register MWS when its gateway is installed in this runtime."""
+    if not getattr(config, "MWS_MCP_ENABLED", True):
+        return {}
+
+    managed_python = (
+        Path(config.DATA_DIR) / "mws-runtime" / "Scripts" / "python.exe"
+        if sys.platform == "win32"
+        else Path(config.DATA_DIR) / "mws-runtime" / "bin" / "python"
+    )
+    if managed_python.is_file():
+        return {
+            "mws": MCPServerConfig(
+                name="mws",
+                command=str(managed_python),
+                args=["-m", "mcp_win_stdio.server"],
+            )
+        }
+
+    try:
+        if not getattr(sys, "frozen", False) and importlib.util.find_spec("mcp_win_stdio.server"):
+            return {
+                "mws": MCPServerConfig(
+                    name="mws",
+                    command=sys.executable,
+                    args=["-m", "mcp_win_stdio.server"],
+                )
+            }
+    except ImportError, ModuleNotFoundError, ValueError:
+        pass
+
+    mws_executable = shutil.which("mws")
+    if mws_executable:
+        return {
+            "mws": MCPServerConfig(
+                name="mws",
+                command=mws_executable,
+                args=["server"],
+            )
+        }
+    return {}
+
+
+STANDARD_MCP_SERVERS: dict[str, MCPServerConfig] = _installed_mws_connector()
 
 
 class MCPConnectorRegistry:
     """Single config owner for managing and discovering external MCP connectors."""
 
     def __init__(self):
-        self._servers: dict[str, MCPServerConfig] = dict(STANDARD_MCP_SERVERS)
+        self._servers: dict[str, MCPServerConfig] = _installed_mws_connector()
         self._load_custom_configs()
 
     def _apply_raw_entries(self, raw: object, *, source_name: str) -> int:
@@ -56,7 +102,8 @@ class MCPConnectorRegistry:
                     args=list(cfg.get("args", [])),
                     env=dict(cfg.get("env", {})),
                     cwd=cfg.get("cwd"),
-                    enabled=bool(cfg.get("enabled", True)),
+                    enabled=bool(cfg.get("enabled", True))
+                    and (name != "mws" or getattr(config, "MWS_MCP_ENABLED", True)),
                 )
                 count += 1
         elif isinstance(raw, dict):
@@ -70,7 +117,8 @@ class MCPConnectorRegistry:
                     args=list(cfg.get("args", [])),
                     env=dict(cfg.get("env", {})),
                     cwd=cfg.get("cwd"),
-                    enabled=bool(cfg.get("enabled", True)),
+                    enabled=bool(cfg.get("enabled", True))
+                    and (str(name) != "mws" or getattr(config, "MWS_MCP_ENABLED", True)),
                 )
                 count += 1
         elif raw:
