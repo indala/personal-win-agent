@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config
 from _user_settings.settings_manager import apply_to_config as _apply_settings
 _apply_settings(config)
-from controller.state import state
+from orchestrator.runtime_state import state
 
 logging.basicConfig(
     level=logging.DEBUG if config.DEBUG else logging.INFO,

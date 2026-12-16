@@ -174,10 +174,10 @@ class SystemPromptBuilder:
         if not spk_ok or not tts_ok:
             audio_desc += (
                 "NOTE: Audio output / speaker is currently UNAVAILABLE or DISABLED. "
-                "Do NOT call the 'speak' tool. Provide all responses directly in text."
+                "Provide all responses directly in text."
             )
         else:
-            audio_desc += "Use the 'speak' tool to deliver verbal responses when appropriate."
+            audio_desc += "Spoken output is handled automatically by the built-in TTS system when enabled."
 
         content = f"=== SYSTEM HARDWARE STATE ===\n{audio_desc}"
 

@@ -203,7 +203,6 @@ INTERACTIVE_TOOLS: frozenset[str] = frozenset({
     "show_raphael_window",
     "show_toast",
     "spawn_agent",
-    "speak",
     "stop_audio",
     "stop_music",
     "stream_playlist",
@@ -315,6 +314,8 @@ def evaluate_tool_call(
     tier = get_tool_risk_tier(tool_name, tool_kind=tool_kind)
 
     if tier == RISK_HIGH_IMPACT:
+        if args.get("confirm") is True:
+            return PolicyDecision(True, RISK_MUTATING, "explicit confirmation provided", tier=RISK_MUTATING)
         if tool_name.startswith("mcp_"):
             reason = f"{tool_name} is an external MCP tool; ask the user to confirm"
         elif _is_generated(tool_name, tool_kind):

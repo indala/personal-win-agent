@@ -262,7 +262,7 @@ def speak(text: str, voice: str | None = None,
     Returns:
         True if speech was successful, False if skipped/interrupted/errored.
     """
-    from controller.state import state
+    from orchestrator.runtime_state import state
     if not state.tts_enabled or not state.audio_output_available:
         return False
 

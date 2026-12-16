@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import contextlib
 
 import config
-from controller.state import state
+from orchestrator.runtime_state import state
 from orchestrator.model_state_manager import get_model_state_manager
 
 MODEL_STATE_TRACKING_ENABLED = config.MODEL_STATE_TRACKING_ENABLED

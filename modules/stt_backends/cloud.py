@@ -22,7 +22,7 @@ import requests
 
 from .base import STTBackend, STTResult, AuthError, SetupError, StreamHandle
 from .registry import STTRegistry
-from controller.state import state as _app_state
+from orchestrator.runtime_state import state as _app_state
 
 logger = logging.getLogger(__name__)
 
@@ -160,7 +160,7 @@ class CloudSTTBackend(STTBackend):
 
         # Pre-import state reference (NOT in the callback — imports in
         # real-time audio threads can deadlock or crash the process)
-        from controller.state import state as _state
+        from orchestrator.runtime_state import state as _state
 
         self._stop_event = threading.Event()
         self._speech_buffer = bytearray()

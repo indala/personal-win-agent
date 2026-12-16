@@ -1,6 +1,6 @@
 # Raphael
 
-**Raphael** is a Windows voice-first AI desktop assistant built with Python 3.11+/3.14, a PyQt6 HUD, multi-LLM backend routing, specialized agents, pure-Python Win32 native controls, and bidirectional MCP support.
+**Raphael** is a Windows voice-first AI desktop assistant built with Python 3.11+/3.14, a PyQt6 HUD, multi-LLM backend routing, user-created agents, pure-Python Win32 native controls, and bidirectional MCP support.
 
 ## Quick Start
 
@@ -20,7 +20,7 @@ ruff check .
 - **Entry & Config**: `main.py` initializes `config.py` (layered with `_user_settings/settings.toml` and environment variables) and launches either the PyQt6 HUD or `--mcp` gateway mode.
 - **Orchestrator & LLM Routing**: `orchestrator/core.py` handles LLM failover (`endpoint_registry.py`, `error_classifier.py`), `ToolExecutor` (with mtime-invalidated file caching and TTL caching for read-only tools), and `orchestrator/tool_orchestrator.py` handles domain-based schema selection.
 - **Pure-Python Windows Native Layer**: `modules/win32_native.py` provides `ctypes` (`SendInput`, `PowrProf`, `User32`), `pywin32`, `comtypes` (UI Automation, Explorer), `psutil`, `pycaw`, and `plyer` desktop/window/input control with no external `.NET` bridge.
-- **Agents**: `agents/` (`researcher`, `coding`, `browser`, `desktop`, `executor`, `librarian`, `manager`, `tool_manager`) routed via `orchestrator/agent_orchestrator.py`.
+- **Agents**: `agents/` provides dynamic, user-created profiles managed through `orchestrator/mcp_agent_profiles.py` and routed via `orchestrator/agent_orchestrator.py`.
 
 ## MCP Ecosystem & Boundaries
 

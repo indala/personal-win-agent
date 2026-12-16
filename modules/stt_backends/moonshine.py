@@ -183,7 +183,7 @@ class MoonshineBackend(STTBackend):
             self._in_speech = False
             self._silence_frames = 0
 
-            from controller.state import state as _state
+            from orchestrator.runtime_state import state as _state
 
             def audio_callback(indata, frames, time_info, status):
                 if self._stop_event and self._stop_event.is_set():

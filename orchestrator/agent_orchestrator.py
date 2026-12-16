@@ -185,38 +185,16 @@ def route_to_agent(
         return agent_name, None
 
 
-# Agents safe for stateless MCP exposure (excludes librarian, manager, tool_manager)
-STATELESS_MCP_AGENTS: frozenset[str] = frozenset({
-    "researcher",
-    "coding",
-    "browser",
-    "desktop",
-    "executor",
-})
-
-
 def list_stateless_agents() -> list[dict]:
-    """Return metadata for built-in stateless agents and client-created MCP agent profiles."""
+    """Return metadata for client-created MCP agent profiles only."""
     ensure_discovered()
-    from agents import _AGENT_REGISTRY
     from orchestrator.mcp_agent_profiles import list_profiles
 
     items: list[dict] = []
-    for name in sorted(STATELESS_MCP_AGENTS):
-        agent = _AGENT_REGISTRY.get(name)
-        if agent is None:
-            continue
-        items.append({
-            "name": name,
-            "kind": "builtin",
-            "description": str(getattr(agent, "description", "") or f"Raphael {name} agent"),
-        })
-
     for prof in list_profiles():
         items.append({
             "name": prof["name"],
             "kind": "profile",
-            "base_agent": prof.get("base_agent", "executor"),
             "role": prof.get("role", ""),
             "description": prof.get("instruction", ""),
             "tips": prof.get("tips", []),
@@ -233,7 +211,7 @@ def run_agent_stateless(
     read_only: bool = False,
     cancel_event: threading.Event | None = None,
 ) -> str:
-    """Run a built-in or client-profiled Raphael agent in stateless, memory-free mode."""
+    """Run a client-profiled Raphael agent in stateless, memory-free mode."""
     ensure_discovered()
     name = (agent_name or "").strip().lower()
 
@@ -241,11 +219,7 @@ def run_agent_stateless(
 
     profile = get_profile(name)
     if profile is not None:
-        base_name = str(profile.get("base_agent") or "executor").strip().lower()
-        if base_name not in STATELESS_MCP_AGENTS:
-            raise ValueError(
-                f"Profile '{name}' references disallowed base_agent '{base_name}'."
-            )
+        base_name = name
         profile_version = int(profile.get("version", 1))
         tips_block = (
             "\n".join(f"- {t}" for t in profile.get("tips", []))
@@ -264,15 +238,10 @@ def run_agent_stateless(
         allowed_override: set[str] | None = (
             set(raw_allowed) if isinstance(raw_allowed, list) else None
         )
-    elif name in STATELESS_MCP_AGENTS:
-        base_name = name
-        profile_version = 0
-        effective_query = query
-        allowed_override = None
     else:
         raise ValueError(
-            f"Agent '{agent_name}' is not available in stateless MCP mode. "
-            f"Available built-ins: {sorted(STATELESS_MCP_AGENTS)}"
+            f"Agent '{agent_name}' is not a created agent profile. "
+            "Create it with create_raphael_agent first."
         )
 
     from orchestrator.cache_manager import get_cache_manager

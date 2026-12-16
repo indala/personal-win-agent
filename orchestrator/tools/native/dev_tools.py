@@ -98,7 +98,7 @@ def get_schemas() -> list[dict]:
                     "properties": {
                         "file_path": {
                             "type": "string",
-                            "description": "Path to the code file (e.g. 'agents/coding_agent.py', 'hybrid/bridge.py')",
+                            "description": "Path to the code file (e.g. 'agents/dynamic_agent.py', 'hybrid/bridge.py')",
                         }
                     },
                     "required": ["file_path"],

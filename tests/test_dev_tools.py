@@ -43,14 +43,14 @@ def test_run_linter():
 
 
 def test_get_code_outline():
-    res = dev_tools.get_code_outline("agents/coding_agent.py")
-    assert "Code Outline for coding_agent.py" in res
-    assert "class CodingAgent" in res
+    res = dev_tools.get_code_outline("agents/dynamic_agent.py")
+    assert "Code Outline for dynamic_agent.py" in res
+    assert "class DynamicProfileAgent" in res
     assert "run(" in res
 
 
 def test_read_file_range():
-    res = dev_tools.read_file_range("agents/coding_agent.py", start_line=1, end_line=15)
-    assert "coding_agent.py lines 1-15" in res
-    assert "CodingAgent" in res or "coding" in res or "import" in res
+    res = dev_tools.read_file_range("agents/dynamic_agent.py", start_line=1, end_line=15)
+    assert "dynamic_agent.py lines 1-15" in res
+    assert "DynamicProfileAgent" in res or "dynamic" in res or "import" in res
 

@@ -359,7 +359,7 @@ def run_memory_agent(user_text: str, assistant_text: str) -> None:
                     )
                     logger.info("Memory Organizer successfully saved background updates: %s", list(updates.keys()))
                     # Signal that memory needs consolidation (throttled to once per 5 min)
-                    from controller.state import state
+                    from orchestrator.runtime_state import state
                     now = datetime.now()
                     last = getattr(state, '_last_consolidation_hint', None)
                     if last is None or (now - last).total_seconds() > 300:

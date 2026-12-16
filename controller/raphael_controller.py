@@ -15,7 +15,7 @@ from PyQt6.QtCore import QPoint, QTimer, QObject, pyqtSignal
 
 import config
 from controller.processing_lanes import ProcessingLanes
-from controller.state import state
+from orchestrator.runtime_state import state
 from orchestrator.proactive_engine import ProactiveEngine
 from orchestrator.startup import StartupManager
 import contextlib

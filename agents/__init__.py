@@ -36,13 +36,7 @@ def list_agent_capabilities() -> list[dict]:
 
 
 def discover_agents():
-    """Lazy-import all agent modules to trigger registration."""
-    import importlib  # noqa: I001
-    import pkgutil
-    import agents
-    for m in pkgutil.iter_modules(agents.__path__, agents.__name__ + "."):
-        if m.name not in (__name__, "agents.dynamic_agent"):
-            importlib.import_module(m.name)
+    """Synchronize user-created dynamic agent profiles into the registry."""
     try:
         from orchestrator.mcp_agent_profiles import _sync_registry
 

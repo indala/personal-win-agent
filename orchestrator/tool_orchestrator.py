@@ -287,7 +287,6 @@ CORE_FALLBACK_TOOLS: tuple[str, ...] = (
     "launch_app",
     "open_url",
     "get_weather",
-    "speak",
     "tts_list_voices",
     "tts_set_voice",
     "save_output",
@@ -304,7 +303,6 @@ UNIVERSAL_CONTROL_TOOLS: tuple[str, ...] = (
     "set_system_volume",
     "get_system_volume",
     "get_raphael_ui_state",
-    "speak",
     "save_output",
 )
 

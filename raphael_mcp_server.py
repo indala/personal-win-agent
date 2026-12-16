@@ -176,7 +176,7 @@ def _build_gateway_tools() -> list[types.Tool]:
         ),
         types.Tool(
             name="list_raphael_agents",
-            description="List built-in stateless Raphael agents and client-created agent profiles.",
+            description="List client-created Raphael agent profiles.",
             inputSchema={"type": "object", "properties": {}},
         ),
         types.Tool(
@@ -192,10 +192,6 @@ def _build_gateway_tools() -> list[types.Tool]:
                         "type": "array",
                         "items": {"type": "string"},
                         "description": "Optional list of tips/guidelines for the agent.",
-                    },
-                    "base_agent": {
-                        "type": "string",
-                        "description": "Underlying stateless agent (executor, coding, researcher, browser, desktop). Default: executor.",
                     },
                     "allowed_tools": {
                         "type": "array",
@@ -220,7 +216,6 @@ def _build_gateway_tools() -> list[types.Tool]:
                         "items": {"type": "string"},
                         "description": "Updated tips list.",
                     },
-                    "base_agent": {"type": "string", "description": "Updated base agent."},
                     "allowed_tools": {
                         "type": "array",
                         "items": {"type": "string"},
@@ -228,7 +223,7 @@ def _build_gateway_tools() -> list[types.Tool]:
                     },
                     "reset_allowed_tools": {
                         "type": "boolean",
-                        "description": "Set true to clear explicit allowed_tools and inherit base_agent access.",
+                        "description": "Set true to clear explicit allowed_tools.",
                     },
                 },
                 "required": ["name"],
@@ -248,13 +243,13 @@ def _build_gateway_tools() -> list[types.Tool]:
         types.Tool(
             name="run_raphael_agent",
             description=(
-                "Run a stateless Raphael built-in or custom-profiled agent. "
+                "Run a stateless Raphael custom-profiled agent. "
                 "Isolated from user memory, cannot call MCP tools, and caching is opt-in (use_cache=false by default)."
             ),
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "agent": {"type": "string", "description": "Agent or profile name from list_raphael_agents."},
+                    "agent": {"type": "string", "description": "Profile name from list_raphael_agents."},
                     "task": {"type": "string", "description": "Clear task description for the agent."},
                     "timeout_s": {"type": "integer", "description": "Timeout in seconds (default 60, max 300)."},
                     "use_cache": {"type": "boolean", "description": "Opt-in cache for pure/idempotent tasks. Default false."},
@@ -498,7 +493,6 @@ class RaphaelToolsMCP:
                     role=str(args.get("role") or ""),
                     instruction=str(args.get("instruction") or ""),
                     tips=args.get("tips"),
-                    base_agent=str(args.get("base_agent") or "executor"),
                     allowed_tools=args.get("allowed_tools"),
                 )
                 return types.CallToolResult(
@@ -518,7 +512,6 @@ class RaphaelToolsMCP:
                     role=args.get("role"),
                     instruction=args.get("instruction"),
                     tips=args.get("tips"),
-                    base_agent=args.get("base_agent"),
                     allowed_tools=args.get("allowed_tools"),
                     reset_allowed_tools=bool(args.get("reset_allowed_tools", False)),
                 )

@@ -307,7 +307,6 @@ STANDARD_SUBAGENTS: dict[str, SubAgentProfile] = {
             "run_command", "save_output",
             "run_in_background", "get_task_status", "cancel_task", "list_background_tasks",
             "generate_chart",
-            "speak",
             "list_agents", "delegate_to_agent",
             "spawn_agent", "list_tasks", "get_task_result",
             "delegate_background", "check_task",
@@ -332,7 +331,7 @@ STANDARD_SUBAGENTS: dict[str, SubAgentProfile] = {
             priority="low",
         ),
         allowed_tools=(
-            "get_weather", "web_search", "recall_memory", "save_memory", "speak",
+            "get_weather", "web_search", "recall_memory", "save_memory",
             "execute_workflow",
         ),
         system_hint=AgentSystemHint(

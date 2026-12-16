@@ -1,6 +1,6 @@
 """Client-managed stateless agent profiles for Raphael MCP.
 
-Profiles store (name, role, instruction, tips, base_agent, allowed_tools) in
+Profiles store (name, role, instruction, tips, allowed_tools) in
 DATA_DIR/mcp_agent_profiles.json — completely isolated from user memory/.
 """
 
@@ -23,22 +23,6 @@ _NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{1,39}$")
 
 class ProfileStorageError(RuntimeError):
     """Raised when the MCP agent profile store cannot be safely read or parsed."""
-
-
-def _allowed_base_agents() -> frozenset[str]:
-    from orchestrator.agent_orchestrator import STATELESS_MCP_AGENTS
-
-    return STATELESS_MCP_AGENTS
-
-
-def _validate_base_agent(base_agent: str) -> str:
-    norm = base_agent.strip().lower()
-    allowed = _allowed_base_agents()
-    if norm not in allowed:
-        raise ValueError(
-            f"Invalid base_agent '{norm}'. Must be one of: {', '.join(sorted(allowed))}."
-        )
-    return norm
 
 
 def _profiles_path() -> Path:
@@ -116,7 +100,6 @@ def create_profile(
     role: str,
     instruction: str,
     tips: list[str] | str | None = None,
-    base_agent: str = "executor",
     allowed_tools: list[str] | None = None,
 ) -> dict[str, Any]:
     """Create a new stateless MCP agent profile."""
@@ -125,8 +108,6 @@ def create_profile(
         raise ValueError("Profile name must be 2-40 lowercase chars (a-z, 0-9, -, _), starting with a-z.")
     if not role.strip() or not instruction.strip():
         raise ValueError("'role' and 'instruction' are required.")
-    validated_base = _validate_base_agent(base_agent or "executor")
-
     with _LOCK:
         profiles = _load_all()
         if key in profiles:
@@ -136,7 +117,6 @@ def create_profile(
             "role": role.strip(),
             "instruction": instruction.strip(),
             "tips": _normalize_tips(tips),
-            "base_agent": validated_base,
             "allowed_tools": (
                 [str(t).strip() for t in allowed_tools if str(t).strip()]
                 if allowed_tools is not None
@@ -156,7 +136,6 @@ def edit_profile(
     role: str | None = None,
     instruction: str | None = None,
     tips: list[str] | str | None = None,
-    base_agent: str | None = None,
     allowed_tools: list[str] | None = None,
     reset_allowed_tools: bool = False,
 ) -> dict[str, Any]:
@@ -167,8 +146,6 @@ def edit_profile(
         raise ValueError("'role' cannot be blank.")
     if instruction is not None and not instruction.strip():
         raise ValueError("'instruction' cannot be blank.")
-    validated_base = _validate_base_agent(base_agent) if base_agent is not None else None
-
     key = (name or "").strip().lower()
     with _LOCK:
         profiles = _load_all()
@@ -181,8 +158,6 @@ def edit_profile(
             entry["instruction"] = instruction.strip()
         if tips is not None:
             entry["tips"] = _normalize_tips(tips)
-        if validated_base is not None:
-            entry["base_agent"] = validated_base
         if reset_allowed_tools:
             entry["allowed_tools"] = None
         elif allowed_tools is not None:

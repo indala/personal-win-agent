@@ -32,7 +32,7 @@ from pathlib import Path
 import numpy as np
 
 import config
-from controller.state import state
+from orchestrator.runtime_state import state
 
 logger = logging.getLogger(__name__)
 

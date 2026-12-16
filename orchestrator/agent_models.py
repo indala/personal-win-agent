@@ -9,9 +9,7 @@ User overrides: add an [agents] section to settings.toml to pin specific
 agents to specific endpoints/models:
 
     [agents.models]
-    coding   = { endpoint = "groq", model = "llama-3.1-70b" }
-    researcher = { endpoint = "openai", model = "gpt-4o" }
-    manager  = { endpoint = "ollama-local", model = "qwen2.5:3b" }
+    qa_reviewer = { endpoint = "groq", model = "llama-3.1-70b" }
 
 This lets you assign cheap/fast models to simple agents and expensive
 models to reasoning-heavy ones, reducing cost significantly.
@@ -19,8 +17,8 @@ models to reasoning-heavy ones, reducing cost significantly.
 Usage:
     from orchestrator.agent_models import create_agent_llm, auto_effort
 
-    llm = create_agent_llm("coding")
-    llm = create_agent_llm("coding", query="build a full web app")
+    llm = create_agent_llm("qa_reviewer")
+    llm = create_agent_llm("qa_reviewer", query="review this pull request")
 """
 
 import json
@@ -36,24 +34,6 @@ logger = logging.getLogger(__name__)
 _AGENT_PROFILES: dict[str, dict] = {
     "raphael":      {"need": "text",   "effort": "medium",
                      "description": "Main loop — needs fast responses, good quality"},
-    "manager":      {"need": "text",   "effort": "low",
-                     "description": "Routing decisions — speed matters"},
-    "executor":     {"need": "text",   "effort": "medium",
-                     "description": "Catch-all — balanced speed/reliability"},
-    "browser":      {"need": "vision", "effort": "low",
-                     "description": "Playwright automation — fast turn-around"},
-    "desktop":      {"need": "vision", "effort": "low",
-                     "description": "UI clicks, simple instructions"},
-    "librarian":    {"need": "text",   "effort": "low",
-                     "description": "Memory queries — simple lookups"},
-    "coding":       {"need": "text",   "effort": "high",
-                     "description": "Code generation — coding-specialized endpoint"},
-    "researcher":   {"need": "text",   "effort": "high",
-                     "description": "Web research — needs reasoning quality"},
-    "analytics":    {"need": "text",   "effort": "high",
-                     "description": "Stock data, calculations — accuracy matters"},
-    "tool_manager": {"need": "text",   "effort": "high",
-                     "description": "Tool creation pipeline — good reasoning"},
 }
 
 
@@ -68,9 +48,8 @@ def _load_user_agent_models() -> dict[str, dict]:
     Format in settings.toml::
 
         [agents.models]
-        coding     = { endpoint = "groq", model = "llama-3.1-70b-versatile" }
-        researcher = { endpoint = "openai", model = "gpt-4o" }
-        manager    = { endpoint = "ollama-local", model = "qwen2.5:3b" }
+        qa_reviewer = { endpoint = "groq", model = "llama-3.1-70b-versatile" }
+        writer      = "openai/gpt-4o"
 
     Returns dict mapping agent_name → {endpoint?, model?, fallback_model?}.
     Returns empty dict if the section doesn't exist or can't be parsed.
@@ -111,7 +90,7 @@ def _load_user_agent_models() -> dict[str, dict]:
                         if k in ("endpoint", "model", "fallback_model")
                     }
                 elif isinstance(cfg, str):
-                    # Simple string shorthand: coding = "groq/llama-3.1-70b"
+                    # Simple string shorthand: qa_reviewer = "groq/llama-3.1-70b"
                     if "/" in cfg:
                         ep, _, mdl = cfg.partition("/")
                         parsed[str(agent_name).lower()] = {"endpoint": ep.strip(), "model": mdl.strip()}
@@ -155,8 +134,7 @@ def get_agent_model_override(agent_name: str) -> dict:
 def _auto_assign_backend(agent_name: str) -> str | None:
     """Pick the best endpoint for an agent based on its capability needs.
 
-    Vision agents (browser, desktop) prefer vision_priority with ``vision_model``.
-    All others use text_priority with ``text_model``.
+    User-created agents use text_priority with ``text_model``.
 
     Falls back gracefully: no vision endpoint → use text endpoint;
     nothing in priority lists → use any registered endpoint.
@@ -316,11 +294,10 @@ def create_agent_llm(agent_name: str, query: str = "", effort: str = "", **overr
 
     User can override per-agent in settings.toml [agents.models] section:
         [agents.models]
-        coding   = { endpoint = "groq", model = "llama-3.1-70b" }
-        researcher = { endpoint = "openai", model = "gpt-4o" }
+        qa_reviewer = { endpoint = "groq", model = "llama-3.1-70b" }
 
     Args:
-        agent_name: Agent name (e.g., "coding", "researcher")
+        agent_name: Created agent profile name
         query: The user's query (for auto-effort detection)
         effort: Force a specific effort level ("low", "medium", "high").
                 If empty, auto-detected from query + agent default.

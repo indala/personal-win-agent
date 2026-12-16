@@ -12,7 +12,7 @@ import pytest
 from pathlib import Path
 
 import config
-from controller.state import state
+from orchestrator.runtime_state import state
 from modules.voice_pipeline import BLOCK, GatedDetector, VadEngine, _load_wav
 
 LOUD = np.full(BLOCK, 0.3, dtype=np.float32)  # "speaking"

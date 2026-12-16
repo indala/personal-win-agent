@@ -8,7 +8,7 @@ import threading
 from collections.abc import Callable
 from datetime import datetime
 
-from controller.state import state
+from orchestrator.runtime_state import state
 from memory.memory_manager import load_memory
 
 logger = logging.getLogger(__name__)
@@ -19,7 +19,9 @@ def run_agent_task(agent_name: str, query: str):
     discover_agents()
     agent = get_agent(agent_name)
     if not agent:
-        raise ValueError(f"Agent '{agent_name}' not found")
+        raise ValueError(
+            f"Agent '{agent_name}' is not a created profile"
+        )
     from orchestrator.core import LLMClient, ToolExecutor
     llm = LLMClient()
     executor = ToolExecutor()
@@ -71,20 +73,15 @@ class StartupManager:
                     except Exception as e:
                         logger.error("Failed to update daily tasks last run date: %s", e)
 
-                    from orchestrator.background import get_runner
-                    runner = get_runner()
                     if isinstance(daily_tasks, dict):
                         for task_name, task_data in daily_tasks.items():
                             if task_name.startswith("_"):
                                 continue
                             task_query = task_data.get("value") if isinstance(task_data, dict) else task_data
                             if task_query:
-                                runner.submit(
-                                    run_agent_task,
-                                    "manager",
-                                    task_query,
-                                    label=task_name,
-                                    tool_name="manager_agent"
+                                logger.info(
+                                    "Daily task '%s' requires a user-created agent profile",
+                                    task_name,
                                 )
                     elif isinstance(daily_tasks, list):
                         for item in daily_tasks:
@@ -94,12 +91,9 @@ class StartupManager:
                                     continue
                                 task_query = item.get("description", "")
                                 if task_query:
-                                    runner.submit(
-                                        run_agent_task,
-                                        "manager",
-                                        task_query,
-                                        label=task_name,
-                                        tool_name="manager_agent"
+                                    logger.info(
+                                        "Daily task '%s' requires a user-created agent profile",
+                                        task_name,
                                     )
 
             # 3. Preparing briefing using the rich startup_briefing composer

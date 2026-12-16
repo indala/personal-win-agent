@@ -69,7 +69,7 @@ def test_gateway_search_describe_and_list_agents():
     assert "librarian" not in agent_names
     assert "manager" not in agent_names
     assert "tool_manager" not in agent_names
-    assert {"researcher", "coding", "desktop"}.issubset(agent_names)
+    assert agent_names == set()
 
 
 def test_stateless_agent_mode_blocks_memory_and_mcp(monkeypatch):
@@ -110,11 +110,11 @@ def test_stateless_agent_mode_blocks_memory_and_mcp(monkeypatch):
     assert called["record"] is False
 
 
-def test_run_agent_stateless_rejects_librarian():
+def test_run_agent_stateless_rejects_unknown_profile():
     from orchestrator.agent_orchestrator import run_agent_stateless
 
-    with pytest.raises(ValueError, match="not available in stateless MCP mode"):
-        run_agent_stateless("librarian", "what do you remember about me?")
+    with pytest.raises(ValueError, match="not a created agent profile"):
+        run_agent_stateless("unknown_reviewer", "review this")
 
 
 def test_tool_orchestrator_filters_mws_raphael_loops():
@@ -169,7 +169,6 @@ def test_mcp_agent_profile_crud_and_cache_invalidation(tmp_path, monkeypatch):
                 "role": "Code Reviewer",
                 "instruction": "Review TypeScript and Python diffs carefully.",
                 "tips": ["Check edge cases", "Keep feedback concise"],
-                "base_agent": "coding",
             },
         )
     )
@@ -232,21 +231,27 @@ def test_run_agent_stateless_uses_cache(tmp_path, monkeypatch):
             return f"result-{calls['n']}"
 
     monkeypatch.setattr("orchestrator.agent_models.create_agent_llm", lambda *_a, **_kw: object())
+    from orchestrator.mcp_agent_profiles import create_profile
+    create_profile(
+        name="cache_reviewer",
+        role="Reviewer",
+        instruction="Review cached tasks.",
+    )
     monkeypatch.setitem(
         __import__("agents")._AGENT_REGISTRY,
-        "coding",
+        "cache_reviewer",
         _FakeAgent(),
     )
 
     # Default is opt-in (use_cache=False): each call executes fresh
-    d1 = run_agent_stateless("coding", "check cache")
-    d2 = run_agent_stateless("coding", "check cache")
+    d1 = run_agent_stateless("cache_reviewer", "check cache")
+    d2 = run_agent_stateless("cache_reviewer", "check cache")
     assert d1 == "result-1"
     assert d2 == "result-2"
 
     # Explicit opt-in (use_cache=True): second call reuses cached result
-    r1 = run_agent_stateless("coding", "check cache", use_cache=True)
-    r2 = run_agent_stateless("coding", "check cache", use_cache=True)
+    r1 = run_agent_stateless("cache_reviewer", "check cache", use_cache=True)
+    r2 = run_agent_stateless("cache_reviewer", "check cache", use_cache=True)
     assert r1 == "result-3"
     assert r2 == "result-3"
     assert calls["n"] == 3
@@ -327,14 +332,6 @@ def test_profile_storage_preserves_corrupt_json_and_validates(tmp_path, monkeypa
     )
 
     monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
-
-    with pytest.raises(ValueError, match="Invalid base_agent"):
-        create_profile(
-            name="bad_base",
-            role="Role",
-            instruction="Instr",
-            base_agent="librarian",
-        )
 
     prof = create_profile(
         name="valid_prof",
