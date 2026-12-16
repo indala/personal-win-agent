@@ -81,7 +81,11 @@ def test_query_json(tmp_path: Path):
     assert "19.0.0" in res
 
     res2 = dev_tools.query_json(str(json_file), "servers[0].url")
-    assert "https://api.dev.com" in res2
+    from urllib.parse import urlparse
+
+    parsed_url = urlparse(json.loads(res2))
+    assert parsed_url.scheme == "https"
+    assert parsed_url.netloc == "api.dev.com"
 
 
 def test_scan_secrets(tmp_path: Path):
