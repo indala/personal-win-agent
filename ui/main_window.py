@@ -13,6 +13,7 @@ from .system_metrics import SystemMonitor
 from .file_drop_zone import FileDropZone
 from .settings_dialog import SettingsDialog
 from .hotkey_dialog import HotkeyDialog
+import config
 
 
 class TaskBadge(QWidget):
@@ -192,7 +193,12 @@ class MetricBar(QWidget):
         self.val_label.setAlignment(Qt.AlignmentFlag.AlignRight)
         layout.addWidget(self.val_label)
 
-    def set_value(self, value: float):
+    def set_value(self, value: float | None):
+        if value is None:
+            self._value = 0.0
+            self.bar.setValue(0)
+            self.val_label.setText("N/A")
+            return
         self._value = value
         self.bar.setValue(int(value))
         self.val_label.setText(f"{int(value)}%")
@@ -558,7 +564,10 @@ class MainWindow(QMainWindow):
         # ── System monitor (thread-safe via signal) ──
         self.metrics_signal.connect(self._on_metrics)
         self.audio_signal.connect(self._on_audio_metrics)
-        self.monitor = SystemMonitor()
+        self.monitor = SystemMonitor(
+            interval_ms=getattr(config, "SYSTEM_METRICS_INTERVAL_MS", 1500),
+            slow_interval_ms=getattr(config, "SYSTEM_METRICS_SLOW_INTERVAL_MS", 10000),
+        )
         self.monitor.set_callback(lambda cpu, mem, net, gpu, temp:
                                   self.metrics_signal.emit(cpu, mem, net, gpu, temp))
         self.monitor.set_audio_callback(lambda spk_vol, spk_muted:
@@ -590,7 +599,9 @@ class MainWindow(QMainWindow):
         self.mem_bar.set_value(mem)
         self.net_bar.set_value(min(100, net / 10))     # scale network KB/s → %
         self.gpu_bar.set_value(gpu)
-        self.temp_bar.set_value(min(100, temp / 1.2))  # scale temp → %
+        self.temp_bar.set_value(
+            None if temp is None else min(100, temp / 1.2)
+        )  # unavailable sensor stays N/A
 
     def _on_audio_metrics(self, spk_vol: int, spk_muted: bool):
         self.set_audio_state(self._curr_mic_vol, spk_vol, spk_muted)

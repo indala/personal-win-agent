@@ -213,6 +213,20 @@ class GatedDetector:
         self._thread: threading.Thread | None = None
         self._engine: VadEngine | None = None
 
+        self._diagnostics_enabled = bool(
+            getattr(config, "VOICE_DIAGNOSTICS_ENABLED", False)
+        )
+        self._callback_duration_ms_total = 0.0
+        self._callback_count = 0
+        self._callback_duration_ms_max = 0.0
+        self._vad_duration_ms_total = 0.0
+        self._vad_count = 0
+        self._vad_duration_ms_max = 0.0
+        self._queue_drops = 0
+        self._queue_depth_max = 0
+        self._speech_onset_mono: float | None = None
+        self._speech_onset_to_transcript_ms: float | None = None
+
         # State machine (mutated only on the worker thread)
         self.wake_handled = False
         self._wake_required = False
@@ -265,6 +279,43 @@ class GatedDetector:
     def set_state_callback(self, cb):
         self._state_callback = cb
 
+    def get_diagnostics(self) -> dict:
+        """Return opt-in low-overhead voice pipeline counters."""
+        callback_avg = (
+            self._callback_duration_ms_total / self._callback_count
+            if self._callback_count
+            else 0.0
+        )
+        vad_avg = (
+            self._vad_duration_ms_total / self._vad_count
+            if self._vad_count
+            else 0.0
+        )
+        return {
+            "enabled": self._diagnostics_enabled,
+            "callback_count": self._callback_count,
+            "callback_duration_ms_avg": callback_avg,
+            "callback_duration_ms_max": self._callback_duration_ms_max,
+            "vad_count": self._vad_count,
+            "vad_duration_ms_avg": vad_avg,
+            "vad_duration_ms_max": self._vad_duration_ms_max,
+            "queue_depth_max": self._queue_depth_max,
+            "queue_drops": self._queue_drops,
+            "speech_onset_to_transcript_ms": self._speech_onset_to_transcript_ms,
+        }
+
+    def reset_diagnostics(self) -> None:
+        self._callback_duration_ms_total = 0.0
+        self._callback_count = 0
+        self._callback_duration_ms_max = 0.0
+        self._vad_duration_ms_total = 0.0
+        self._vad_count = 0
+        self._vad_duration_ms_max = 0.0
+        self._queue_drops = 0
+        self._queue_depth_max = 0
+        self._speech_onset_mono = None
+        self._speech_onset_to_transcript_ms = None
+
     def start(self) -> bool:
         if not self._batch_backends:
             logger.warning("VAD gate: no batch STT backend available — not starting")
@@ -273,6 +324,24 @@ class GatedDetector:
         import sounddevice as sd  # local import keeps module import light
 
         try:
+            try:
+                default_hostapi = getattr(
+                    getattr(sd, "default", None),
+                    "hostapi",
+                    None,
+                )
+                hostapi_info = (
+                    sd.query_hostapis(default_hostapi)
+                    if default_hostapi is not None
+                    else None
+                )
+                if hostapi_info:
+                    logger.info(
+                        "VAD gate PortAudio host API: %s",
+                        hostapi_info.get("name", "unknown"),
+                    )
+            except Exception as e:
+                logger.debug("Could not inspect sounddevice host API: %s", e)
             devices = sd.query_devices()
             has_input = any(
                 d.get("max_input_channels", 0) > 0 for d in devices if isinstance(d, dict)
@@ -348,6 +417,7 @@ class GatedDetector:
         self._emit_state("SLEEPING")
 
     def _audio_callback(self, indata, frames, time_info, status):
+        started = time.perf_counter() if self._diagnostics_enabled else 0.0
         if status:
             logger.debug("VAD gate audio status: %s", status)
         try:
@@ -357,8 +427,21 @@ class GatedDetector:
                 gain_multiplier = 10.0 ** (gain_db / 20.0)
                 raw = np.clip(raw * gain_multiplier, -1.0, 1.0)
             self._frame_q.put_nowait(raw)
+            if self._diagnostics_enabled:
+                depth = self._frame_q.qsize()
+                self._queue_depth_max = max(self._queue_depth_max, depth)
         except queue.Full:
-            pass  # drop audio rather than block the PortAudio thread
+            if self._diagnostics_enabled:
+                self._queue_drops += 1
+        finally:
+            if self._diagnostics_enabled:
+                elapsed = (time.perf_counter() - started) * 1000.0
+                self._callback_duration_ms_total += elapsed
+                self._callback_count += 1
+                self._callback_duration_ms_max = max(
+                    self._callback_duration_ms_max,
+                    elapsed,
+                )
 
     def _worker(self):
         try:
@@ -369,7 +452,20 @@ class GatedDetector:
                     self._tick_timeouts()
                     continue
                 try:
+                    vad_started = (
+                        time.perf_counter()
+                        if self._diagnostics_enabled
+                        else 0.0
+                    )
                     speech = self._engine.is_speech(chunk)  # type: ignore[union-attr]
+                    if self._diagnostics_enabled:
+                        elapsed = (time.perf_counter() - vad_started) * 1000.0
+                        self._vad_duration_ms_total += elapsed
+                        self._vad_count += 1
+                        self._vad_duration_ms_max = max(
+                            self._vad_duration_ms_max,
+                            elapsed,
+                        )
                 except Exception as e:
                     logger.debug("VAD gate engine error: %s", e)
                     speech = False
@@ -399,6 +495,8 @@ class GatedDetector:
             self._silence = 0
             if not self._in_speech:
                 self._in_speech = True
+                if self._diagnostics_enabled and self._speech_onset_mono is None:
+                    self._speech_onset_mono = time.perf_counter()
                 if not self._wake_required or self._armed:
                     self._emit_state("LISTENING")
             self._buf.append(chunk)
@@ -409,6 +507,7 @@ class GatedDetector:
                 self._silence += 1
                 if self._silence >= self._tail_frames:
                     was_command = self._finalize_utterance()
+                    self._speech_onset_mono = None
                     self._buf = []
                     self._in_speech = False
                     self._silence = 0
@@ -448,6 +547,7 @@ class GatedDetector:
             # HUD lights up while the wake probe is being transcribed
             self._emit_state("LISTENING")
             text = self._transcribe(audio)
+            self._record_transcript_latency()
             matched, word = self._match_wake(text)
             if not matched:
                 self._emit_state("SLEEPING")  # not a wake word — back to sleep
@@ -469,6 +569,7 @@ class GatedDetector:
 
         # Armed or always-listening — this is a command utterance
         text = self._transcribe(audio)
+        self._record_transcript_latency()
         if text and text.strip():
             logger.debug('VAD gate transcript: "%s"', text[:80])
             if self._is_dismissal(text):
@@ -482,9 +583,19 @@ class GatedDetector:
             return True
         return False
 
+    def _record_transcript_latency(self) -> None:
+        if not self._diagnostics_enabled:
+            return
+        if self._speech_onset_mono is not None:
+            elapsed = (time.perf_counter() - self._speech_onset_mono) * 1000.0
+            self._speech_onset_to_transcript_ms = elapsed
+
     def _push(self, text: str):
-        with contextlib.suppress(queue.Full):
+        try:
             self.transcript_queue.put_nowait(text)
+        except queue.Full:
+            if self._diagnostics_enabled:
+                self._queue_drops += 1
 
     def _transcribe(self, audio_f32) -> str:
         if not self._batch_backends:

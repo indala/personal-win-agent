@@ -9,6 +9,7 @@ backends. The GatedDetector state machine is driven directly via
 
 import numpy as np
 import pytest
+import queue
 from pathlib import Path
 
 import config
@@ -235,3 +236,41 @@ def test_strip_wake_removes_leading_wake_word():
     d = make_detector(False)
     assert d._strip_wake("Hey Raphael open notepad", "hey raphael") == "open notepad"
     assert d._strip_wake("raphael stop", "raphael") == "stop"
+
+
+def test_voice_callback_is_nonblocking_and_counts_drops(monkeypatch):
+    monkeypatch.setattr(config, "VOICE_DIAGNOSTICS_ENABLED", True)
+    d = make_detector(wake_required=False)
+    d._frame_q = queue.Queue(maxsize=1)
+    d._frame_q.put(np.zeros(BLOCK, dtype=np.float32))
+
+    d._audio_callback(
+        np.full((BLOCK, 1), 0.1, dtype=np.float32),
+        BLOCK,
+        None,
+        None,
+    )
+
+    diagnostics = d.get_diagnostics()
+    assert diagnostics["enabled"] is True
+    assert diagnostics["callback_count"] == 1
+    assert diagnostics["queue_drops"] == 1
+    assert diagnostics["callback_duration_ms_max"] >= 0.0
+
+
+def test_voice_diagnostics_can_be_disabled(monkeypatch):
+    monkeypatch.setattr(config, "VOICE_DIAGNOSTICS_ENABLED", False)
+    d = make_detector(wake_required=False)
+    d._frame_q = queue.Queue(maxsize=1)
+
+    d._audio_callback(
+        np.full((BLOCK, 1), 0.1, dtype=np.float32),
+        BLOCK,
+        None,
+        None,
+    )
+
+    diagnostics = d.get_diagnostics()
+    assert diagnostics["enabled"] is False
+    assert diagnostics["callback_count"] == 0
+    assert diagnostics["queue_drops"] == 0

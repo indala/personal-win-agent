@@ -13,6 +13,7 @@ from PyQt6.QtGui import (QBrush, QColor, QConicalGradient, QFont,
                          QRadialGradient)
 from PyQt6.QtWidgets import QWidget
 import contextlib
+import config
 
 
 # ── Color palette ──────────────────────────────────────────────────────
@@ -38,6 +39,24 @@ _STATE_COLORS = {
     "IDLE":         QColor("#336677"),
     "CHAT":         QColor("#8888ff"),
 }
+
+
+ACTIVE_ANIMATION_STATES = {
+    "INITIALISING",
+    "LISTENING",
+    "SPEECHING",
+    "THINKING",
+    "SPEAKING",
+    "CHAT",
+}
+
+
+def desired_animation_interval_ms(state: str, visible: bool) -> int | None:
+    if not visible:
+        return None
+    if state in ACTIVE_ANIMATION_STATES:
+        return 16
+    return getattr(config, "HUD_IDLE_TIMER_MS", 250)
 
 
 class HudCanvas(QWidget):
@@ -73,7 +92,7 @@ class HudCanvas(QWidget):
         # ── Timers ──
         self._anim_timer = QTimer(self)
         self._anim_timer.timeout.connect(self._step)
-        self._anim_timer.start(16)  # ~60fps
+        self._sync_animation_timer()
 
         # Spawn particles
         self._spawn_particles(20)
@@ -109,15 +128,41 @@ class HudCanvas(QWidget):
 
     def _set_state(self, state: str):
         self._state = state
+        self._sync_animation_timer()
 
     def _set_muted(self, muted: bool):
         self._muted = muted
 
     def _set_mic_available(self, available: bool):
         self._mic_available = available
+        self.update()
 
     def _set_transcription(self, text: str):
         self._transcription = text
+        self.update()
+
+    def _sync_animation_timer(self) -> None:
+        interval = desired_animation_interval_ms(self._state, self.isVisible())
+        if interval is None:
+            if self._anim_timer.isActive():
+                self._anim_timer.stop()
+            return
+        if interval == 16:
+            if not self._anim_timer.isActive() or self._anim_timer.interval() != 16:
+                self._anim_timer.start(16)
+        elif interval == 250:
+            if not self._anim_timer.isActive():
+                self._anim_timer.start(250)
+            elif self._anim_timer.interval() != 250:
+                self._anim_timer.setInterval(250)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._sync_animation_timer()
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        self._sync_animation_timer()
 
     def color(self) -> QColor:
         if not self._mic_available:
