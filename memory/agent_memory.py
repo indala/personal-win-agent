@@ -18,6 +18,7 @@ Data flow:
 
 import json
 import logging
+import re
 import threading
 import time as _time
 from datetime import datetime
@@ -33,6 +34,15 @@ _CONSOLIDATION_THRESHOLD = 30  # auto-consolidate after this many NEW interactio
 _CONSOLIDATION_COOLDOWN_SECONDS = 600.0  # minimum 10 minutes between consolidation runs
 _consolidation_lock = threading.Lock()
 _last_consolidation_time: float = 0.0
+_context_cache: dict[tuple[str, str, int], tuple[float, str]] = {}
+_CONTEXT_CACHE_TTL_SECONDS = 30.0
+_STOPWORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "but", "by", "can", "did", "do",
+    "does", "for", "from", "had", "has", "have", "in", "is", "it", "its", "me",
+    "of", "on", "or", "our", "please", "that", "the", "their", "then", "there",
+    "these", "this", "to", "was", "we", "were", "what", "when", "where", "which",
+    "with", "you", "your",
+}
 
 
 # ──────────────────────────────────────────────
@@ -56,6 +66,8 @@ def _load() -> dict:
 
 def _save(data: dict):
     """Atomically save agent memory to disk."""
+    global _context_cache
+    _context_cache = {}
     AGENT_MEMORY_PATH.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = AGENT_MEMORY_PATH.with_suffix(".tmp")
     tmp_path.write_text(
@@ -113,39 +125,114 @@ def _extract_json(text: str):
 
 
 def get_context(agent_name: str, query: str) -> str:
-    """
-    Get relevant evolved context for an agent facing a query.
+    """Select relevant evolved context locally without an LLM call."""
+    now = _time.monotonic()
+    mtime = (
+        AGENT_MEMORY_PATH.stat().st_mtime_ns
+        if AGENT_MEMORY_PATH.exists()
+        else 0
+    )
+    normalized_query = " ".join(
+        re.findall(r"[a-z0-9]+", str(query or "").lower())
+    )
+    cache_key = (agent_name, normalized_query, mtime)
+    cached = _context_cache.get(cache_key)
+    if cached and cached[0] > now:
+        return cached[1]
 
-    Uses LLM to select which past rules and corrections apply
-    to the current query. Returns formatted text or empty string.
-    """
     memory = _load()
     agent_data = _ensure_agent(memory, agent_name)
-    corrections = agent_data.get("corrections", [])
-    rules = agent_data.get("rules", [])
+    corrections = agent_data.get("corrections", []) or []
+    rules = agent_data.get("rules", []) or []
 
     if not corrections and not rules:
+        _context_cache[cache_key] = (now + _CONTEXT_CACHE_TTL_SECONDS, "")
         return ""
 
-    prompt = (
-        f"You are the Evolution Engine for the '{agent_name}' agent. "
-        "Select relevant past learnings that apply to the current query.\n\n"
-        f"Known behavioral rules:\n{json.dumps(rules, indent=2)}\n\n"
-        f"Past corrections:\n{json.dumps(corrections, indent=2)}\n\n"
-        f"Current query: '{query}'\n\n"
-        "Output ONLY the rules and corrections relevant to this specific query. "
-        "Format as concise behavioral instructions the agent should follow. "
-        "If nothing is relevant, output 'None'."
+    def item_text(item: object) -> str:
+        if isinstance(item, str):
+            return item.strip()
+        if isinstance(item, dict):
+            for key in ("text", "rule", "correction", "content", "instruction"):
+                value = item.get(key)
+                if isinstance(value, str) and value.strip():
+                    return value.strip()
+            return json.dumps(item, ensure_ascii=False)
+        return str(item).strip()
+
+    def item_tokens(item: object) -> set[str]:
+        text = item_text(item).lower()
+        return {
+            token
+            for token in re.findall(r"[a-z0-9]+", text)
+            if token not in _STOPWORDS
+        }
+
+    def is_active(item: object) -> bool:
+        return not (
+            isinstance(item, dict)
+            and item.get("active", True) is False
+        )
+
+    active_rules = [item for item in rules if is_active(item)]
+    active_corrections = [item for item in corrections if is_active(item)]
+    if not active_rules and not active_corrections:
+        _context_cache[cache_key] = (now + _CONTEXT_CACHE_TTL_SECONDS, "")
+        return ""
+
+    query_tokens = set(
+        token
+        for token in re.findall(r"[a-z0-9]+", normalized_query)
+        if token not in _STOPWORDS
     )
 
-    result = _call_llm(prompt, reason="get_context")
-    if not result or result.strip().lower() == "none":
+    selected: list[str] = []
+    if not query_tokens:
+        selected = [item_text(item) for item in active_rules[-5:][::-1] if item_text(item)]
+    else:
+        scored_rules: list[tuple[int, str]] = []
+        for item in active_rules:
+            text = item_text(item)
+            overlap = len(query_tokens & item_tokens(item))
+            if overlap:
+                scored_rules.append((overlap, text))
+        scored_rules.sort(key=lambda pair: pair[0], reverse=True)
+
+        scored_corrections: list[tuple[int, str]] = []
+        for item in active_corrections:
+            text = item_text(item)
+            overlap = len(query_tokens & item_tokens(item))
+            if overlap:
+                scored_corrections.append((overlap, text))
+        scored_corrections.sort(key=lambda pair: pair[0], reverse=True)
+
+        # Always include only high-quality rule matches, then most recent corrections.
+        for _score, text in scored_rules[:5]:
+            if text not in selected:
+                selected.append(text)
+        for _score, text in scored_corrections[:5]:
+            if text not in selected:
+                selected.append(text)
+
+        if not selected:
+            selected = [
+                item_text(item)
+                for item in active_rules[-3:]
+                if item_text(item)
+            ]
+
+    selected = [text for text in selected if text][:8]
+    if not selected:
+        _context_cache[cache_key] = (now + _CONTEXT_CACHE_TTL_SECONDS, "")
         return ""
 
-    return (
+    result = (
         f"[Agent Evolution Memory — learned behavior for '{agent_name}']\n"
-        f"{result}\n"
+        + "\n".join(f"- {text}" for text in selected)
+        + "\n"
     )
+    _context_cache[cache_key] = (now + _CONTEXT_CACHE_TTL_SECONDS, result)
+    return result
 
 
 def maybe_consolidate():

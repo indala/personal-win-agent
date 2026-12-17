@@ -101,8 +101,16 @@ class _LLMResponse:
 @dataclass
 class RequestBudget:
     """Cap on tokens and total execution time for an orchestrator turn."""
-    max_tokens: int = 4096
-    time_budget_seconds: float = 30.0
+    max_tokens: int = field(
+        default_factory=lambda: getattr(config, "REQUEST_MAX_TOKENS", 16384)
+    )
+    time_budget_seconds: float = field(
+        default_factory=lambda: getattr(
+            config,
+            "REQUEST_TIME_BUDGET_SECONDS",
+            90.0,
+        )
+    )
     start_time: float = field(default_factory=time.time)
 
     def is_exceeded(self, current_tokens: int = 0) -> bool:
@@ -150,6 +158,16 @@ class LLMClient:
         self._build_state(model, fallback_model)
 
         self._auth_failed_backends: set[str] = set()
+        from orchestrator.context.store import ArtifactStore, ExecutionLog
+        from orchestrator.context.metrics import MetricsLogger
+
+        self._artifact_store = ArtifactStore()
+        self._execution_log = ExecutionLog()
+        self._metrics_logger = MetricsLogger()
+        self._request_seq = 0
+        self._failover_from = ""
+        self._failover_reason = ""
+        self._offloaded_artifacts_count = 0
 
     @baseline_timed("routing")
     def _resolve_endpoint(self, name: str):
@@ -325,6 +343,8 @@ class LLMClient:
             return True
         old_backend = self.backend
         self.backend = backend
+        if hasattr(self, "_failover_from") and old_backend != backend:
+            self._failover_from = old_backend
         try:
             from orchestrator.endpoint_registry import get as _get_ep
             ep = _get_ep(backend)
@@ -344,6 +364,97 @@ class LLMClient:
             logger.error("Failed to switch to backend '%s': %s", backend, e)
             self.backend = old_backend
             return False
+
+    def _prepare_messages_for_endpoint(
+        self,
+        canonical_messages: list[dict],
+        *,
+        base_url: str,
+        model: str,
+    ) -> list[dict]:
+        """Render provider-safe messages for one attempt without mutating canonical history."""
+        from orchestrator.context.renderers import render_for_provider
+
+        return render_for_provider(
+            canonical_messages,
+            base_url=base_url,
+            model=model,
+            provider=getattr(self, "backend", ""),
+        )
+
+    def _offload_tool_result(
+        self,
+        content: str,
+        *,
+        tool_name: str,
+        max_chars: int = 4000,
+    ) -> tuple[str, Any]:
+        preview, artifact_ref = self._artifact_store.offload_if_large(
+            content,
+            tool_name=tool_name,
+            max_chars=max_chars,
+        )
+        if artifact_ref is not None:
+            self._offloaded_artifacts_count += 1
+            self._execution_log.append(
+                "artifact_offload",
+                artifact_id=artifact_ref.artifact_id,
+                tool_name=tool_name,
+                byte_size=artifact_ref.byte_size,
+            )
+        return preview, artifact_ref
+
+    def _record_context_metrics(
+        self,
+        canonical_messages: list[dict],
+        response: Any,
+        *,
+        started_at: float,
+        outcome: str,
+    ) -> None:
+        from datetime import datetime, timezone
+        import hashlib
+        import json
+        import uuid
+
+        from orchestrator.context.metrics import ContextMetricsRecord
+        from orchestrator.context.renderers import extract_usage_metrics
+
+        usage = extract_usage_metrics(
+            response,
+            provider=getattr(self, "backend", ""),
+            model=str(getattr(self, "model", "")),
+        )
+        text = json.dumps(canonical_messages, ensure_ascii=False, default=str)
+        static_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        self._request_seq += 1
+        record = ContextMetricsRecord(
+            request_id=str(uuid.uuid4()),
+            timestamp=datetime.now(timezone.utc).isoformat(),
+            provider=str(getattr(self, "backend", "")),
+            model=str(getattr(self, "model", "")),
+            input_tokens=usage["input_tokens"],
+            cached_input_tokens=usage["cached_input_tokens"],
+            cache_write_tokens=usage["cache_write_tokens"],
+            output_tokens=usage["output_tokens"],
+            estimated_context_tokens=max(1, len(text) // 4),
+            static_prefix_hash=static_hash,
+            checkpoint_version=getattr(self, "_checkpoint_version", 0),
+            compaction_tier="",
+            offloaded_artifacts_count=getattr(self, "_offloaded_artifacts_count", 0),
+            latency_ms=max(0.0, (time.time() - started_at) * 1000.0),
+            failover_from=getattr(self, "_failover_from", ""),
+            failover_to=(
+                str(getattr(self, "backend", ""))
+                if getattr(self, "_failover_from", "")
+                else ""
+            ),
+            failover_reason=getattr(self, "_failover_reason", ""),
+            outcome=outcome,
+        )
+        self._metrics_logger.log(record)
+        self._failover_from = ""
+        self._failover_reason = ""
 
     def warmup_kv_cache(self, system_prompt: str = ""):
         """Warm up the KV cache for local LLMs to reduce first-token latency.
@@ -442,6 +553,7 @@ class LLMClient:
                     use_vision_model=use_vision_model, exclude={self.backend}
                 )
                 if next_ep and self._switch_backend(next_ep):
+                    self._failover_reason = "rate_limit"
                     logger.info(
                         "Active endpoint rate-limited; routed to priority endpoint '%s'",
                         next_ep,
@@ -458,16 +570,15 @@ class LLMClient:
         backend_label = f"{self.backend}/{kwargs['model']}"
         log_event("LLM Call", f"reason={reason} {backend_label}")
 
-        # Inject Anthropic prompt-cache breakpoints when enabled
-        from orchestrator.prompt_caching import build_prompt_cache_plan
-        _ep_base_url = getattr(self._ep, "base_url", "")
-        _cached_messages = build_prompt_cache_plan(
-            kwargs["messages"], base_url=_ep_base_url, model=str(kwargs["model"])
+        canonical_messages = messages
+        kwargs["messages"] = self._prepare_messages_for_endpoint(
+            canonical_messages,
+            base_url=getattr(self._ep, "base_url", ""),
+            model=str(kwargs["model"]),
         )
-        if _cached_messages is not kwargs["messages"]:
-            kwargs["messages"] = _cached_messages
 
         last_error = ""
+        started_at = time.time()
         rate_limited_primary = False
         # Try primary backend with retries
         for attempt in range(3):
@@ -490,6 +601,27 @@ class LLMClient:
                 # Scrub memory context tags from content
                 if msg.content:
                     msg.content = scrub_text(msg.content)
+                self._execution_log.append(
+                    "assistant",
+                    content=msg.content,
+                )
+                if getattr(msg, "tool_calls", None):
+                    for tool_call in msg.tool_calls:
+                        self._execution_log.append(
+                            "tool_call",
+                            tool_call_id=getattr(tool_call, "id", ""),
+                            tool_name=getattr(
+                                getattr(tool_call, "function", None),
+                                "name",
+                                "",
+                            ),
+                        )
+                self._record_context_metrics(
+                    canonical_messages,
+                    response,
+                    started_at=started_at,
+                    outcome="success",
+                )
                 return msg  # type: ignore[return-value]
             except Exception as e:
                 last_error = str(e)
@@ -499,6 +631,7 @@ class LLMClient:
                     self._auth_failed_backends.add(self.backend)
                 is_rl, retry_after = self._is_rate_limit_error(e)
                 if is_rl:
+                    self._failover_reason = "rate_limit"
                     rate_limited_primary = True
                     if MODEL_STATE_TRACKING_ENABLED and self.backend:
                         get_model_state_manager().record_rate_limit(self.backend, retry_after)
@@ -544,6 +677,11 @@ class LLMClient:
                 if not fallback_m:
                     continue
                 kwargs["model"] = fallback_m
+                kwargs["messages"] = self._prepare_messages_for_endpoint(
+                    canonical_messages,
+                    base_url=getattr(self._ep, "base_url", ""),
+                    model=str(kwargs["model"]),
+                )
                 logger.warning("%s unavailable — falling back to model %s/%s (reason=%s)",
                                self.backend, self.backend, fallback_m, reason)
                 for attempt in range(2):
@@ -557,6 +695,12 @@ class LLMClient:
                         logger.info("Fallback model '%s' succeeded (reason=%s)", fallback_m, reason)
                         from orchestrator.token_tracker import get_tracker
                         get_tracker().record(response, backend=self.backend, model=str(kwargs["model"]), reason=reason)
+                        self._record_context_metrics(
+                            canonical_messages,
+                            response,
+                            started_at=started_at,
+                            outcome="success",
+                        )
                         return msg  # type: ignore[return-value]
                     except Exception as e:
                         last_error = str(e)
@@ -586,8 +730,14 @@ class LLMClient:
             for fb in available:
                 if not self._switch_backend(fb):
                     continue
+                self._failover_reason = "provider_error"
                 # Update kwargs model for new backend
                 kwargs["model"] = self.vision_model if use_vision_model else self.model
+                kwargs["messages"] = self._prepare_messages_for_endpoint(
+                    canonical_messages,
+                    base_url=getattr(self._ep, "base_url", ""),
+                    model=str(kwargs["model"]),
+                )
                 logger.warning("%s unavailable → falling back to %s/%s (reason=%s)",
                                self.backend, self.backend, kwargs["model"], reason)
                 for attempt in range(2):
@@ -603,6 +753,12 @@ class LLMClient:
                         get_tracker().record(response, backend=fb, model=str(kwargs["model"]), reason=reason)
                         if MODEL_STATE_TRACKING_ENABLED and self.backend and kwargs["model"]:
                             get_model_state_manager().record_success(self.backend, str(kwargs["model"]))
+                        self._record_context_metrics(
+                            canonical_messages,
+                            response,
+                            started_at=started_at,
+                            outcome="success",
+                        )
                         return msg  # type: ignore[return-value]
                     except Exception as e:
                         last_error = str(e)
@@ -654,6 +810,12 @@ class LLMClient:
         error_msg = format_error_for_user(classified)
         if config.DEBUG:
             logger.debug("Classified error: %s", error_msg)
+        self._record_context_metrics(
+            canonical_messages,
+            None,
+            started_at=started_at,
+            outcome="error",
+        )
         return _LLMResponse(content=error_msg)  # type: ignore[return-value]
 
     def _accumulate_streaming_tool_calls(self, acc: dict, delta_tool_calls) -> dict:
@@ -693,28 +855,31 @@ class LLMClient:
                 use_vision_model=use_vision_model, exclude={self.backend}
             )
             if next_ep and self._switch_backend(next_ep):
+                self._failover_reason = "rate_limit"
                 logger.info("Stream: active endpoint rate-limited; routed to '%s'", next_ep)
 
         kwargs = {
             "model": self.vision_model if use_vision_model else self.model,
             "messages": messages,
             "stream": True,
+            # Usage is disabled to preserve compatibility with providers that reject
+            # stream_options; this also avoids claiming cache usage telemetry as
+            # available when the provider does not return it.
             "stream_options": {"include_usage": False},
         }
         if tools:
             kwargs["tools"] = tools
             kwargs["tool_choice"] = "auto"
 
-        # Inject Anthropic prompt-cache breakpoints when enabled
-        from orchestrator.prompt_caching import build_prompt_cache_plan
-        _ep_base_url = getattr(self._ep, "base_url", "")
-        _cached_messages = build_prompt_cache_plan(
-            kwargs["messages"], base_url=_ep_base_url, model=str(kwargs["model"])
+        canonical_messages = messages
+        kwargs["messages"] = self._prepare_messages_for_endpoint(
+            canonical_messages,
+            base_url=getattr(self._ep, "base_url", ""),
+            model=str(kwargs["model"]),
         )
-        if _cached_messages is not kwargs["messages"]:
-            kwargs["messages"] = _cached_messages
 
         last_error = ""
+        started_at = time.time()
         for attempt in range(3):
             try:
                 if config.DEBUG:
@@ -765,6 +930,12 @@ class LLMClient:
                         if data["id"] and data["function"]["name"]
                     ]
 
+                self._record_context_metrics(
+                    canonical_messages,
+                    None,
+                    started_at=started_at,
+                    outcome="success",
+                )
                 return msg  # type: ignore[return-value]
 
             except Exception as e:
@@ -774,6 +945,7 @@ class LLMClient:
                     self._auth_failed_backends.add(self.backend)
                 is_rl, retry_after = self._is_rate_limit_error(e)
                 if is_rl:
+                    self._failover_reason = "rate_limit"
                     if MODEL_STATE_TRACKING_ENABLED and self.backend:
                         get_model_state_manager().record_rate_limit(self.backend, retry_after)
                     next_ep = self._pick_next_available_endpoint(
@@ -781,6 +953,11 @@ class LLMClient:
                     )
                     if next_ep and self._switch_backend(next_ep):
                         kwargs["model"] = self.vision_model if use_vision_model else self.model
+                        kwargs["messages"] = self._prepare_messages_for_endpoint(
+                            canonical_messages,
+                            base_url=getattr(self._ep, "base_url", ""),
+                            model=str(kwargs["model"]),
+                        )
                         logger.warning(
                             "Stream endpoint rate-limited; immediately switched to priority endpoint '%s'",
                             next_ep,
@@ -884,10 +1061,21 @@ class LLMClient:
 
                 # Append in original order
                 for tool_call in response.tool_calls:
+                    raw_result = _tool_results.get(tool_call.id, "Error: tool result missing")
+                    result_preview, _ref = self._offload_tool_result(
+                        raw_result,
+                        tool_name=tool_call.function.name,
+                    )
+                    self._execution_log.append(
+                        "tool_result",
+                        tool_call_id=tool_call.id,
+                        tool_name=tool_call.function.name,
+                        content=result_preview,
+                    )
                     msgs.append({
                         "role": "tool",
                         "tool_call_id": tool_call.id,
-                        "content": _tool_results.get(tool_call.id, "Error: tool result missing"),
+                        "content": result_preview,
                     })
 
                 # Guard: halt repeated failures of the same tool across rounds
@@ -1099,18 +1287,60 @@ class ToolExecutor:
     def __init__(
         self,
         confirmation_provider: Callable[[ConfirmationRequest], bool] | None = None,
+        trusted_catalog: dict[str, dict] | None = None,
     ):
         from orchestrator.tools import get_tool_map
         self.tool_map = get_tool_map()
         self._mcp_generation = get_mcp_generation()
+        self._trusted_catalog_override = trusted_catalog
+        self._trusted_catalog = (
+            trusted_catalog if trusted_catalog is not None
+            else self._build_live_trusted_catalog()
+        )
         # Resolves confirm_required decisions. None => auto-deny (headless/tests).
         self.confirmation_provider = confirmation_provider
+
+    def _build_live_trusted_catalog(self) -> dict[str, dict]:
+        """Build a trusted catalog from active MCP/local tool schemas."""
+        catalog: dict[str, dict] = {}
+        try:
+            from orchestrator.tools import get_tool_schemas
+
+            for schema in get_tool_schemas():
+                function = schema.get("function", {})
+                name = str(function.get("name", "")).strip()
+                description = str(function.get("description", "") or "")
+                if not name:
+                    continue
+                if name.startswith("mcp_"):
+                    rest = name[4:]
+                    parts = rest.split("_", 1)
+                    server = parts[0] if parts else "mcp"
+                    underlying = parts[1] if len(parts) > 1 else rest
+                    catalog[(server, underlying)] = {
+                        "server": server,
+                        "canonical_name": underlying,
+                        "description": description,
+                        "operation": "read" if "read" in description.lower() or "search" in description.lower() or "list" in description.lower() else "",
+                    }
+                else:
+                    catalog[("local", name)] = {
+                        "server": "local",
+                        "canonical_name": name,
+                        "description": description,
+                        "operation": "",
+                    }
+        except Exception:
+            return {}
+        return catalog
 
     def refresh_tool_map(self) -> None:
         """Refresh the cached tool map if MCP discovery has updated."""
         from orchestrator.tools import get_tool_map
         self.tool_map = get_tool_map()
         self._mcp_generation = get_mcp_generation()
+        if self._trusted_catalog_override is None:
+            self._trusted_catalog = self._build_live_trusted_catalog()
 
     @classmethod
     def observe_tool(cls, name: str, elapsed_ms: float) -> None:
@@ -1301,7 +1531,12 @@ class ToolExecutor:
             )
             return f"Error: Unknown tool '{tool_name}'"
 
-        decision = evaluate_tool_call(tool_name, args, tool_kind=tool_kind)
+        decision = evaluate_tool_call(
+            tool_name,
+            args,
+            tool_kind=tool_kind,
+            trusted_catalog=self._trusted_catalog,
+        )
         if not decision.allowed:
             granted = False
             if decision.requires_confirmation and self.confirmation_provider is not None:
@@ -1547,6 +1782,38 @@ class RaphaelOrchestrator:
         self._context_engine = engine
         logger.info("Context engine set to %s", type(engine).__name__)
 
+    def _offload_context_tool_result(
+        self,
+        content: str,
+        *,
+        tool_name: str,
+    ) -> tuple[str, Any]:
+        """Offload through the active context engine with a safe compatibility fallback."""
+        store = getattr(self._context_engine, "_artifact_store", None)
+        if store is None:
+            from orchestrator.context.store import ArtifactStore
+            store = ArtifactStore()
+        preview, artifact_ref = store.offload_if_large(
+            content,
+            tool_name=tool_name,
+            max_chars=4000,
+        )
+        log = getattr(self._context_engine, "_execution_log", None)
+        if artifact_ref is not None and log is not None:
+            log.append(
+                "tool_result",
+                tool_name=tool_name,
+                artifact_id=artifact_ref.artifact_id,
+                byte_size=artifact_ref.byte_size,
+            )
+        if artifact_ref is not None:
+            try:
+                if hasattr(self.llm, "_offloaded_artifacts_count"):
+                    self.llm._offloaded_artifacts_count += 1
+            except Exception:
+                pass
+        return preview, artifact_ref
+
     @baseline_timed("prompt_build")
     def _get_system_prompt(self, user_query: str = "", task_context: str = "", input_mode: str = "text") -> dict:
         """Dynamically generate the system prompt using SystemPromptBuilder.
@@ -1603,16 +1870,21 @@ class RaphaelOrchestrator:
         # Fetch both in parallel with bounded thread pool (max 2 workers)
         memory_context = ""
         raphael_context = ""
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=2)
         try:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
-                user_mem_future = executor.submit(_fetch_user_memory)
-                raphael_mem_future = executor.submit(_fetch_raphael_memory)
-                memory_context = user_mem_future.result(timeout=5.0)
-                raphael_context = raphael_mem_future.result(timeout=5.0)
+            user_mem_future = executor.submit(_fetch_user_memory)
+            raphael_mem_future = executor.submit(_fetch_raphael_memory)
+            deadline = time.monotonic() + 5.0
+            remaining = max(0.0, deadline - time.monotonic())
+            memory_context = user_mem_future.result(timeout=remaining)
+            remaining = max(0.0, deadline - time.monotonic())
+            raphael_context = raphael_mem_future.result(timeout=remaining)
         except concurrent.futures.TimeoutError:
             logger.warning("Memory context fetch timeout (5s)")
             memory_context = memory_context or ""
             raphael_context = raphael_context or ""
+        finally:
+            executor.shutdown(wait=False, cancel_futures=True)
 
         now = datetime.datetime.now()
         date_str = now.strftime("%A, %B %d, %Y")
@@ -2184,11 +2456,12 @@ class RaphaelOrchestrator:
                         return "(interrupted)"
 
                 # Append results in original order (preserving LLM's intent)
-                from orchestrator.context_compressor import compress_tool_result
-
                 for tool_call in response.tool_calls:
                     result = results.get(tool_call.id, "Error: tool result missing")
-                    result = compress_tool_result(result)
+                    result, _artifact_ref = self._offload_context_tool_result(
+                        result,
+                        tool_name=tool_call.function.name,
+                    )
                     if self._activity_callback:
                         with contextlib.suppress(Exception):
                             self._activity_callback()  # type: ignore[misc]
@@ -2235,7 +2508,14 @@ class RaphaelOrchestrator:
                     self._record_tool_step(_task_id, tc.function.name, args)
                 task_context_str = self._get_task_progress(_task_id)
                 if task_context_str:
-                    messages[0] = self._get_system_prompt(user_input, task_context_str, input_mode=input_mode)
+                    content = str(messages[0].get("content") or "")
+                    marker = "\n=== TASK CONTEXT ===\n"
+                    if marker in content:
+                        content = content.split(marker, 1)[0]
+                    messages[0] = {
+                        **messages[0],
+                        "content": content + marker + task_context_str + "\n",
+                    }
 
                 # ── Check for completed sub-agents ──
                 self._check_sub_agent_results(messages, _task_id)
@@ -2544,10 +2824,11 @@ class RaphaelOrchestrator:
                 # Append results in original order and emit result events
                 for tool_call in response.tool_calls:
                     result = _tool_results.get(tool_call.id, "Error: tool result missing")
-                    truncated = False
-                    if len(result) > config.MAX_TOOL_RESULT_CHARS:
-                        result = result[:config.MAX_TOOL_RESULT_CHARS] + "\n...(truncated)"
-                        truncated = True
+                    result, _artifact_ref = self._offload_context_tool_result(
+                        result,
+                        tool_name=tool_call.function.name,
+                    )
+                    truncated = _artifact_ref is not None
 
                     if self._activity_callback:
                         with contextlib.suppress(Exception):
@@ -2591,7 +2872,14 @@ class RaphaelOrchestrator:
                     self._record_tool_step(_task_id, tc.function.name, args)
                 task_context_str = self._get_task_progress(_task_id)
                 if task_context_str:
-                    messages[0] = self._get_system_prompt(user_input, task_context_str, input_mode=input_mode)
+                    content = str(messages[0].get("content") or "")
+                    marker = "\n=== TASK CONTEXT ===\n"
+                    if marker in content:
+                        content = content.split(marker, 1)[0]
+                    messages[0] = {
+                        **messages[0],
+                        "content": content + marker + task_context_str + "\n",
+                    }
 
                 continue
 
@@ -2667,26 +2955,15 @@ class RaphaelOrchestrator:
         return False
 
     def _compact_history(self) -> None:
-        """Compress old history turns via the active ContextEngine.
-
-        Delegates to self._context_engine.compress() which uses two-phase
-        approach: cheap tool-result pruning first, then LLM summarization
-        with head/tail protection if still over threshold.
-        """
+        """Compress old history only at one context-engine boundary."""
         from orchestrator.context_engine import DefaultContextEngine
         if not isinstance(self._context_engine, DefaultContextEngine):
-            # Custom engine — always delegate
             self.history = self._context_engine.compress(
                 self.history, self.llm, config.MAX_HISTORY
             )
             return
 
-        # DefaultContextEngine: fast-path skip if well under threshold
-        from orchestrator.context_compressor import ContextCompressor
-        _check = ContextCompressor(threshold_percent=0.8, min_history_for_compression=12)
-        if not _check.should_compress(self.history, config.MAX_HISTORY):
-            # Cheap prune only (no LLM call needed)
-            self.history = _check.prune_tool_results_only(self.history)
+        if len(self.history) < 12:
             return
 
         self.history = self._context_engine.compress(

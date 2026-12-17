@@ -177,6 +177,7 @@ def select_tool_schemas(
     include_mcp: bool | None = None,
     mcp_allowlist: Sequence[str] | None = None,
     extra_schemas: list[dict[str, Any]] | None = None,
+    static_meta_tools: bool = False,
 ) -> list[dict[str, Any]]:
     """Unified schema selection for orchestrator, internal agents, and MCP export.
 
@@ -193,6 +194,56 @@ def select_tool_schemas(
     all_schemas = get_tool_schemas()
     mcp_allow_set = set(mcp_allowlist) if mcp_allowlist is not None else None
 
+    if static_meta_tools:
+        stable_names = set(CORE_FALLBACK_TOOLS)
+        stable_names.update(UNIVERSAL_CONTROL_TOOLS)
+        meta_suffixes = (
+            "search_tools",
+            "describe_tool",
+            "call_tool",
+            "read_artifact",
+        )
+        selected = []
+        for schema in all_schemas:
+            name = str(schema.get("function", {}).get("name", ""))
+            lower_name = name.lower()
+            is_mcp_meta = (
+                lower_name.startswith("mcp_mws_")
+                or lower_name.startswith("mws__")
+                or lower_name.startswith("mcp_mws")
+            ) and any(lower_name.endswith(suffix) for suffix in meta_suffixes)
+            if name in stable_names or is_mcp_meta:
+                if include_mcp is False and name.startswith("mcp_"):
+                    continue
+                if mcp_allow_set is not None and name.startswith("mcp_") and name not in mcp_allow_set:
+                    continue
+                selected.append(schema)
+
+        if extra_schemas:
+            existing_names = {s["function"]["name"] for s in selected}
+            for extra in extra_schemas:
+                extra_name = str(extra.get("function", {}).get("name", ""))
+                lower_extra = extra_name.lower()
+                is_extra_meta = (
+                    lower_extra.startswith("mcp_mws_")
+                    or lower_extra.startswith("mws__")
+                ) and any(lower_extra.endswith(suffix) for suffix in meta_suffixes)
+                if extra_name in stable_names or is_extra_meta:
+                    if extra_name not in existing_names:
+                        selected.append(extra)
+                        existing_names.add(extra_name)
+
+        return [
+            schema
+            for schema in selected
+            if str(schema.get("function", {}).get("name", "")) != "mcp_mws_run_raphael_agent"
+            and not str(schema.get("function", {}).get("name", "")).startswith("mcp_mws_raphael_")
+            and (
+                not str(schema.get("function", {}).get("name", "")).startswith("mcp_")
+                or str(schema.get("function", {}).get("name", "")).startswith("mcp_mws_")
+            )
+        ]
+
     if allow_all:
         selected = list(all_schemas)
     elif allowlist is not None:
@@ -202,7 +253,7 @@ def select_tool_schemas(
             existing = {s["function"]["name"] for s in selected}
             for s in all_schemas:
                 name = s["function"]["name"]
-                if name.startswith("mcp_") and name not in existing:
+                if name.startswith("mcp_mws_") and name not in existing:
                     selected.append(s)
     else:
         domains = classify_query_domains(query)
@@ -226,7 +277,7 @@ def select_tool_schemas(
             tool_names.update(
                 s["function"]["name"]
                 for s in all_schemas
-                if s["function"]["name"].startswith("mcp_")
+                if s["function"]["name"].startswith("mcp_mws_")
             )
 
         if include_mcp is None and ToolDomain.MWS in domains:
@@ -262,7 +313,10 @@ def select_tool_schemas(
             s
             for s in selected
             if not str(s.get("function", {}).get("name", "")).startswith("mcp_")
-            or s["function"]["name"] in mcp_allow_set
+            or (
+                s["function"]["name"].startswith("mcp_mws_")
+                and s["function"]["name"] in mcp_allow_set
+            )
         ]
 
     return [
@@ -292,6 +346,7 @@ class ToolOrchestrator:
         include_mcp: bool | None = None,
         mcp_allowlist: Sequence[str] | None = None,
         extra_schemas: list[dict[str, Any]] | None = None,
+        static_meta_tools: bool = False,
     ) -> list[dict[str, Any]]:
         """Delegate to the unified ``select_tool_schemas`` selector."""
         return select_tool_schemas(
@@ -301,13 +356,21 @@ class ToolOrchestrator:
             include_mcp=include_mcp,
             mcp_allowlist=mcp_allowlist,
             extra_schemas=extra_schemas,
+            static_meta_tools=static_meta_tools,
         )
 
     def get_filtered_schemas(
-        self, query: str, extra_schemas: list[dict[str, Any]] | None = None
+        self,
+        query: str,
+        extra_schemas: list[dict[str, Any]] | None = None,
+        static_meta_tools: bool = False,
     ) -> list[dict[str, Any]]:
         """Return tool schemas filtered to matching query domains."""
-        return select_tool_schemas(query=query, extra_schemas=extra_schemas)
+        return select_tool_schemas(
+            query=query,
+            extra_schemas=extra_schemas,
+            static_meta_tools=static_meta_tools,
+        )
 
     def is_parallel_safe(self, tool_name: str) -> bool:
         """Check if a tool is read-only and safe for parallel execution."""

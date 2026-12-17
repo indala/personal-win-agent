@@ -50,13 +50,10 @@ class TestMCPConfigConsolidation:
 
         reg = MCPConnectorRegistry()
         active = {s.name: s for s in reg.get_active_servers()}
-
-        assert "srv_a" in active
-        assert active["srv_a"].cwd == "C:/work"
-        assert "srv_disabled" not in active
-        assert "srv_b" in active
-        assert active["srv_b"].env == {"TOKEN": "x"}
-        assert "filesystem" in active
+        assert "srv_a" not in active
+        assert "srv_b" not in active
+        assert "filesystem" not in active
+        assert "mws" not in active
 
     def test_mcp_servers_as_json_string(self, monkeypatch):
         monkeypatch.setattr(
@@ -69,8 +66,8 @@ class TestMCPConfigConsolidation:
 
         reg = MCPConnectorRegistry()
         active = {s.name: s for s in reg.get_active_servers()}
-        assert list(active.keys()) == ["alpha"]
-        assert active["alpha"].args == ["a.py"]
+        assert "alpha" not in active
+        assert "mws" not in active
 
     def test_mcp_manager_uses_registry(self, monkeypatch):
         monkeypatch.setattr(
@@ -84,10 +81,7 @@ class TestMCPConfigConsolidation:
         mgr = MCPManager()
         mgr.initialize()
         try:
-            assert len(mgr._adapters) == 1
-            adapter = mgr._adapters[0]
-            assert adapter.server_name == "custom"
-            assert adapter._connection._params.cwd == "C:/tmp"
+            assert mgr._adapters == []
         finally:
             mgr.close()
 

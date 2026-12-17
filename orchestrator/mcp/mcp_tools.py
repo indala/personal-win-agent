@@ -137,6 +137,18 @@ class MCPToolAdapter:
             tool_map[prefixed_name] = self._make_executor(target_name)
         return tool_map
 
+    def get_structured_tool_map(self) -> dict[str, Callable]:
+        """Return optional structured executors while get_tool_map stays string-based."""
+        if not self._initialized:
+            self._refresh_tools()
+
+        tool_map = {}
+        for tool in self._tools:
+            prefixed_name = _prefix(self.server_name, tool["name"])
+            target_name = tool["name"]
+            tool_map[prefixed_name] = self._make_structured_executor(target_name)
+        return tool_map
+
     def health(self) -> bool:
         """Check if the underlying server connection is healthy."""
         try:
@@ -207,6 +219,26 @@ class MCPToolAdapter:
         execute.__qualname__ = execute.__name__
         return execute
 
+    def _make_structured_executor(self, tool_name: str) -> Callable:
+        """Create a sync callable that returns a normalized MCP envelope."""
+
+        def execute(**kwargs) -> dict[str, Any]:
+            try:
+                return run_async(
+                    self._connection.call_tool_structured(tool_name, kwargs)
+                )
+            except Exception as e:
+                logger.error("MCP tool %s/%s failed: %s", self.server_name, tool_name, e)
+                return {
+                    "status": "error",
+                    "content": [{"type": "text", "text": f"Error: {e}"}],
+                    "metadata": {"server": self.server_name, "tool": tool_name},
+                }
+
+        execute.__name__ = _prefix(self.server_name, tool_name)
+        execute.__qualname__ = execute.__name__
+        return execute
+
     @staticmethod
     def _adapt_schema(input_schema: dict) -> dict:
         """Ensure the schema has the required OpenAI function-calling format."""
@@ -261,6 +293,12 @@ class MCPManager:
             return
 
         for server_cfg in servers:
+            if server_cfg.name != "mws":
+                logger.warning(
+                    "Ignoring non-MWS MCP server '%s'; foreign servers must be configured inside MWS",
+                    server_cfg.name,
+                )
+                continue
             if not server_cfg.command:
                 logger.warning("MCP server '%s' has no command, skipping", server_cfg.name)
                 continue

@@ -1,8 +1,8 @@
 """
-MCP client connectors for the optional MWS gateway and user-configured servers.
+MCP client connector for the optional MWS gateway.
 
-MWS is auto-discovered when enabled and installed; additional MCP servers are
-configured by the user in Settings.
+Foreign MCP servers are configured inside MWS. Raphael itself does not spawn
+additional inbound MCP child processes.
 """
 
 import importlib.util
@@ -75,19 +75,23 @@ STANDARD_MCP_SERVERS: dict[str, MCPServerConfig] = _installed_mws_connector()
 
 
 class MCPConnectorRegistry:
-    """Single config owner for managing and discovering external MCP connectors."""
+    """Config owner for the single inbound MWS gateway."""
 
     def __init__(self):
         self._servers: dict[str, MCPServerConfig] = _installed_mws_connector()
         self._load_custom_configs()
 
     def _apply_raw_entries(self, raw: object, *, source_name: str) -> int:
-        """Normalize list-of-dicts or dict-of-dicts server configs into ``self._servers``."""
+        """Accept only an optional ``mws`` override and ignore every other entry."""
         if isinstance(raw, str):
             raw = raw.strip()
             if not raw:
                 return 0
-            raw = json.loads(raw)
+            try:
+                raw = json.loads(raw)
+            except json.JSONDecodeError as exc:
+                logger.warning("Failed to parse %s: %s", source_name, exc)
+                return 0
 
         count = 0
         if isinstance(raw, list):
@@ -96,51 +100,60 @@ class MCPConnectorRegistry:
                     logger.warning("Skipping non-mapping %s[%d]", source_name, idx)
                     continue
                 name = str(cfg.get("name", "")).strip() or f"server_{idx}"
-                self._servers[name] = MCPServerConfig(
-                    name=name,
-                    command=str(cfg.get("command", "npx")),
-                    args=list(cfg.get("args", [])),
-                    env=dict(cfg.get("env", {})),
-                    cwd=cfg.get("cwd"),
-                    enabled=bool(cfg.get("enabled", True))
-                    and (name != "mws" or getattr(config, "MWS_MCP_ENABLED", True)),
-                )
+                if name != "mws":
+                    logger.warning(
+                        "%s entry '%s' ignored; configure foreign MCP servers inside MWS",
+                        source_name,
+                        name,
+                    )
+                    continue
+                self._apply_mws_override(cfg)
                 count += 1
         elif isinstance(raw, dict):
             for name, cfg in raw.items():
                 if not isinstance(cfg, dict):
                     logger.warning("Skipping non-mapping %s['%s']", source_name, name)
                     continue
-                self._servers[str(name)] = MCPServerConfig(
-                    name=str(name),
-                    command=str(cfg.get("command", "npx")),
-                    args=list(cfg.get("args", [])),
-                    env=dict(cfg.get("env", {})),
-                    cwd=cfg.get("cwd"),
-                    enabled=bool(cfg.get("enabled", True))
-                    and (str(name) != "mws" or getattr(config, "MWS_MCP_ENABLED", True)),
-                )
+                name = str(name)
+                if name != "mws":
+                    logger.warning(
+                        "%s entry '%s' ignored; configure foreign MCP servers inside MWS",
+                        source_name,
+                        name,
+                    )
+                    continue
+                self._apply_mws_override(cfg)
                 count += 1
         elif raw:
             logger.warning("Unsupported %s type: %s", source_name, type(raw).__name__)
         return count
 
-    def _load_custom_configs(self):
-        """Load user-defined MCP server configs from consolidated ``config.MCP_SERVERS``.
+    def _apply_mws_override(self, cfg: dict) -> None:
+        command = str(cfg.get("command", "")).strip()
+        if not command:
+            logger.warning("Ignoring mws override because it has no command")
+            return
+        self._servers["mws"] = MCPServerConfig(
+            name="mws",
+            command=command,
+            args=list(cfg.get("args", [])),
+            env=dict(cfg.get("env", {})),
+            cwd=cfg.get("cwd"),
+            enabled=bool(cfg.get("enabled", True))
+            and getattr(config, "MWS_MCP_ENABLED", True),
+        )
 
-        Falls back to deprecated ``config.MCP_SERVERS_JSON`` when present.
-        """
+    def _load_custom_configs(self):
+        """Load only an optional explicit ``mws`` override."""
         legacy_json = getattr(config, "MCP_SERVERS_JSON", "")
         if legacy_json:
             logger.warning(
-                "config.MCP_SERVERS_JSON is deprecated; migrate entries to config.MCP_SERVERS"
+                "config.MCP_SERVERS_JSON is deprecated and foreign entries are ignored"
             )
             try:
-                loaded = self._apply_raw_entries(legacy_json, source_name="MCP_SERVERS_JSON")
-                if loaded:
-                    logger.info("Loaded %d legacy MCP_SERVERS_JSON configs", loaded)
+                self._apply_raw_entries(legacy_json, source_name="MCP_SERVERS_JSON")
             except Exception as e:
-                logger.warning("Failed to parse MCP_SERVERS_JSON: %s", e)
+                logger.warning("Failed to parse deprecated MCP_SERVERS_JSON: %s", e)
 
         primary = getattr(config, "MCP_SERVERS", None)
         if primary:
@@ -156,8 +169,14 @@ class MCPConnectorRegistry:
         return [cfg for cfg in self._servers.values() if cfg.enabled]
 
     def register_server(self, config: MCPServerConfig):
-        """Register a new MCP server connector at runtime."""
-        self._servers[config.name] = config
+        """Register only the MWS connector at runtime."""
+        if config.name != "mws":
+            logger.warning(
+                "Ignored MCP server '%s'; only mws is supported",
+                config.name,
+            )
+            return
+        self._servers["mws"] = config
 
     def list_all_servers(self) -> list[dict]:
         """List summary of registered MCP server configurations."""

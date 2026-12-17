@@ -96,17 +96,8 @@ class ContextCompressor:
         self.min_history_for_compression = min_history_for_compression
 
     def prune_tool_results_only(self, history: list[dict]) -> list[dict]:
-        """Compress oversized tool results in history using structured JSON/text compression."""
-        pruned = []
-        for turn in history:
-            if turn.get("role") == "tool" and "content" in turn:
-                content = str(turn.get("content") or "")
-                new_turn = dict(turn)
-                new_turn["content"] = compress_tool_result(content)
-                pruned.append(new_turn)
-            else:
-                pruned.append(turn)
-        return pruned
+        """Compatibility method: selection no longer mutates or prunes history."""
+        return [dict(turn) for turn in history]
 
     def should_compress(self, history: list[dict], max_history: int) -> bool:
         if len(history) < self.min_history_for_compression:
@@ -123,7 +114,16 @@ class ContextCompressor:
         middle = history[self.protect_first_n : -self.protect_last_n]
         tail = history[-self.protect_last_n :]
 
-        summary_text = f"[System Summary: omitted {len(middle)} middle context turns]"
+        summary_text = (
+            "[TaskCheckpoint]\n"
+            f"constraints: []\n"
+            f"completed_steps: [{len(middle)} older turns retained outside the raw tail]\n"
+            f"findings: []\n"
+            f"decisions: []\n"
+            f"failed_attempts: []\n"
+            f"pending_actions: []\n"
+            f"artifact_refs: []"
+        )
         summary_turn = {"role": "system", "content": summary_text}
         return head + [summary_turn] + tail
 

@@ -123,8 +123,11 @@ class DefaultContextEngine(ContextEngine):
         protect_first_n: int = 3,
         min_history_for_compression: int = 12,
         max_history_tokens: int = 8000,
+        artifact_store=None,
+        execution_log=None,
     ):
         from orchestrator.context_compressor import ContextCompressor
+        from orchestrator.context.store import ArtifactStore, ExecutionLog
 
         self._compressor = ContextCompressor(
             threshold_percent=threshold_percent,
@@ -134,6 +137,10 @@ class DefaultContextEngine(ContextEngine):
         )
         self._max_history_tokens = max_history_tokens
         self._turn_count = 0
+        self._artifact_store = artifact_store or ArtifactStore()
+        self._execution_log = execution_log or ExecutionLog()
+        self._checkpoint = None
+        self._checkpoint_version = 0
 
     def select_context(
         self,
@@ -141,45 +148,10 @@ class DefaultContextEngine(ContextEngine):
         history: list[dict],
         max_history: int,
     ) -> list[dict]:
-        """Return history capped to a rough token budget.
-
-        Preserves the most recent turns and the first turn (system context).
-        Cheap enough to run every request — no LLM call needed.
-        """
+        """Return a shallow provider-safe copy without mutating active history."""
         if not history:
-            return history
-
-        # Step 1: prune oversized tool results (free, deterministic)
-        history = self._compressor.prune_tool_results_only(history)
-
-        # Step 2: cap by rough character budget (4 chars ≈ 1 token)
-        char_budget = self._max_history_tokens * 4
-        total_chars = sum(len(str(m.get("content") or "")) for m in history)
-
-        if total_chars <= char_budget:
-            return list(history)
-
-        # Keep first turn (system context) + most recent turns within budget
-        first = history[:1] if history else []
-        rest = history[1:]
-
-        kept: list[dict] = []
-        used = sum(len(str(m.get("content") or "")) for m in first)
-
-        for turn in reversed(rest):
-            turn_chars = len(str(turn.get("content") or ""))
-            if used + turn_chars > char_budget:
-                break
-            kept.insert(0, turn)
-            used += turn_chars
-
-        result = first + kept
-        if len(result) < len(history):
-            logger.debug(
-                "select_context: trimmed %d→%d turns (budget %d chars)",
-                len(history), len(result), char_budget,
-            )
-        return result
+            return []
+        return [dict(turn) for turn in history]
 
     def on_turn_complete(
         self,
@@ -196,15 +168,31 @@ class DefaultContextEngine(ContextEngine):
         llm: LLMClient,
         max_history: int,
     ) -> list[dict]:
-        """Delegate to ContextCompressor (two-phase: prune then LLM summarize)."""
-        # Phase 1: cheap prune
-        history = self._compressor.prune_tool_results_only(history)
+        """Delegate to the one-boundary canonical compactor."""
+        from orchestrator.context.canonical import CanonicalContext
+        from orchestrator.context.compactor import OneBoundaryCompactor, estimate_tokens
 
-        # Phase 2: LLM compression if still over threshold
-        if self._compressor.should_compress(history, max_history):
-            history = self._compressor.compress(history, llm, max_history)
+        if estimate_tokens(history) < int(self._max_history_tokens * 0.70):
+            return [dict(turn) for turn in history]
 
-        return list(history)
+        context = CanonicalContext(
+            system_prompt="",
+            checkpoint=self._checkpoint,
+            messages=[dict(turn) for turn in history],
+            checkpoint_version=self._checkpoint_version,
+        )
+        compactor = OneBoundaryCompactor(threshold=0.70)
+        rebuilt, _metrics = compactor.compact(
+            context,
+            max_input_tokens=self._max_history_tokens,
+            target_floor_ratio=0.50,
+            protect_last_n=min(self._compressor.protect_last_n, 6),
+            llm=llm,
+            artifact_store=self._artifact_store,
+        )
+        self._checkpoint = rebuilt.checkpoint
+        self._checkpoint_version = rebuilt.checkpoint_version
+        return [dict(turn) for turn in rebuilt.messages]
 
 
 # ── Global default engine ─────────────────────────────────────

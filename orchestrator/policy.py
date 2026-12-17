@@ -298,9 +298,22 @@ def evaluate_tool_call(
     args: dict[str, Any] | None = None,
     *,
     tool_kind: str | None = None,
+    trusted_catalog: dict[str, dict[str, Any]] | None = None,
 ) -> PolicyDecision:
     """Classify and evaluate a tool call across native, generated, and MCP tools."""
     args = args or {}
+
+    wrapper_names = {
+        "call_tool",
+        "mcp_mws_call_tool",
+        "mws__call_tool",
+    }
+    if tool_name in wrapper_names or tool_name.endswith("_call_tool"):
+        return evaluate_wrapped_tool_call(
+            tool_name,
+            args,
+            trusted_catalog=trusted_catalog,
+        )
 
     if tool_name == "run_command":
         return _evaluate_command(str(args.get("command", "")))
@@ -328,6 +341,167 @@ def evaluate_tool_call(
             reason,
             requires_confirmation=True,
             tier=tier,
+        )
+
+    return PolicyDecision(True, tier, tier=tier)
+
+
+def evaluate_wrapped_tool_call(
+    wrapper_name: str,
+    args: dict[str, Any],
+    *,
+    trusted_catalog: dict[str, dict[str, Any]] | None = None,
+) -> PolicyDecision:
+    """Resolve and authorize the underlying tool hidden by an MWS call-tool wrapper."""
+    if not isinstance(args, dict):
+        return PolicyDecision(
+            False,
+            "blocked",
+            "wrapped tool arguments must be a JSON object",
+            tier=RISK_HIGH_IMPACT,
+        )
+
+    server = args.get("server")
+    if server is not None:
+        if not isinstance(server, str) or not server.strip():
+            return PolicyDecision(
+                False,
+                "blocked",
+                "wrapped tool server must be a non-empty string",
+                tier=RISK_HIGH_IMPACT,
+            )
+        server = server.strip()
+
+    underlying_name = args.get("name")
+    if underlying_name is None:
+        underlying_name = args.get("tool_name")
+    if not isinstance(underlying_name, str) or not underlying_name.strip():
+        return PolicyDecision(
+            False,
+            "blocked",
+            "wrapped tool name is missing or malformed",
+            tier=RISK_HIGH_IMPACT,
+        )
+    underlying_name = underlying_name.strip()
+
+    unwrapped_args = args.get("arguments")
+    if not isinstance(unwrapped_args, dict):
+        return PolicyDecision(
+            False,
+            "blocked",
+            "wrapped tool arguments must contain a JSON object",
+            tier=RISK_HIGH_IMPACT,
+        )
+
+    if trusted_catalog is None:
+        return PolicyDecision(
+            False,
+            "confirm_required",
+            f"{wrapper_name} requires a trusted live MWS catalog; underlying tool was not authorized",
+            requires_confirmation=True,
+            tier=RISK_HIGH_IMPACT,
+        )
+
+    matches: list[tuple[str, str, dict[str, Any]]] = []
+    for key, metadata in trusted_catalog.items():
+        metadata = metadata if isinstance(metadata, dict) else {}
+        key_server = ""
+        key_name = ""
+        if isinstance(key, tuple) and len(key) >= 2:
+            key_server, key_name = str(key[0]), str(key[1])
+        elif isinstance(key, str):
+            if "/" in key:
+                key_server, key_name = key.split("/", 1)
+            else:
+                key_name = key
+
+        catalog_server = str(metadata.get("server") or metadata.get("server_name") or key_server)
+        catalog_name = str(
+            metadata.get("canonical_name")
+            or metadata.get("name")
+            or key_name
+        )
+        if catalog_name == underlying_name and (server is None or catalog_server == server):
+            matches.append((catalog_server, catalog_name, metadata))
+
+    if not matches:
+        return PolicyDecision(
+            False,
+            "blocked",
+            f"unknown or untrusted MWS tool '{underlying_name}'",
+            tier=RISK_HIGH_IMPACT,
+        )
+    if server is None and len({(entry_server, entry_name) for entry_server, entry_name, _ in matches}) > 1:
+        return PolicyDecision(
+            False,
+            "blocked",
+            f"tool name '{underlying_name}' is ambiguous across MWS servers",
+            tier=RISK_HIGH_IMPACT,
+        )
+
+    _, canonical_name, metadata = matches[0]
+    underlying_name = str(
+        metadata.get("canonical_name")
+        or metadata.get("name")
+        or canonical_name
+    )
+
+    # Model-supplied risk hints are never authorization signals.
+    cleaned_args = dict(unwrapped_args)
+    cleaned_args.pop("risk", None)
+    cleaned_args.pop("read_only", None)
+
+    operation = str(
+        metadata.get("operation")
+        or metadata.get("operation_class")
+        or ""
+    ).strip().lower()
+    trusted_risk = str(
+        metadata.get("risk_tier")
+        or metadata.get("risk")
+        or ""
+    ).strip().lower()
+
+    mutating_operation = (
+        trusted_risk in {RISK_MUTATING, RISK_HIGH_IMPACT}
+        or operation in {
+            "write",
+            "mutate",
+            "mutation",
+            "delete",
+            "destructive",
+            "execute_mutating",
+            "database_mutation",
+            "shell",
+            "terminal",
+        }
+    )
+    trusted_read_operation = (
+        trusted_risk == RISK_READ
+        or operation in {"read", "get", "search", "query", "select", "inspect", "list"}
+    )
+
+    if underlying_name in {"run_command", "execute_command", "terminal_execute"}:
+        return _evaluate_command(str(cleaned_args.get("command", "")))
+
+    tier = get_tool_risk_tier(underlying_name)
+    if (tier == RISK_READ or trusted_read_operation) and not mutating_operation:
+        return PolicyDecision(True, RISK_READ, tier=RISK_READ)
+
+    if mutating_operation or tier in {RISK_MUTATING, RISK_INTERACTIVE, RISK_HIGH_IMPACT}:
+        if cleaned_args.get("confirm") is True:
+            return PolicyDecision(
+                True,
+                RISK_MUTATING,
+                "explicit confirmation provided for underlying tool",
+                tier=RISK_MUTATING,
+            )
+        return PolicyDecision(
+            False,
+            "confirm_required",
+            f"underlying MWS tool '{underlying_name}' may modify state; ask the user to confirm",
+            requires_confirmation=True,
+            tier=tier if tier != RISK_READ else RISK_MUTATING,
         )
 
     return PolicyDecision(True, tier, tier=tier)

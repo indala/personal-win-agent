@@ -150,11 +150,10 @@ MARKETPLACE_SOURCE = "skillexchange"
 MARKETPLACE_AUTO_UPDATE = False
 
 # ── MCP (Model Context Protocol) ──
-# Primary typed list of MCP server configs:
-# [{"name": "...", "command": "...", "args": [...], "env": {...}, "cwd": "...", "enabled": True}]
-# Tools are prefixed "mcp_<server>_<tool>" and auto-registered.
+# Inbound MCP is MWS-only. This typed list may contain only an optional "mws"
+# override entry. Foreign MCP servers belong inside MWS, not this list.
 MCP_SERVERS: list[dict] = []
-# Deprecated legacy JSON blob fallback (prefer MCP_SERVERS).
+# Deprecated legacy JSON blob; foreign entries are ignored, and only mws is accepted.
 MCP_SERVERS_JSON = ""
 MWS_MCP_ENABLED = True
 
@@ -233,6 +232,8 @@ VISION_PRIORITY: list[str] = []
 # System Settings
 # ============================================================
 MAX_HISTORY = 50
+REQUEST_TIME_BUDGET_SECONDS = 90.0
+REQUEST_MAX_TOKENS = 16384
 SCREENSHOT_DIR = str(_DATA_DIR / "outputs")
 CHART_DIR = str(_DATA_DIR / "outputs")
 DEBUG = False

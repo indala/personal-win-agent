@@ -2256,7 +2256,7 @@ class MCPConfigEditorDialog(QDialog):
 
 
 class ToolsTab(ScrollableTab):
-    """Tab for managing external MCP server configurations."""
+    """Tab for managing the sole inbound MWS MCP gateway."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -2264,7 +2264,7 @@ class ToolsTab(ScrollableTab):
         self._mws_worker = None
         self._mws_environment_dir = config.DATA_DIR / "mws-runtime"
 
-        g1 = _make_section("MWS MCP Gateway and Additional Servers", self.container)
+        g1 = _make_section("MWS MCP Gateway", self.container)
         desc = QLabel(
             "Raphael provides Windows desktop controls. Use the MWS gateway for coding, files, web, "
             "databases, documents, spreadsheets, Git, terminal, and other general capabilities. "
@@ -2321,18 +2321,8 @@ class ToolsTab(ScrollableTab):
         self._mws_output.setPlaceholderText("MWS installation output appears here.")
         g1.layout().addRow(self._mws_output)
 
-        btn_row = QHBoxLayout()
-        self._new_btn = QPushButton("+ New MCP")
-        self._edit_btn = QPushButton("View / Edit")
-        self._toggle_btn = QPushButton("Enable / Disable")
-        self._del_btn = QPushButton("Delete")
-        for b in (self._new_btn, self._edit_btn, self._toggle_btn, self._del_btn):
-            b.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn_row.addWidget(b)
-        btn_row.addStretch()
-        g1.layout().addRow(btn_row)
-
         self._list = QListWidget()
+        self._list.setEnabled(False)
         self._list.setMinimumHeight(240)
         self._list.setStyleSheet(
             "QListWidget { background-color: #0b1120; color: #e2e8f0; border: 1px solid #334155; "
@@ -2341,12 +2331,6 @@ class ToolsTab(ScrollableTab):
             "QListWidget::item:selected { background-color: #134e4a; color: #f0fdfa; }"
         )
         g1.layout().addRow(self._list)
-
-        self._new_btn.clicked.connect(self._on_new)
-        self._edit_btn.clicked.connect(self._on_edit)
-        self._toggle_btn.clicked.connect(self._on_toggle)
-        self._del_btn.clicked.connect(self._on_delete)
-        self._list.itemDoubleClicked.connect(lambda _item: self._on_edit())
 
         self.container_layout.addWidget(g1)
         self.container_layout.addStretch()
@@ -2480,6 +2464,8 @@ class ToolsTab(ScrollableTab):
     def server_entries(self) -> list[dict]:
         entries = []
         for name, cfg in sorted(self._servers.items()):
+            if name != "mws":
+                continue
             entry = {"name": name, **cfg}
             if name == "mws":
                 entry["enabled"] = bool(cfg.get("enabled", True)) and self._mws_enabled.isChecked()
@@ -2499,12 +2485,14 @@ class ToolsTab(ScrollableTab):
         if isinstance(raw, dict):
             for k, v in raw.items():
                 if isinstance(v, dict):
-                    servers[str(k)] = dict(v)
+                    if str(k) == "mws":
+                        servers["mws"] = dict(v)
         elif isinstance(raw, list):
             for idx, v in enumerate(raw):
                 if isinstance(v, dict):
                     name = str(v.get("name", "")).strip() or f"server_{idx}"
-                    servers[name] = {k: val for k, val in v.items() if k != "name"}
+                    if name == "mws":
+                        servers["mws"] = {k: val for k, val in v.items() if k != "name"}
         return servers
 
     def _refresh_list(self):

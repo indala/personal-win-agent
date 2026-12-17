@@ -53,11 +53,17 @@ _CLAUDE_MODEL_RE = re.compile(r"^claude", re.IGNORECASE)
 # ── Eligibility ──────────────────────────────────────────────────────────────
 
 def is_anthropic_backend(base_url: str, model: str) -> bool:
-    """Return True if this request targets an Anthropic or OpenRouter cache-compatible endpoint."""
-    return bool(
-        _ANTHROPIC_HOST_RE.search(base_url or "")
-        or _CLAUDE_MODEL_RE.match(model or "")
-    )
+    """Return True only when the endpoint can safely receive Anthropic cache fields."""
+    host = (base_url or "").strip()
+    if host:
+        if re.search(r"openrouter\.ai", host, re.IGNORECASE):
+            return bool(_CLAUDE_MODEL_RE.match(model or ""))
+        if re.search(r"anthropic\.com", host, re.IGNORECASE):
+            return True
+        return False
+
+    # With no endpoint URL, retain support for default Anthropic SDK clients.
+    return bool(_CLAUDE_MODEL_RE.match(model or ""))
 
 
 def cache_enabled() -> bool:

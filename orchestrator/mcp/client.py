@@ -135,29 +135,22 @@ class MCPServerConnection:
                 raise
         return []
 
-    async def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> str:
-        """Call a tool on the server.
-
-        On transport failure after dispatch, reconnects the client for future
-        calls but does NOT replay the tool call (outcome unknown).
-        """
+    async def call_tool_structured(
+        self,
+        name: str,
+        arguments: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Call an MCP tool and preserve text, image, resource, and unknown blocks."""
         if not await self.ensure_connected():
-            raise ConnectionError(f"MCP server '{self.name}' not initialized")
+            return {
+                "status": "error",
+                "content": [{"type": "text", "text": f"MCP server '{self.name}' not initialized"}],
+                "metadata": {"server": self.name, "tool": name},
+            }
 
         assert self._session is not None
         try:
             result: CallToolResult = await self._session.call_tool(name, arguments)
-            parts = [
-                content.text if isinstance(content, TextContent) else str(content)
-                for content in result.content
-            ]
-            text = "\n".join(parts)
-            if result.isError:
-                logger.error("MCP tool '%s' on '%s' returned error: %s", name, self.name, text)
-                raise RuntimeError(f"MCP tool error: {text}")
-            return text
-        except RuntimeError:
-            raise
         except Exception as e:
             logger.warning(
                 "MCP tool '%s' on '%s' failed (%s); reconnecting without replaying",
@@ -170,6 +163,87 @@ class MCPServerConnection:
                 f"MCP tool '{name}' on '{self.name}' failed after dispatch "
                 f"(outcome unknown; not replayed; reconnected={reconnected}): {e}"
             ) from e
+
+        normalized: list[dict[str, Any]] = []
+        for content in result.content:
+            content_type = getattr(content, "type", None)
+            if isinstance(content, TextContent) or content_type == "text":
+                normalized.append({
+                    "type": "text",
+                    "text": str(getattr(content, "text", "") or ""),
+                })
+                continue
+
+            if content_type == "image" or content.__class__.__name__ == "ImageContent":
+                mime_type = (
+                    getattr(content, "mimeType", None)
+                    or getattr(content, "mime_type", None)
+                    or "application/octet-stream"
+                )
+                normalized.append({
+                    "type": "image",
+                    "mime_type": mime_type,
+                    "data": getattr(content, "data", ""),
+                })
+                continue
+
+            if content_type in ("resource", "resource_link") or content.__class__.__name__.lower().startswith("resource"):
+                resource = getattr(content, "resource", content)
+                if hasattr(resource, "model_dump"):
+                    data = resource.model_dump(mode="json")
+                elif isinstance(resource, dict):
+                    data = resource
+                else:
+                    data = {"value": str(resource)}
+                normalized.append({
+                    "type": "resource",
+                    "data": data,
+                })
+                continue
+
+            if hasattr(content, "model_dump"):
+                data = content.model_dump(mode="json")
+            elif isinstance(content, dict):
+                data = content
+            else:
+                data = {"value": str(content)}
+            normalized.append({
+                "type": "unknown",
+                "data": data,
+            })
+
+        status = "error" if bool(getattr(result, "isError", False)) else "success"
+        return {
+            "status": status,
+            "content": normalized,
+            "metadata": {"server": self.name, "tool": name},
+        }
+
+    async def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> str:
+        """Backwards-compatible text formatter over call_tool_structured()."""
+        envelope = await self.call_tool_structured(name, arguments)
+        parts: list[str] = []
+        for block in envelope["content"]:
+            block_type = block.get("type")
+            if block_type == "text":
+                parts.append(str(block.get("text", "")))
+            elif block_type == "image":
+                mime_type = block.get("mime_type", "application/octet-stream")
+                data = block.get("data")
+                data_len = len(data) if isinstance(data, (str, bytes, bytearray)) else 0
+                parts.append(f"[Image: {mime_type}, {data_len} data units]")
+            elif block_type == "resource":
+                data = block.get("data")
+                uri = data.get("uri") if isinstance(data, dict) else None
+                parts.append(f"[Resource: {uri or 'available'}]")
+            else:
+                parts.append("[Unknown MCP content block]")
+
+        text = "\n".join(parts)
+        if envelope["status"] == "error":
+            logger.error("MCP tool '%s' on '%s' returned error: %s", name, self.name, text)
+            raise RuntimeError(f"MCP tool error: {text}")
+        return text
 
     async def close(self):
         """Clean up the connection and terminate subprocess tree."""
