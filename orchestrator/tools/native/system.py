@@ -477,8 +477,8 @@ def open_url(url: str) -> str:
 def run_command(command: str) -> str:
     """Run a system/shell command with timeout and process tree cleanup.
 
-    On Windows, executes via PowerShell so shell built-ins (dir, type, copy, etc.),
-    cmdlets, and backslash paths work seamlessly.
+    On Windows, executes through ``cmd.exe /d /c``. On non-Windows platforms,
+    executes through the local POSIX shell.
     """
     if not command or not command.strip():
         return "Empty command."

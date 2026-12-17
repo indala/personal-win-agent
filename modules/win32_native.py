@@ -615,6 +615,8 @@ def get_active_window_elements(max_depth: int = 3) -> list[dict[str, Any]]:
         logger.debug("UIAutomation inspection failed: %s", e)
         return []
     finally:
+        _walk = None
+        root = walker = uia = uia_mod = None
         comtypes.CoUninitialize()
 
 
@@ -729,10 +731,12 @@ def get_all_explorer_selections() -> list[dict[str, Any]]:
     import win32com.client
 
     comtypes.CoInitialize()
+    windows = None
     try:
         shell = win32com.client.Dispatch("Shell.Application")
         out: list[dict[str, Any]] = []
-        for win in shell.Windows():
+        windows = shell.Windows()
+        for win in windows:
             try:
                 doc = win.Document
                 folder_path = doc.Folder.Self.Path
@@ -749,6 +753,7 @@ def get_all_explorer_selections() -> list[dict[str, Any]]:
         logger.debug("Explorer selection query failed: %s", e)
         return []
     finally:
+        doc = win = windows = shell = None
         comtypes.CoUninitialize()
 
 

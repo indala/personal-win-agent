@@ -49,6 +49,23 @@ def test_gpu_and_temperature_polling_report_unavailable_without_subprocess(monke
     assert monitor._poll_temp() is None
 
 
+def test_main_window_metrics_signal_accepts_unavailable_sensors():
+    from ui.main_window import MainWindow
+
+    signatures = [
+        bytes(MainWindow.staticMetaObject.method(index).methodSignature()).decode()
+        for index in range(
+            MainWindow.staticMetaObject.methodOffset(),
+            MainWindow.staticMetaObject.methodCount(),
+        )
+    ]
+
+    assert (
+        "metrics_signal(double,double,double,PyQt_PyObject,PyQt_PyObject)"
+        in signatures
+    )
+
+
 def test_monitor_stop_is_responsive_and_joinable():
     monitor = SystemMonitor(interval_ms=1500)
     monitor.start()

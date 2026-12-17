@@ -22,6 +22,27 @@ import contextlib
 
 logger = logging.getLogger(__name__)
 
+
+class _ReloadDebouncer:
+    """Thread-safe gate that coalesces repeated configuration reload requests."""
+
+    def __init__(self, interval_seconds: float = 10.0):
+        self._interval_seconds = interval_seconds
+        self._lock = threading.Lock()
+        self._last_reload: float | None = None
+
+    def claim(self, now: float | None = None) -> bool:
+        current = time.monotonic() if now is None else now
+        with self._lock:
+            if (
+                self._last_reload is not None
+                and current - self._last_reload < self._interval_seconds
+            ):
+                return False
+            self._last_reload = current
+            return True
+
+
 _controller_instance: RaphaelController | None = None
 
 
@@ -99,6 +120,7 @@ class RaphaelController(QObject):
         global _controller_instance
         _controller_instance = self
         self.ui = ui
+        self._reload_debouncer = _ReloadDebouncer()
         self.raphael = None  # built in background thread — see _build_orchestrator
         self.vad_detector = None
         # Processing-state contract (three lanes): the controller's
@@ -201,17 +223,6 @@ class RaphaelController(QObject):
         try:
             from orchestrator.core import RaphaelOrchestrator
             orch = RaphaelOrchestrator()
-
-            # Pre-warm local Moonshine backend if preferred (eliminates first-call latency)
-            preferred = list(getattr(config, "STT_PREFERRED_BACKENDS", [])) + list(getattr(config, "STT_BATCH_PREFERRED_BACKENDS", []))
-            if getattr(config, "STT_BACKEND", "") == "moonshine" or "moonshine" in preferred:
-                try:
-                    from modules.stt_backends import STTRegistry
-                    moonshine_backend = STTRegistry.get("moonshine")
-                    if moonshine_backend and hasattr(moonshine_backend, "prewarm"):
-                        moonshine_backend.prewarm()
-                except Exception as e:
-                    logger.debug("Moonshine prewarm skip: %s", e)
 
             self.signals.orchestrator_ready.emit(orch)
         except Exception as exc:
@@ -1606,6 +1617,9 @@ class RaphaelController(QObject):
         """Reload configuration and restart connections (MCP servers, LLM Client) without removing chat."""
         if self._is_processing():
             logger.warning("Cannot reload while processing a request.")
+            return
+        if not self._reload_debouncer.claim():
+            logger.info("Ignoring duplicate reload request within debounce window.")
             return
 
         logger.info("Reloading configuration and connections...")

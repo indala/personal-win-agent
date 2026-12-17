@@ -34,4 +34,5 @@ def create_shortcut(
     except Exception as e:
         return f"Failed to create shortcut: {e}"
     finally:
+        shortcut = shell = None
         comtypes.CoUninitialize()

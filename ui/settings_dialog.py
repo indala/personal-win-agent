@@ -1587,41 +1587,7 @@ class EndpointsConfigTab(ScrollableTab):
 
 
 class VoiceTab(ScrollableTab):
-    """Voice configuration — ordered TTS/STT endpoint lists, voice selection, wake words."""
-
-    _EDGETTS_VOICES = [
-        "en-US-JennyNeural",
-        "en-US-AriaNeural",
-        "en-US-GuyNeural",
-        "en-US-ChristopherNeural",
-        "en-US-EricNeural",
-        "te-IN-ShrutiNeural",
-        "te-IN-MohanNeural",
-        "hi-IN-SwaraNeural",
-        "hi-IN-MadhurNeural",
-        "en-IN-NeerjaNeural",
-        "en-IN-PrabhatNeural",
-        "en-GB-SoniaNeural",
-        "en-GB-RyanNeural",
-        "en-GB-LibbyNeural",
-        "en-AU-NatashaNeural",
-        "en-AU-WilliamNeural",
-        "en-CA-ClaraNeural",
-        "en-IE-EmilyNeural",
-        "en-SG-LunaNeural",
-        "fr-FR-DeniseNeural",
-        "fr-FR-HenriNeural",
-        "de-DE-KatjaNeural",
-        "de-DE-ConradNeural",
-        "es-ES-ElviraNeural",
-        "es-ES-AlvaroNeural",
-        "ja-JP-NanamiNeural",
-        "ja-JP-KeitaNeural",
-        "ko-KR-SunHiNeural",
-        "ko-KR-InJoonNeural",
-        "zh-CN-XiaoxiaoNeural",
-        "zh-CN-YunxiNeural",
-    ]
+    """Windows SAPI5 voice settings and VAD wake-word options."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1632,101 +1598,40 @@ class VoiceTab(ScrollableTab):
         self._tts_enabled.setChecked(getattr(config, "TTS_ENABLED", True))
         g1.layout().addRow("", self._tts_enabled)  # type: ignore[union-attr]
 
-        # TTS order list
-        self._tts_list = QListWidget()
-        self._tts_list.setDragDropMode(QListWidget.DragDropMode.InternalMove)
-        self._tts_list.setMinimumHeight(120)
-        self._tts_list.setMaximumHeight(180)
-        _add_row(
-            g1,
-            "TTS Endpoint Order",
-            self._tts_list,
-            "Priority order — first is primary, rest are fallbacks. Drag or use buttons to reorder.",
-        )
+        self._tts_backend = QComboBox()
+        self._tts_backend.addItem("Windows SAPI5 (offline)", "sapi5")
+        from orchestrator.endpoint_registry import all as all_endpoints
 
-        tts_btns = QHBoxLayout()
-        self._tts_up = QPushButton("▲ Move Up")
-        self._tts_up.clicked.connect(lambda: self._move_list_item(self._tts_list, -1))
-        tts_btns.addWidget(self._tts_up)
-        self._tts_down = QPushButton("▼ Move Down")
-        self._tts_down.clicked.connect(lambda: self._move_list_item(self._tts_list, 1))
-        tts_btns.addWidget(self._tts_down)
-        tts_btns.addStretch()
-        g1.layout().addRow("", tts_btns)  # type: ignore[union-attr]
+        for endpoint in all_endpoints():
+            if endpoint.tts_model and endpoint.base_url:
+                self._tts_backend.addItem(
+                    f"{endpoint.name} — {endpoint.tts_model}",
+                    f"endpoint:{endpoint.name}",
+                )
+        self._set_audio_backend(self._tts_backend, getattr(config, "TTS_BACKEND", "sapi5"))
+        _add_row(g1, "Speech Engine", self._tts_backend)
 
-        # Edge TTS voice selection
-        self._edgetts_voice = QComboBox()
-        self._edgetts_voice.addItems(self._EDGETTS_VOICES)
-        self._edgetts_voice.setEditable(True)
-        current_voice = getattr(config, "EDGETTS_VOICE", "en-US-JennyNeural")
-        idx = self._edgetts_voice.findText(current_voice)
-        if idx >= 0:
-            self._edgetts_voice.setCurrentIndex(idx)
-        else:
-            self._edgetts_voice.setCurrentText(current_voice)
-        _add_row(
-            g1,
-            "Edge TTS Voice",
-            self._edgetts_voice,
-            "Voice speaker for Edge TTS (e.g. en-US-AriaNeural, te-IN-ShrutiNeural, hi-IN-SwaraNeural). Scroll or type.",
-        )
+        self._sapi_voice = QComboBox()
+        self._sapi_voice.setEditable(True)
+        try:
+            from modules.tts import list_voices
 
-        # Speech Rate (Speed)
-        self._tts_rate = QComboBox()
-        rate_opts = ["-50%", "-30%", "-20%", "-10%", "+0% (Normal)", "+10%", "+20%", "+30%", "+50%"]
-        self._tts_rate.addItems(rate_opts)
-        curr_rate = getattr(config, "TTS_RATE", "+0%")
-        r_idx = self._tts_rate.findText(curr_rate)
-        if r_idx >= 0:
-            self._tts_rate.setCurrentIndex(r_idx)
-        elif curr_rate == "+0%":
-            self._tts_rate.setCurrentIndex(4)
-        else:
-            self._tts_rate.setCurrentText(curr_rate)
-        _add_row(
-            g1,
-            "Voice Rate (Speed)",
-            self._tts_rate,
-            "Speech speed adjustment (e.g. +20% faster, -20% slower).",
-        )
+            self._sapi_voice.addItems(list_voices())
+        except Exception:
+            pass
+        self._sapi_voice.setCurrentText(getattr(config, "TTS_SAPI_VOICE", ""))
+        _add_row(g1, "Windows SAPI5 Voice", self._sapi_voice)
 
-        # Speech Pitch
-        self._tts_pitch = QComboBox()
-        pitch_opts = ["-20Hz", "-10Hz", "-5Hz", "+0Hz (Normal)", "+5Hz", "+10Hz", "+20Hz"]
-        self._tts_pitch.addItems(pitch_opts)
-        curr_pitch = getattr(config, "TTS_PITCH", "+0Hz")
-        p_idx = self._tts_pitch.findText(curr_pitch)
-        if p_idx >= 0:
-            self._tts_pitch.setCurrentIndex(p_idx)
-        elif curr_pitch == "+0Hz":
-            self._tts_pitch.setCurrentIndex(3)
-        else:
-            self._tts_pitch.setCurrentText(curr_pitch)
-        _add_row(
-            g1,
-            "Voice Pitch",
-            self._tts_pitch,
-            "Tonal pitch height adjustment (e.g. +5Hz higher, -5Hz lower).",
-        )
+        self._sapi_rate = QSpinBox()
+        self._sapi_rate.setRange(-10, 10)
+        self._sapi_rate.setValue(int(getattr(config, "TTS_SAPI_RATE", 0)))
+        _add_row(g1, "Speech Rate", self._sapi_rate, "SAPI5 rate from -10 (slowest) to 10 (fastest).")
 
-        # Speech Volume
-        self._tts_volume = QComboBox()
-        vol_opts = ["-50%", "-20%", "+0% (Normal)", "+20%", "+50%"]
-        self._tts_volume.addItems(vol_opts)
-        curr_vol = getattr(config, "TTS_VOLUME", "+0%")
-        v_idx = self._tts_volume.findText(curr_vol)
-        if v_idx >= 0:
-            self._tts_volume.setCurrentIndex(v_idx)
-        elif curr_vol == "+0%":
-            self._tts_volume.setCurrentIndex(2)
-        else:
-            self._tts_volume.setCurrentText(curr_vol)
-        _add_row(
-            g1,
-            "Voice Volume",
-            self._tts_volume,
-            "Loudness adjustment (e.g. +20% louder, -20% softer).",
+        self._endpoint_voice = _make_field(
+            getattr(config, "TTS_ENDPOINT_VOICE", "alloy"),
+            "endpoint voice ID (e.g. alloy)",
         )
+        _add_row(g1, "Endpoint Voice ID", self._endpoint_voice)
 
         self.container_layout.addWidget(g1)
 
@@ -1736,41 +1641,16 @@ class VoiceTab(ScrollableTab):
         self._stt_enabled.setChecked(getattr(config, "STT_ENABLED", True))
         g2.layout().addRow("", self._stt_enabled)  # type: ignore[union-attr]
 
-        # STT order list
-        self._stt_list = QListWidget()
-        self._stt_list.setDragDropMode(QListWidget.DragDropMode.InternalMove)
-        self._stt_list.setMinimumHeight(140)
-        self._stt_list.setMaximumHeight(200)
-        _add_row(
-            g2,
-            "STT Endpoint Order",
-            self._stt_list,
-            "Priority order — first is primary, rest are fallbacks. Drag or use buttons to reorder.",
-        )
-
-        stt_btns = QHBoxLayout()
-        self._stt_up = QPushButton("▲ Move Up")
-        self._stt_up.clicked.connect(lambda: self._move_list_item(self._stt_list, -1))
-        stt_btns.addWidget(self._stt_up)
-        self._stt_down = QPushButton("▼ Move Down")
-        self._stt_down.clicked.connect(lambda: self._move_list_item(self._stt_list, 1))
-        stt_btns.addWidget(self._stt_down)
-        stt_btns.addStretch()
-        g2.layout().addRow("", stt_btns)  # type: ignore[union-attr]
-
-        # Whisper Local Model Size
-        self._whisper_model = QComboBox()
-        self._whisper_model.addItems(["base", "tiny", "small", "medium"])
-        current_whisper_model = getattr(config, "STT_WHISPER_LOCAL_MODEL", "base")
-        w_idx = self._whisper_model.findText(current_whisper_model)
-        if w_idx >= 0:
-            self._whisper_model.setCurrentIndex(w_idx)
-        _add_row(
-            g2,
-            "Local Whisper Model",
-            self._whisper_model,
-            "Model size for offline local Whisper STT (base, tiny, small, medium).",
-        )
+        self._stt_backend = QComboBox()
+        self._stt_backend.addItem("Windows SAPI5 (offline)", "sapi5")
+        for endpoint in all_endpoints():
+            if endpoint.stt_model and endpoint.base_url:
+                self._stt_backend.addItem(
+                    f"{endpoint.name} — {endpoint.stt_model}",
+                    f"endpoint:{endpoint.name}",
+                )
+        self._set_audio_backend(self._stt_backend, getattr(config, "STT_BACKEND", "sapi5"))
+        _add_row(g2, "Speech Recognizer", self._stt_backend)
 
         # Wake words
         self._wake_words = _make_field(
@@ -1800,13 +1680,10 @@ class VoiceTab(ScrollableTab):
 
         self.container_layout.addStretch()
 
-        # Populate lists
-        self._populate_tts_list()
-        self._populate_stt_list()
-
         # Connect signals for dynamic state synchronization
         self._tts_enabled.stateChanged.connect(self._sync_tts_state)
         self._stt_enabled.stateChanged.connect(self._sync_stt_state)
+        self._tts_backend.currentIndexChanged.connect(self._sync_tts_state)
 
         # Initial sync
         self._sync_tts_state()
@@ -1814,143 +1691,38 @@ class VoiceTab(ScrollableTab):
 
     # ── Helpers ───────────────────────────────────────────────
 
-    def _populate_tts_list(self):
-        """Fill the TTS order list: TTS-capable endpoints + edge-tts."""
-        self._tts_list.clear()
-
-        # Gather available TTS providers
-        available: dict[str, str] = {"edge-tts": "edge-tts (built-in)"}
-        from orchestrator.endpoint_registry import all as _all_eps
-
-        for ep in _all_eps():
-            if ep.tts_model:
-                available[ep.name] = f"{ep.name}  ({ep.tts_model})"
-
-        # Read saved order or derive from legacy config
-        saved_order = getattr(config, "TTS_ORDER", None)
-        if not saved_order:
-            saved_order = ["edge-tts"]
-
-        # Add items in saved order, then any missing
-        added: set[str] = set()
-        for name in saved_order:
-            if name in available:
-                self._add_list_item(self._tts_list, available[name], name)
-                added.add(name)
-        for name, label in available.items():
-            if name not in added:
-                self._add_list_item(self._tts_list, label, name)
-
-    def _populate_stt_list(self):
-        """Fill the STT order list: local built-in backends + STT-capable endpoints.
-
-        Cloud/API STT is endpoint-driven — it shows up as each endpoint that
-        declares an ``stt_model``, not as a hardcoded built-in provider.
-        """
-        self._stt_list.clear()
-
-        available: dict[str, str] = {}
-
-        # Local built-in backends only (moonshine, ...) — the cloud/API
-        # backend requires an endpoint and is listed through endpoints below.
-        try:
-            from modules.stt_backends import STTRegistry
-
-            for name in STTRegistry.local_backends():
-                available[name] = f"{name}  (built-in)"
-        except Exception:
-            pass
-
-        # Endpoint-based STT backends (dynamic — whatever declares stt_model)
-        from orchestrator.endpoint_registry import all as _all_eps
-
-        for ep in _all_eps():
-            if ep.stt_model and ep.base_url:
-                available[ep.name] = f"{ep.name}  ({ep.stt_model})"
-
-        saved_order = getattr(config, "STT_PREFERRED_BACKENDS", None)
-        if not saved_order:
-            saved_order = ["moonshine"]
-
-        added: set[str] = set()
-        for name in saved_order:
-            if name in available:
-                self._add_list_item(self._stt_list, available[name], name)
-                added.add(name)
-        for name, label in available.items():
-            if name not in added:
-                self._add_list_item(self._stt_list, label, name)
-
     @staticmethod
-    def _add_list_item(lst: QListWidget, label: str, data: str):
-        item = QListWidgetItem(label)
-        item.setData(Qt.ItemDataRole.UserRole, data)
-        lst.addItem(item)
-
-    @staticmethod
-    def _move_list_item(lst: QListWidget, direction: int):
-        """Move the currently selected list item up (-1) or down (+1)."""
-        row = lst.currentRow()
-        if row < 0:
-            return
-        new_row = row + direction
-        if new_row < 0 or new_row >= lst.count():
-            return
-        item = lst.takeItem(row)
-        lst.insertItem(new_row, item)
-        lst.setCurrentRow(new_row)
-
-    def _get_order(self, lst: QListWidget) -> list[str]:
-        """Extract the ordered list of endpoint names from a QListWidget."""
-        result = []
-        for i in range(lst.count()):
-            name = lst.item(i).data(Qt.ItemDataRole.UserRole)  # type: ignore[union-attr]
-            if name:
-                result.append(name)
-        return result
+    def _set_audio_backend(combo: QComboBox, backend: str):
+        index = combo.findData(backend)
+        combo.setCurrentIndex(index if index >= 0 else 0)
 
     def _sync_tts_state(self):
         enabled = self._tts_enabled.isChecked()
-        self._tts_list.setEnabled(enabled)
-        self._tts_up.setEnabled(enabled)
-        self._tts_down.setEnabled(enabled)
-        self._edgetts_voice.setEnabled(enabled)
+        is_sapi = self._tts_backend.currentData() == "sapi5"
+        self._sapi_voice.setEnabled(enabled and is_sapi)
+        self._sapi_rate.setEnabled(enabled and is_sapi)
+        self._endpoint_voice.setEnabled(enabled and not is_sapi)
 
     def _sync_stt_state(self):
         enabled = self._stt_enabled.isChecked()
-        self._stt_list.setEnabled(enabled)
-        self._stt_up.setEnabled(enabled)
-        self._stt_down.setEnabled(enabled)
         self._wake_words.setEnabled(enabled)
         self._wake_required.setEnabled(enabled)
 
     # ── Collect ───────────────────────────────────────────────
 
     def collect(self) -> dict:
-        tts_order = self._get_order(self._tts_list)
-        stt_order = self._get_order(self._stt_list)
-
-        # Derive legacy TTS_BACKEND from the first entry
-        primary_tts = tts_order[0] if tts_order else "edge-tts"
-
-        # Edge TTS voice & audio controls
-        edgetts_voice = self._edgetts_voice.currentText().strip()
-        tts_rate = self._tts_rate.currentText().split()[0].strip()
-        tts_pitch = self._tts_pitch.currentText().split()[0].strip()
-        tts_volume = self._tts_volume.currentText().split()[0].strip()
-
+        tts_backend = str(self._tts_backend.currentData() or "sapi5")
+        stt_backend = str(self._stt_backend.currentData() or "sapi5")
         return {
             "TTS_ENABLED": self._tts_enabled.isChecked(),
-            "TTS_ORDER": tts_order,
-            "TTS_BACKEND": primary_tts,
-            "EDGETTS_VOICE": edgetts_voice,
-            "TTS_RATE": tts_rate,
-            "TTS_PITCH": tts_pitch,
-            "TTS_VOLUME": tts_volume,
+            "TTS_ORDER": [tts_backend],
+            "TTS_BACKEND": tts_backend,
+            "TTS_SAPI_VOICE": self._sapi_voice.currentText().strip(),
+            "TTS_SAPI_RATE": self._sapi_rate.value(),
+            "TTS_ENDPOINT_VOICE": self._endpoint_voice.text().strip(),
             "STT_ENABLED": self._stt_enabled.isChecked(),
-            "STT_PREFERRED_BACKENDS": stt_order,
-            "STT_WHISPER_LOCAL_MODEL": self._whisper_model.currentText().strip(),
-            "STT_BACKEND": stt_order[0] if stt_order else "",
+            "STT_PREFERRED_BACKENDS": [stt_backend],
+            "STT_BACKEND": stt_backend,
             "STT_WAKE_WORDS": [w.strip() for w in self._wake_words.text().split(",") if w.strip()],
             "STT_WAKE_WORD_REQUIRED": self._wake_required.isChecked(),
             "INTERRUPT_WORDS": [

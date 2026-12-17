@@ -257,6 +257,14 @@ def get_tool_schemas() -> list[dict]:
     return schemas
 
 
+def get_cached_tool_schemas() -> list[dict]:
+    """Return local schemas and already-loaded MCP schemas without discovery or refresh."""
+    _ensure_tools_loaded()
+    schemas = list(_mcp_schemas or [])
+    schemas.extend(entry.schema for entry in _TOOL_ENTRIES.values())
+    return schemas
+
+
 def get_filtered_schemas(tool_names: list[str]) -> list[dict]:
     """Return schemas for specific tool names only, using a computed cache."""
     cache_key = tuple(sorted(tool_names))

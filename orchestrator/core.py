@@ -120,6 +120,20 @@ class RequestBudget:
             return True
         return False
 
+    def format_exceeded_message(self, current_tokens: int = 0) -> str:
+        """Describe the configured request limits and which ones were exceeded."""
+        exceeded = []
+        if current_tokens > self.max_tokens:
+            exceeded.append(f"token limit ({self.max_tokens:,} tokens)")
+        if (time.time() - self.start_time) > self.time_budget_seconds:
+            exceeded.append(f"time limit ({self.time_budget_seconds:g}s)")
+        limits = "; ".join(exceeded) if exceeded else "configured limit"
+        return (
+            f"Request budget exceeded ({limits}; configured maximum "
+            f"{self.max_tokens:,} tokens and {self.time_budget_seconds:g}s). "
+            "Stopped execution safely."
+        )
+
 
 def _is_llm_error(content: str | None) -> bool:
     """Return True if a response content string signals a classified LLM error.
@@ -893,7 +907,10 @@ class LLMClient:
                 from orchestrator.context_scrubber import StreamingContextScrubber
                 scrubber = StreamingContextScrubber()
 
-                def _token_generator():
+                def _token_generator(
+                    response=response,
+                    tool_calls_acc=tool_calls_acc,
+                ):
                     for chunk in response:
                         if len(chunk.choices) == 0:  # type: ignore[attr-defined]
                             continue
@@ -1457,7 +1474,13 @@ class ToolExecutor:
             return len(keys)
 
     @baseline_timed("tool_exec")
-    def execute(self, tool_name: str, args: dict) -> str:
+    def execute(
+        self,
+        tool_name: str,
+        args: dict,
+        *,
+        caller_surface: str = "tool_executor",
+    ) -> str:
         """Execute a tool and return its result as a string.
 
         For cacheable read-only tools and mtime-validated file tools,
@@ -1508,7 +1531,7 @@ class ToolExecutor:
                         logger.debug("tool=%s cache HIT", tool_name)
                         record_tool_usage(
                             tool_name,
-                            caller_surface="tool_executor",
+                            caller_surface=caller_surface,
                             provider_kind=provider_kind,
                             outcome=OUTCOME_CACHE_HIT,
                             duration_ms=0.0,
@@ -1524,7 +1547,7 @@ class ToolExecutor:
         if not func:
             record_tool_usage(
                 UNKNOWN_TOOL_MARKER,
-                caller_surface="tool_executor",
+                caller_surface=caller_surface,
                 provider_kind=provider_kind,
                 outcome=OUTCOME_FAILED,
                 duration_ms=0.0,
@@ -1550,7 +1573,7 @@ class ToolExecutor:
             if not granted:
                 record_tool_usage(
                     tool_name,
-                    caller_surface="tool_executor",
+                    caller_surface=caller_surface,
                     provider_kind=provider_kind,
                     outcome=OUTCOME_DENIED,
                     duration_ms=0.0,
@@ -1579,7 +1602,7 @@ class ToolExecutor:
             result_str = str(result)
             record_tool_usage(
                 tool_name,
-                caller_surface="tool_executor",
+                caller_surface=caller_surface,
                 provider_kind=provider_kind,
                 outcome=classify_result_outcome(result_str),
                 duration_ms=elapsed,
@@ -1594,7 +1617,7 @@ class ToolExecutor:
             )
             record_tool_usage(
                 tool_name,
-                caller_surface="tool_executor",
+                caller_surface=caller_surface,
                 provider_kind=provider_kind,
                 outcome=outcome,
                 duration_ms=elapsed,
@@ -2328,7 +2351,7 @@ class RaphaelOrchestrator:
                     self._activity_callback()  # type: ignore[misc]
 
             if request_budget.is_exceeded(cumulative_tokens):
-                budget_err = "Request budget exceeded (took >30s or >4096 tokens). Stopped execution safely."
+                budget_err = request_budget.format_exceeded_message(cumulative_tokens)
                 self.history.append({"role": "assistant", "content": budget_err})
                 log_event("Budget Exceeded")
                 finalize_timeline()
@@ -2670,7 +2693,7 @@ class RaphaelOrchestrator:
                     self._activity_callback()  # type: ignore[misc]
 
             if request_budget.is_exceeded(cumulative_tokens):
-                budget_err = "Request budget exceeded (took >30s or >4096 tokens). Stopped execution safely."
+                budget_err = request_budget.format_exceeded_message(cumulative_tokens)
                 self.history.append({"role": "assistant", "content": budget_err})
                 TaskManager.fail_task(_task_id, budget_err)
                 TaskManager.write_output(_task_id, f"=== TASK {_task_id} ===\nStatus: BUDGET_EXCEEDED\n{budget_err}\n==================\n")
@@ -3086,6 +3109,18 @@ class RaphaelOrchestrator:
         tracker.reset_session()
         self.history = []
         logger.info("Conversation reset.")
+
+
+# Backward-compatible re-exports. New code may import these symbols directly
+# from the focused llm_client and tool_executor modules.
+from orchestrator.llm_client import (  # noqa: E402
+    LLMClient,
+    RequestBudget,
+    _LLMResponse,
+    _is_llm_error,
+    _parse_tool_args,
+)
+from orchestrator.tool_executor import ToolExecutor  # noqa: E402
 
 
 

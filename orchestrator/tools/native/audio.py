@@ -1,4 +1,4 @@
-"""Audio playback tools — play and stop local audio files via the C# MCI bridge."""
+"""Audio playback tools — play and stop local audio files via the native playback layer."""
 
 import os
 
@@ -11,7 +11,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "play_audio_file",
-                "description": "Play a local audio file (for example MP3, WAV, or M4A) on the machine using the C# media bridge. Provide an absolute or relative file path. Returns confirmation once playback is launched.",
+                "description": "Play a local audio file (for example MP3, WAV, or M4A) on the machine using the native audio playback layer. Provide an absolute or relative file path. Returns confirmation once playback is launched.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -28,7 +28,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "stop_audio",
-                "description": "Stop all currently playing audio that was launched through the C# media bridge (for example a previous play_audio_file call). It is a no-op if nothing is currently playing.",
+                "description": "Stop all currently playing audio that was launched through the native playback layer (for example a previous play_audio_file call). It is a no-op if nothing is currently playing.",
                 "parameters": {
                     "type": "object",
                     "properties": {},

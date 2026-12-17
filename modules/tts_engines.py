@@ -1,8 +1,7 @@
 """
 Audio playback utilities for Raphael TTS backends.
 
-Used by edgetts backend for interrupt-safe
-sounddevice audio playback.
+Used by audio playback utilities for interrupt-safe sounddevice playback.
 """
 
 

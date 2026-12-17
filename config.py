@@ -7,6 +7,7 @@ variable fallbacks are supported.
 """
 
 from pathlib import Path
+import logging
 
 VERSION = "0.1.0"
 
@@ -36,31 +37,20 @@ LLM_BACKEND = "default"
 # Voice / TTS Configuration
 # ============================================================
 TTS_ENABLED = True
-TTS_BACKEND = "edge-tts"
-TTS_ORDER = ["edge-tts"]
-
-# Edge TTS voice (e.g. en-US-JennyNeural)
-TTS_VOICE = "en-US-JennyNeural"
-EDGETTS_VOICE = "en-US-JennyNeural"
-
-# TTS rate/pitch/volume (persisted from Settings UI)
-TTS_RATE = "+0%"
-TTS_PITCH = "+0Hz"
-TTS_VOLUME = "+0%"
+TTS_BACKEND = "sapi5"
+TTS_ORDER = ["sapi5"]
+TTS_SAPI_VOICE = ""
+TTS_SAPI_RATE = 0
+TTS_ENDPOINT_VOICE = "alloy"
 
 # ============================================================
-# Speech-to-Text — Multi-Backend
+# Speech-to-Text — Windows SAPI5
 # ============================================================
 STT_ENABLED = True
 STT_DEVICE_ID = 1
 
-# Backend selection: ordered fallback list (STT_PREFERRED_BACKENDS).
-# Cloud / API STT comes from any endpoint that declares an stt_model.
-STT_BACKEND = "moonshine"
-STT_PREFERRED_BACKENDS = ["moonshine"]
-STT_MOONSHINE_MODEL = "moonshine/base"
-
-STT_PROCESS_ISOLATION = True
+STT_BACKEND = "sapi5"
+STT_PREFERRED_BACKENDS = ["sapi5"]
 
 STT_WAKE_WORD_REQUIRED = True
 STT_WAKE_WORDS = [
@@ -73,14 +63,9 @@ STT_LOG_IGNORED = True
 STT_ACTIVE_LISTENING_TIMEOUT = 300
 
 # ── Voice pipeline (VAD gate) — Rhasspy-style wake→VAD→ASR ──
-# When enabled, the mic is gated by a voice-activity detector instead of
-# streaming continuously to an ASR engine. Requires a batch-capable STT
-# backend (winrt is streaming-only and excluded). Degrades gracefully.
+# The mic is gated by a voice-activity detector before SAPI5 recognizes each
+# completed utterance.
 STT_USE_VAD_GATE = True
-# Batch ASR backends used for on-demand utterances (winrt cannot batch).
-# When unset, the VAD gate falls back to STT_PREFERRED_BACKENDS so a single
-# stt_preferred_backends setting is honored app-wide.
-STT_BATCH_PREFERRED_BACKENDS: list[str] = []
 # VAD engine: "auto" (silero if model present, else energy), "silero", "energy"
 VAD_ENGINE = "auto"
 # silero-vad ONNX model (download silero_vad.onnx here to enable it)
@@ -156,6 +141,7 @@ MCP_SERVERS: list[dict] = []
 # Deprecated legacy JSON blob; foreign entries are ignored, and only mws is accepted.
 MCP_SERVERS_JSON = ""
 MWS_MCP_ENABLED = True
+MEMORY_CHAT_RETENTION_DAYS = 30
 
 INTERRUPT_WORDS = ["stop", "cancel", "shut up", "quiet", "enough", "never mind", "abort"]
 
@@ -333,13 +319,22 @@ try:
 except Exception:
     pass
 
+# Drop retired backend choices from existing settings without retaining a
+# fallback chain; endpoint-backed engines must be explicitly configured.
+if TTS_BACKEND != "sapi5" and not TTS_BACKEND.startswith("endpoint:"):
+    logging.getLogger(__name__).warning(
+        "Unsupported saved TTS backend %r; selecting Windows SAPI5", TTS_BACKEND
+    )
+    TTS_BACKEND = "sapi5"
+TTS_ORDER = [TTS_BACKEND]
+
+if STT_BACKEND != "sapi5" and not STT_BACKEND.startswith("endpoint:"):
+    logging.getLogger(__name__).warning(
+        "Unsupported saved STT backend %r; selecting Windows SAPI5", STT_BACKEND
+    )
+    STT_BACKEND = "sapi5"
+STT_PREFERRED_BACKENDS = [STT_BACKEND]
+
 # Synchronize LLM_BACKEND with primary text priority backend
 if TEXT_PRIORITY:
     LLM_BACKEND = TEXT_PRIORITY[0]
-
-# Synchronize TTS_VOICE with active engine-specific voice config
-if TTS_BACKEND == "edge-tts" and EDGETTS_VOICE:
-    TTS_VOICE = EDGETTS_VOICE
-
-# Keep process isolation enabled for isolated STT execution
-STT_PROCESS_ISOLATION = True

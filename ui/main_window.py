@@ -208,7 +208,7 @@ class MainWindow(QMainWindow):
     """Three-panel HUD window with thread-safe metric updates."""
 
     # Signal for thread-safe metric updates from SystemMonitor
-    metrics_signal = pyqtSignal(float, float, float, float, float)
+    metrics_signal = pyqtSignal(float, float, float, object, object)
     audio_signal = pyqtSignal(int, bool)
     chat_submitted = pyqtSignal(str)
     closing = pyqtSignal()                     # emitted before Qt event loop shuts down

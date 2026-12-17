@@ -161,16 +161,10 @@ def stop() -> None:
     _interrupted.set()
 
     with _TTS_ENGINE_LOCK:
-        # Stop sounddevice playback (used by kokoro, edgetts)
+        # Stop sounddevice playback used by unrelated audio playback paths.
         try:
             import sounddevice as sd
             sd.stop()
-        except Exception:
-            pass
-        # Stop MCI playback (used by edge-tts)
-        try:
-            import ctypes
-            ctypes.windll.winmm.mciSendStringW("close all", None, 0, None)
         except Exception:
             pass
 
@@ -183,7 +177,6 @@ def clear_interrupt() -> None:
 # Import config
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import config
-import contextlib
 
 
 # ── Text Sanitization ───────────────────────────────────────────────────
@@ -280,25 +273,19 @@ def speak(text: str, voice: str | None = None,
     _ensure_backends()
 
     from modules.tts_registry import TTSRegistry
-    backend_name = (backend or getattr(config, "TTS_BACKEND", "edge-tts")).lower()  # type: ignore[union-attr]
-    # Runtime voice override takes precedence, then config default
-    voice = voice or state.tts_voice or getattr(config, "TTS_VOICE", "en-US-JennyNeural")
-
-    # Map legacy backend names
-    BACKEND_ALIASES = {
-        "edge-tts": "edgetts",
-    }
-    backend_name = BACKEND_ALIASES.get(backend_name, backend_name)
+    backend_name = (backend or getattr(config, "TTS_BACKEND", "sapi5")).lower()
+    configured_voice = (
+        getattr(config, "TTS_ENDPOINT_VOICE", "alloy")
+        if backend_name.startswith("endpoint:")
+        else getattr(config, "TTS_SAPI_VOICE", "")
+    )
+    voice = voice or state.tts_voice or configured_voice
 
     # Instantiate backend
     backend_instance = TTSRegistry.create(backend_name)
     if backend_instance is None:
-        logger.warning("TTS backend '%s' not found — trying discovery", backend_name)
-        healthy = TTSRegistry.discover_healthy()
-        if not healthy:
-            logger.error("No healthy TTS backends available")
-            return False
-        backend_instance = healthy[0][1]
+        logger.error("Configured TTS backend '%s' is unavailable", backend_name)
+        return False
 
     # Wire interrupt
     backend_instance.interrupt_event = interrupt_event or _interrupted  # type: ignore[attr-defined]
@@ -308,19 +295,7 @@ def speak(text: str, voice: str | None = None,
     try:
         result = backend_instance.synthesize(text, voice=voice)
         if not result.success and result.error != "interrupted":
-            logger.warning("TTS backend '%s' failed: %s — trying fallback",
-                           backend_name, result.error)
-            # Try next available backend
-            for name, alt_backend in TTSRegistry.discover_healthy():
-                if name != backend_name:
-                    alt_backend.interrupt_event = interrupt_event or _interrupted  # type: ignore[attr-defined]
-                    try:
-                        alt_result = alt_backend.synthesize(text, voice=voice)
-                        if alt_result.success:
-                            return True
-                    except Exception as e2:
-                        logger.debug("TTS fallback '%s' failed: %s", name, e2)
-                        continue
+            logger.warning("TTS backend '%s' failed: %s", backend_name, result.error)
         return result.success if result else False
     except Exception as e:
         logger.error("TTS speak() failed: %s", e)
@@ -330,11 +305,14 @@ def speak(text: str, voice: str | None = None,
 
 
 def list_voices() -> list[str]:
-    """List available voices from all healthy backends."""
+    """List voices installed in Windows SAPI5."""
     _ensure_backends()
     from modules.tts_registry import TTSRegistry
-    voices = []
-    for _name, instance in TTSRegistry.discover_healthy():
-        with contextlib.suppress(Exception):
-            voices.extend(instance.voices() or [])
-    return voices
+    backend_instance = TTSRegistry.create("sapi5")
+    if backend_instance is None:
+        return []
+    try:
+        return backend_instance.voices()
+    except Exception as e:
+        logger.warning("Could not enumerate SAPI5 voices: %s", e)
+        return []

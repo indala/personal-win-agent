@@ -19,12 +19,15 @@ import os
 import threading
 import time
 import uuid
+import logging
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 from typing import ClassVar
 
 import config
+
+logger = logging.getLogger(__name__)
 
 
 class TaskState(Enum):

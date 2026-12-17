@@ -71,6 +71,14 @@ def _installed_mws_connector() -> dict[str, MCPServerConfig]:
     return {}
 
 
+def _resolve_command(command: str) -> str | None:
+    """Resolve a configured executable, rejecting stale paths before launch."""
+    candidate = Path(command).expanduser()
+    if candidate.is_file():
+        return str(candidate.resolve())
+    return shutil.which(command)
+
+
 STANDARD_MCP_SERVERS: dict[str, MCPServerConfig] = _installed_mws_connector()
 
 
@@ -133,9 +141,16 @@ class MCPConnectorRegistry:
         if not command:
             logger.warning("Ignoring mws override because it has no command")
             return
+        resolved_command = _resolve_command(command)
+        if resolved_command is None:
+            logger.warning(
+                "Ignoring mws override because its executable is unavailable: %s",
+                command,
+            )
+            return
         self._servers["mws"] = MCPServerConfig(
             name="mws",
-            command=command,
+            command=resolved_command,
             args=list(cfg.get("args", [])),
             env=dict(cfg.get("env", {})),
             cwd=cfg.get("cwd"),

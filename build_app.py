@@ -6,6 +6,7 @@ Usage:
 """
 
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -27,6 +28,11 @@ def check_pyinstaller():
 
 def sign_binary(file_path: Path):
     """Sign the binary using signtool.exe if the PFX is present."""
+    password = os.environ.get("RAPHAEL_CODESIGN_PASSWORD")
+    if not password:
+        print("[Build App] WARNING: Code signing skipped: RAPHAEL_CODESIGN_PASSWORD is not set.")
+        return False
+
     pfx_path = ROOT_DIR / "raphael_codesign.pfx"
     # Find signtool.exe from standard Windows Kit location
     signtool = Path(r"C:\Program Files (x86)\Windows Kits\10\bin\10.0.18362.0\x64\signtool.exe")
@@ -43,7 +49,7 @@ def sign_binary(file_path: Path):
         cmd = [
             str(signtool), "sign",
             "/f", str(pfx_path),
-            "/p", "RaphaelCert123",
+            "/p", password,
             "/fd", "SHA256",
             "/tr", "http://timestamp.digicert.com",
             "/td", "SHA256",

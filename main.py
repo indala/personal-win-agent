@@ -4,7 +4,7 @@ Voice-first with PyQt6 animated HUD interface.
 """
 
 import os
-# Suppress Qt's DPI awareness warning which occurs because the C# bridge handles native window contexts first
+# Suppress Qt's DPI awareness warning in the pure-Python Win32 native UI layer
 os.environ["QT_LOGGING_RULES"] = "qt.qpa.window=false"
 
 import atexit
@@ -114,9 +114,22 @@ def validate_config():
                 f"in settings.toml. Add an [[endpoints]] section with name='{config.LLM_BACKEND}'."
             )
 
-    tts_supported = ["edge-tts"]
-    if config.TTS_BACKEND not in tts_supported:
-        errors.append(f"TTS_BACKEND='{config.TTS_BACKEND}' not in {tts_supported}")
+    from orchestrator.endpoint_registry import get as _get_audio_ep
+
+    for backend_key, capability in (
+        (config.TTS_BACKEND, "tts_model"),
+        (config.STT_BACKEND, "stt_model"),
+    ):
+        if backend_key == "sapi5":
+            continue
+        if not backend_key.startswith("endpoint:"):
+            errors.append(f"Unsupported audio backend '{backend_key}'")
+            continue
+        endpoint = _get_audio_ep(backend_key.removeprefix("endpoint:"))
+        if endpoint is None or not getattr(endpoint, capability, "") or not endpoint.base_url:
+            errors.append(
+                f"Audio backend '{backend_key}' has no configured {capability} and base_url"
+            )
 
     for attr, label in [("SCREENSHOT_DIR", "Screenshot dir"), ("CHART_DIR", "Chart dir")]:
         path = getattr(config, attr, None)
@@ -192,6 +205,9 @@ def _signal_show_window():
 
 def main():
     """Entry point — launches PyQt6 HUD or MCP server mode."""
+    import multiprocessing
+
+    multiprocessing.freeze_support()
     profile_startup = "--profile-startup" in sys.argv
     startup_timer = None
     if profile_startup:

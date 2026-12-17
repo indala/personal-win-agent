@@ -7,7 +7,7 @@ name = "raphael"
 version = "0.1.0"
 description = "Voice-first AI Desktop Assistant for Windows"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12,<3.15"
 license = { text = "MIT" }
 authors = [
     { name = "Mohan Kumar Indala" },
@@ -20,7 +20,6 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Operating System :: Microsoft :: Windows",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
@@ -41,7 +40,6 @@ dependencies = [
     "psutil>=5.9.0",
     "pycaw>=20260921",
     # Windows UI Automation
-    "pygetwindow>=0.0.9",
     "pywin32>=306",
     # Screen Capture
     "mss>=9.0.1",
@@ -53,9 +51,7 @@ dependencies = [
     "plotly>=7.0.0",
     "numpy>=2.5.0",
     # Voice — TTS & Audio Capture
-    "edge-tts>=7.2.0",
     "sounddevice>=0.4.6",
-    "miniaudio>=1.7.0",
     # Desktop GUI (HUD)
     "PyQt6>=6.10.0",
     "mistune>=3.3.0",
@@ -79,7 +75,6 @@ dependencies = [
     # Notifications & Data
     "plyer>=2.0.0",
     "pandas>=3.0.0",
-    "schedule>=1.2.0",
     # Local VAD / STT runtime
     "onnxruntime>=1.30.0",
 ]
@@ -93,9 +88,6 @@ dev = [
     "build>=1.2.0",
     "maturin>=1.7,<2.0",
     "twine>=5.0.0",
-]
-local-stt = [
-    "useful-sensors-moonshine",
 ]
 mws = [
     "mcp-win-stdio[all]>=0.5.7",

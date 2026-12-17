@@ -5,11 +5,17 @@ Each skill is a focused, reusable capability with a name, description,
 and execute() method. Skills can use specific tools from the tool registry.
 """
 
+from __future__ import annotations
+
 import logging
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from skills.base_skill import Skill
 
 logger = logging.getLogger(__name__)
 
-_SKILL_REGISTRY: dict[str, Skill] = {}  # type: ignore[name-defined]
+_SKILL_REGISTRY: dict[str, Skill] = {}
 
 
 def register(skill_cls: type) -> type:
@@ -20,7 +26,7 @@ def register(skill_cls: type) -> type:
     return skill_cls
 
 
-def get_skill(name: str) -> Skill | None:  # type: ignore[name-defined]
+def get_skill(name: str) -> Skill | None:
     return _SKILL_REGISTRY.get(name)
 
 

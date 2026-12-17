@@ -327,8 +327,6 @@ def evaluate_tool_call(
     tier = get_tool_risk_tier(tool_name, tool_kind=tool_kind)
 
     if tier == RISK_HIGH_IMPACT:
-        if args.get("confirm") is True:
-            return PolicyDecision(True, RISK_MUTATING, "explicit confirmation provided", tier=RISK_MUTATING)
         if tool_name.startswith("mcp_"):
             reason = f"{tool_name} is an external MCP tool; ask the user to confirm"
         elif _is_generated(tool_name, tool_kind):
@@ -489,13 +487,6 @@ def evaluate_wrapped_tool_call(
         return PolicyDecision(True, RISK_READ, tier=RISK_READ)
 
     if mutating_operation or tier in {RISK_MUTATING, RISK_INTERACTIVE, RISK_HIGH_IMPACT}:
-        if cleaned_args.get("confirm") is True:
-            return PolicyDecision(
-                True,
-                RISK_MUTATING,
-                "explicit confirmation provided for underlying tool",
-                tier=RISK_MUTATING,
-            )
         return PolicyDecision(
             False,
             "confirm_required",

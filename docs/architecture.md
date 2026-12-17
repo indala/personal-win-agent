@@ -107,7 +107,7 @@ sequenceDiagram
 ### Execution mechanics
 - `RaphaelController._submit_message()` handles built-in deterministic voice/local intents (`orchestrator/local_intents.py`) before dispatching `RaphaelOrchestrator.process_message_events()` → `_process_message_events_raw()`.
 - `orchestrator/event_adapter.stream_with_events()` publishes typed events to `orchestrator/event_bus.EventBus`, decoupling UI/metrics subscribers from the producer.
-- Request execution is bounded by up to 25 tool-call rounds, `orchestrator/loop_guard.py`, and the request budget (30 seconds or 4096 estimated tokens).
+- Request execution is bounded by up to 25 tool-call rounds, `orchestrator/loop_guard.py`, and `RequestBudget` (configurable via `config.REQUEST_TIME_BUDGET_SECONDS`, default `90.0`s, and `config.REQUEST_MAX_TOKENS`, default `16384`).
 - Calls in `PARALLEL_SAFE_TOOLS` run concurrently (up to 5 workers); all other calls run sequentially.
 - Proactive, background, and user work run on separate processing lanes (`controller/processing_lanes.py`); user requests invalidate lower-priority result generations so stale results cannot overwrite active user work.
 
@@ -163,21 +163,21 @@ Raphael owns canonical conversation and task continuity independently of any LLM
 - **Execution & policy boundary (`ToolExecutor.execute()`, `orchestrator/policy.py`):**
   - Checks cancellation, invalidates file caches before writes, serves TTL/mtime-keyed read caches where configured, refreshes tool maps on MCP discovery generation changes, resolves the live `trusted_catalog`, and evaluates `evaluate_tool_call()`.
   - For generic MWS `call_tool` wrappers, `evaluate_wrapped_tool_call()` validates `(server, name)` against the live `trusted_catalog`, ignores model-supplied `risk`/`read_only` hints, fails closed on unknown/colliding/malformed targets, and enforces `get_tool_risk_tier()` + `evaluate_tool_call()` on the **underlying** tool and unwrapped arguments.
-  - Requests GUI confirmation through `RaphaelController` when required, runs plugin hooks, records redacted usage (`orchestrator/tool_usage.py`), and returns the result.
+  - Requests GUI confirmation through `RaphaelController` (`confirmation_provider`) when required—LLM-supplied `confirm=True` arguments cannot bypass `RISK_HIGH_IMPACT` confirmation—runs plugin hooks, records redacted usage (`orchestrator/tool_usage.py`), and returns the result.
 
 ---
 
 ## 7. Voice and device capabilities
 
-- **Voice pipeline (`modules/voice_pipeline.py`):** Coordinates STT (`modules/stt.py`, `modules/stt_backends/` supporting WinRT streaming, local Whisper, and Groq) and TTS (`modules/tts.py`, `modules/tts_engines.py`, `modules/tts_registry.py` with `edge-tts` default).
-- **STT constraints:** `STT_PROCESS_ISOLATION`, `STT_PREFERRED_BACKENDS`, and `STT_WAKE_WORDS` govern backend/VAD behavior; WinRT uses main-process COM when `STT_PROCESS_ISOLATION` is disabled.
+- **Voice pipeline (`modules/voice_pipeline.py`):** Captures float32 microphone audio, gates complete utterances with Silero/energy VAD, and sends them to the explicitly selected STT backend. TTS uses `modules/tts.py` and `modules/tts_registry.py`.
+- **Voice backends:** Windows SAPI5 is the offline default. Configured OpenAI-compatible endpoints with `stt_model` or `tts_model` are selectable explicitly in Settings; endpoint failures do not switch providers. The SAPI STT recognizer runs in `modules/stt_backends/isolated.py` so native COM/SAPI failures cannot directly terminate the HUD.
 - **Windows native integration (`modules/win32_native.py`):** Pure-Python Windows integration via `ctypes`, `pywin32`, `comtypes`, `psutil`, `pycaw`, and `plyer`.
 
 ---
 
 ## 8. Memory, state, and proactive behavior
 
-- **Persistent memory:** File-based private/team scopes with `MEMORY.md` indexes and SQLite/FTS5 storage (`orchestrator/memory_agent.py`, `memory/memory_manager.py`, `memory/sqlite_store.py`). Knowledge (`knowledge/`) and goals (`goals/`) are separate local stores.
+- **Persistent memory:** File-based private/team scopes with `MEMORY.md` indexes and SQLite/FTS5 storage (`orchestrator/memory_agent.py`, `memory/memory_manager.py`, `memory/sqlite_store.py`). Idle-time consolidation (`consolidate_memory()`) applies a `MEMORY_CHAT_RETENTION_DAYS` (default `30` days) retention pre-pass and a core-memory data-loss guard before persisting. Knowledge (`knowledge/`) and goals (`goals/`) are separate local stores.
 - **Autonomy & safety:** `orchestrator/proactive_engine.py`, `orchestrator/loop_guard.py`, and `orchestrator/health_monitor.py` govern proactive triggers, loop termination, and capability health.
 
 ### Adjacent runtime subsystems
@@ -207,7 +207,7 @@ Raphael implements two independent stdio MCP integrations:
   - `gateway` (default): Exposes 8 compact meta-tools (`search_raphael_tools`, `describe_raphael_tool`, `call_raphael_tool`, `list_raphael_agents`, `create_raphael_agent`, `edit_raphael_agent`, `delete_raphael_agent`, `run_raphael_agent`).
   - `core`: Direct schemas from `CORE_FALLBACK_TOOLS` + `UNIVERSAL_CONTROL_TOOLS`.
   - `all`: All eligible local schemas (`include_mcp=False` excludes external MCP client tools).
-- **Stateless safety & permission modes:** `is_stateless_tool_blocked()` filters memory, knowledge, goal, MCP, and nested delegation tools from the gateway catalog. `_execute_registered_tool()` enforces `evaluate_tool_call()`, `read_only` vs. `read_write` mode (`--read-only` / `--read-write` / `RAPHAEL_MCP_PERMISSION_MODE`), and redacted usage recording (`orchestrator/tool_usage.py`).
+- **Stateless safety & permission modes:** `is_stateless_tool_blocked()` filters memory, knowledge, goal, MCP, and nested delegation tools from the gateway catalog. `_execute_registered_tool()` enforces `read_only` vs. `read_write` mode (`--read-only` / `--read-write` / `RAPHAEL_MCP_PERMISSION_MODE`) and delegates policy evaluation, `confirmation_provider` checks, and redacted usage recording (`orchestrator/tool_usage.py`) to `ToolExecutor`.
 - **Profile storage (`orchestrator/mcp_agent_profiles.py`):** Atomic JSON persistence in `DATA_DIR/mcp_agent_profiles.json` with `allowed_tools` semantics (`null` = query selection, `[]` = no tools, `[...]` = explicit allowlist). `run_agent_stateless()` enforces `stateless_agent_mode`, cooperative timeout cancellation, and optional 5-minute result caching (`use_cache=false` default).
 
 ### 9.2 Raphael as an MCP client (inbound tool discovery)
@@ -275,8 +275,8 @@ sequenceDiagram
 
 ## 11. Build, packaging, and tests
 
-- **Runtime & packaging:** Python 3.11+, packaged via `build_app.py` (PyInstaller) and `raphael.iss` (Inno Setup), with icons/models in `assets/` and FFmpeg binaries in `bin/`.
-- **Testing & linting:** `pytest` under `tests/` (`tests/conftest.py` isolates runtime directories) and `ruff` for linting.
+- **Runtime & packaging:** Python 3.11+, packaged via `build_app.py` (PyInstaller, reading `RAPHAEL_CODESIGN_PASSWORD` from the environment for optional signing) and `raphael.iss` (Inno Setup), with icons/models in `assets/` and FFmpeg binaries in `bin/`.
+- **Testing & linting:** `pytest` under `tests/` (`tests/conftest.py` isolates runtime directories) and `ruff` for linting. `.github/workflows/ci.yml` runs `compileall`, `audit_tool_registry()`, high-signal `ruff check --select E9,F63,F7,F82,B023 .`, `pytest`, and Maturin wheel/sdist validation.
   - Core context, caching, failover, MCP, and policy test suites: `tests/test_context_conversion_e2e.py`, `tests/test_context_engine.py`, `tests/test_prompt_caching.py`, `tests/test_provider_renderers.py`, `tests/test_rate_limit_failover.py`, `tests/test_mws_policy_dispatch.py`, `tests/test_mcp_structured_results.py`, `tests/test_mcp_phase5.py`, `tests/test_raphael_mcp_gateway.py`, `tests/test_tool_orchestrator.py`, `tests/test_orchestrator.py`.
 
 ---
@@ -287,9 +287,9 @@ sequenceDiagram
 |---|---|
 | Startup and app mode | `main.py`, `raphael_app/__main__.py`, `raphael/cli.py`, `raphael/server.py`, `config.py`, `_user_settings/paths.py` |
 | Context engine & caching | `orchestrator/context/canonical.py`, `orchestrator/context/store.py`, `orchestrator/context/compactor.py`, `orchestrator/context/renderers.py`, `orchestrator/context/metrics.py`, `orchestrator/context_engine.py`, `orchestrator/prompt_caching.py`, `orchestrator/message_sanitizer.py` |
-| LLM and failover | `orchestrator/core.py`, `orchestrator/endpoint_registry.py`, `orchestrator/error_classifier.py`, `orchestrator/provider_catalog.py`, `providers/provider.json` |
+| LLM and failover | `orchestrator/core.py`, `orchestrator/llm_client.py`, `orchestrator/endpoint_registry.py`, `orchestrator/error_classifier.py`, `orchestrator/provider_catalog.py`, `providers/provider.json` |
 | Agent/delegation | `agents/`, `orchestrator/agent_orchestrator.py`, `orchestrator/agent_models.py`, `orchestrator/mcp_agent_profiles.py` |
-| Tool inventory and policy | `orchestrator/tools/__init__.py`, `orchestrator/tool_orchestrator.py`, `orchestrator/tool_audit.py`, `orchestrator/policy.py`, `orchestrator/tool_usage.py` |
+| Tool inventory and policy | `orchestrator/tools/__init__.py`, `orchestrator/tool_executor.py`, `orchestrator/tool_orchestrator.py`, `orchestrator/tool_audit.py`, `orchestrator/policy.py`, `orchestrator/tool_usage.py` |
 | Voice | `modules/voice_pipeline.py`, `modules/stt.py`, `modules/stt_backends/`, `modules/tts.py`, `modules/tts_registry.py` |
 | Windows capabilities | `modules/win32_native.py`, `modules/` |
 | Memory and autonomy | `memory/`, `orchestrator/memory_agent.py`, `orchestrator/proactive_engine.py`, `orchestrator/loop_guard.py`, `orchestrator/health_monitor.py` |

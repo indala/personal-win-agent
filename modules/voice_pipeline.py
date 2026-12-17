@@ -8,9 +8,8 @@ Instead:
      is actually speaking. silero-vad (via onnxruntime) is used when the
      model file is present; an energy/RMS-based VAD is the built-in
      fallback, so the pipeline always works even without extra deps.
-  2. Only complete spoken utterances are transcribed, on demand, using the
-     configured *batch* STT backends (winrt is streaming-only and cannot be
-     used here).
+  2. Only complete spoken utterances are sent to the Windows SAPI5
+     recognizer, on demand.
   3. In wake-word mode, a short VAD probe utterance is transcribed and
      matched against STT_WAKE_WORDS to "arm" the assistant. The next
      utterance is the command. If the wake word arrives with a trailing
@@ -198,12 +197,10 @@ class GatedDetector:
         self._state_callback = None
 
         if batch_backends is None:
-            prefs = getattr(config, "STT_BATCH_PREFERRED_BACKENDS", None) or []
-            if not prefs:
-                # No batch-specific config → honor the general STT preference
-                # order (winrt is dropped below as streaming-only).
-                prefs = getattr(config, "STT_PREFERRED_BACKENDS", None) or []
-            self._batch_backends = self._resolve_batch_backends(prefs)
+            from modules.stt_backends import STTRegistry
+
+            backend = str(getattr(config, "STT_BACKEND", "sapi5"))
+            self._batch_backends = [backend] if STTRegistry.get(backend) else []
         else:
             self._batch_backends = list(batch_backends)
 
@@ -254,25 +251,6 @@ class GatedDetector:
     def available(self) -> bool:
         """True if the gate can run (a batch ASR backend is usable)."""
         return bool(self._batch_backends)
-
-    def _resolve_batch_backends(self, prefs: list[str]) -> list[str]:
-        """Keep only usable, healthy batch backends."""
-        resolved: list[str] = []
-        try:
-            from modules.stt_backends import STTRegistry
-
-            for name in prefs:
-                name = str(name).strip()
-                if not name:
-                    continue
-                try:
-                    if STTRegistry.check_health(name):
-                        resolved.append(name)
-                except Exception as e:
-                    logger.debug("batch backend '%s' unavailable: %s", name, e)
-        except Exception as e:
-            logger.warning("could not inspect STT backends: %s", e)
-        return resolved
 
     # ── Lifecycle ──
 
@@ -367,7 +345,7 @@ class GatedDetector:
             )
             self._stream.start()
         except Exception as e:
-            logger.warning("VAD gate: could not open mic stream (%s) — streaming fallback", e)
+            logger.warning("VAD gate: could not open mic stream (%s)", e)
             self._stream = None
             return False
 
@@ -607,19 +585,15 @@ class GatedDetector:
                 max_gain = float(getattr(config, "STT_MAX_GAIN", 6.0))
                 gain = min(0.85 / peak, max_gain)
                 audio = audio * gain
-        pcm = (np.clip(audio, -1.0, 1.0) * 32767).astype(
-            "<i2"
-        ).tobytes()
         try:
             from modules.stt_backends import STTRegistry
 
-            result = STTRegistry.transcribe_with_fallback(
-                pcm, preferred=self._batch_backends
-            )
+            result = STTRegistry.transcribe(audio, backend=self._batch_backends[0])
             if result.success:
                 return str(result.text or "").strip()
+            logger.warning("SAPI5 STT failed: %s", result.error)
         except Exception as e:
-            logger.warning("VAD gate ASR failed: %s", e)
+            logger.warning("VAD gate SAPI5 transcription failed: %s", e)
         return ""
 
     # ── Wake-word matching (mirrors controller _poll_vad logic) ──

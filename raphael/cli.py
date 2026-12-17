@@ -163,6 +163,9 @@ def _cmd_hud(args: argparse.Namespace) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     """CLI entry point for ``raphael`` and ``python -m raphael``."""
+    import multiprocessing
+
+    multiprocessing.freeze_support()
     parser = argparse.ArgumentParser(
         prog="raphael",
         formatter_class=argparse.RawDescriptionHelpFormatter,

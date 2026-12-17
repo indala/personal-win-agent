@@ -68,7 +68,7 @@ _lock = Lock()
 
 
 def _empty_memory() -> dict:
-    """Return a skeleton with all six categories."""
+    """Return a skeleton with all supported categories."""
     return {
         "user_memory":        {},
         "daily_task_memory":  {},
@@ -77,6 +77,45 @@ def _empty_memory() -> dict:
         "capability_memory":  {},
         "planning_memory":    {},
     }
+
+
+def _migrate_legacy_memory_unlocked(data: dict) -> dict:
+    """Migrate legacy JSON keys into the current category structure.
+
+    This helper is called while the JSON fallback lock is held. It deliberately
+    preserves legacy values rather than discarding the unrecognized blob.
+    """
+    migrated = _empty_memory()
+
+    for category in ("user_memory", "daily_task_memory", "chat_memory", "feature_memory"):
+        existing = data.get(category)
+        if isinstance(existing, dict):
+            migrated[category].update(existing)
+
+    for category in ("capability_memory", "planning_memory"):
+        existing = data.get(category)
+        if isinstance(existing, dict):
+            migrated[category].update(existing)
+
+    legacy_user_keys = ("identity", "preferences", "relationships", "wishes", "notes")
+    for legacy_key in legacy_user_keys:
+        legacy_value = data.get(legacy_key)
+        if legacy_value not in (None, "", {}, []):
+            migrated["user_memory"][legacy_key] = (
+                legacy_value if isinstance(legacy_value, dict) else {"value": str(legacy_value)}
+            )
+
+    legacy_projects = data.get("projects")
+    if legacy_projects not in (None, "", {}, []):
+        if isinstance(legacy_projects, dict):
+            for key, value in legacy_projects.items():
+                migrated["feature_memory"][str(key)] = (
+                    value if isinstance(value, dict) else {"value": str(value)}
+                )
+        else:
+            migrated["feature_memory"]["projects"] = {"value": str(legacy_projects)}
+
+    return migrated
 
 
 def load_memory() -> dict:

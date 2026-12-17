@@ -279,7 +279,7 @@ def test_retired_file_tools_are_not_exported_from_mcp_server(tmp_path):
         )
     )
     assert res.is_error
-    assert "Unknown Raphael tool" in res.content[0].text
+    assert "blocked in --read-only mode" in res.content[0].text
     assert not target.exists()
 
 

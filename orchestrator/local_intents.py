@@ -179,6 +179,26 @@ def _handle_memory(text: str, controller: Any = None) -> str:
         return f"Memory check unavailable: {e}"
 
 
+def _handle_tool_inventory(text: str, controller: Any = None) -> str:
+    """List currently registered tool schemas without querying MCP servers."""
+    from orchestrator.tools import get_cached_tool_schemas
+
+    tools = {}
+    for schema in get_cached_tool_schemas():
+        function = schema.get("function", {})
+        name = function.get("name")
+        if isinstance(name, str) and name:
+            tools[name] = str(function.get("description") or "").strip()
+    if not tools:
+        return "No tools are currently registered."
+
+    lines = ["Currently registered tools (from Raphael's loaded tool cache):"]
+    for name in sorted(tools):
+        description = tools[name]
+        lines.append(f"- {name}: {description}" if description else f"- {name}")
+    return "\n".join(lines)
+
+
 def _handle_wifi(text: str, controller: Any = None) -> str:
     try:
         import psutil
@@ -228,6 +248,17 @@ INTENT_MATCHERS: list[tuple[re.Pattern, str, Callable[[str, Any], str]]] = [
     (re.compile(r"^\s*(disk.*space|disk.*usage|storage|free space)\s*$", re.IGNORECASE), "disk", _handle_disk_space),
     (re.compile(r"^\s*(uptime|system uptime|how long.*running)\s*$", re.IGNORECASE), "uptime", _handle_uptime),
     (re.compile(r"^\s*(memory.*usage|memory.*available|ram.*usage|check memory)\s*$", re.IGNORECASE), "memory", _handle_memory),
+    (
+        re.compile(
+            r"^\s*(?:(?:please\s+)?(?:(?:can|could)\s+you\s+)?(?:list|show)\s+(?:me\s+)?"
+            r"(?:all\s+)?(?:the\s+)?(?:available\s+)?tools(?:\s+you\s+have)?|"
+            r"what\s+tools\s+(?:do\s+you\s+have|can\s+you\s+use|are\s+available)|"
+            r"what\s+are\s+(?:all\s+)?your\s+tools)\s*[?.!]*\s*$",
+            re.IGNORECASE,
+        ),
+        "tool_inventory",
+        _handle_tool_inventory,
+    ),
 ]
 
 

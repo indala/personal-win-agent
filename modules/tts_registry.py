@@ -31,7 +31,7 @@ class TTSBackend(ABC):
     @property
     @abstractmethod
     def name(self) -> str:
-        """Unique backend identifier (e.g. 'edgetts')."""
+        """Unique backend identifier (e.g. 'sapi5' or 'endpoint:name')."""
         ...
 
     @abstractmethod
@@ -62,8 +62,8 @@ class TTSRegistry:
         """Decorator: register a TTSBackend subclass.
 
         Usage:
-            @TTSRegistry.register("edgetts")
-            class EdgeTTSBackend(TTSBackend):
+            @TTSRegistry.register("sapi5")
+            class SAPI5Backend(TTSBackend):
                 ...
         """
         def decorator(backend_cls: type[TTSBackend]):
@@ -85,23 +85,25 @@ class TTSRegistry:
         """Instantiate a backend by name. Returns None if not found."""
         backend_cls = cls.get(name)
         if backend_cls is None:
-            return None
+            if not name.startswith("endpoint:"):
+                return None
+            endpoint_name = name.removeprefix("endpoint:")
+            if not endpoint_name:
+                return None
+            try:
+                from orchestrator.endpoint_registry import get as get_endpoint
+                from modules.tts_backends.endpoint import EndpointTTSBackend
+
+                endpoint = get_endpoint(endpoint_name)
+                if endpoint is None or not endpoint.tts_model or not endpoint.base_url:
+                    return None
+                return EndpointTTSBackend(endpoint, **kwargs)
+            except Exception:
+                logger.exception("Failed to resolve TTS endpoint '%s'", endpoint_name)
+                return None
         return backend_cls(**kwargs)
 
     @classmethod
     def list_backends(cls) -> list[str]:
         """List all registered backend names."""
         return list(cls._backends.keys())
-
-    @classmethod
-    def discover_healthy(cls) -> list[tuple[str, TTSBackend]]:
-        """Instantiate all registered backends and return healthy ones."""
-        healthy = []
-        for name, cls_ in cls._backends.items():
-            try:
-                instance = cls_()
-                if instance.health():
-                    healthy.append((name, instance))
-            except Exception as e:
-                logger.debug("TTS backend '%s' health check failed: %s", name, e)
-        return healthy

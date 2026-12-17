@@ -1,29 +1,16 @@
-"""STT backends — auto-imports all backends so their @register decorators fire."""
+"""Windows SAPI5 speech-to-text backend and registry."""
 
-from . import base
-from . import registry
-from . import cloud
-from . import moonshine
-from . import isolated
-
-# Convenience exports
-from .base import (
-    STTBackend, STTResult, StreamHandle,
-    STTError, SetupError, AuthError, AudioError, TranscriptionError,
-)
+from . import windows_sapi
+from .base import AudioError, STTBackend, STTError, STTResult, SetupError, TranscriptionError
 from .registry import STTRegistry
-from .isolated import IsolatedSTTRunner, IsolatedSTTConfig
 
 __all__ = [
     "AudioError",
-    "AuthError",
-    "IsolatedSTTConfig",
-    "IsolatedSTTRunner",
     "STTBackend",
     "STTError",
     "STTRegistry",
     "STTResult",
     "SetupError",
-    "StreamHandle",
     "TranscriptionError",
+    "windows_sapi",
 ]

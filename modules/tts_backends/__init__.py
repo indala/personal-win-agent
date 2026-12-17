@@ -3,8 +3,8 @@ TTS backend implementations — auto-discovered via imports.
 Each module registers its backend via @TTSRegistry.register().
 """
 
-# Import all backends to trigger registration
-from . import edgetts_backend
+# Import the Windows backend to trigger registration
+from . import sapi5_backend
 
 # Discovery helper: list all registered backends
 from ..tts_registry import TTSRegistry

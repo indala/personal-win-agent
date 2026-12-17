@@ -86,7 +86,7 @@ class TaskExecutorSkill(Skill):
 
         for layer in layers:
             # Resolve dependencies and execute each step in this layer
-            def run_step(i: int) -> tuple[int, str]:
+            def run_step(i: int, display_number: int) -> tuple[int, str]:
                 step = steps[i]
                 action = step.get("action", f"Step {i}")
                 tool_name = step.get("tool")
@@ -108,17 +108,20 @@ class TaskExecutorSkill(Skill):
                     result = executor.execute(tool_name, args)
                     # Truncate for display
                     preview = result[:300] + "..." if len(result) > 300 else result
-                    return i, f"Step {step_index + 1}: {action} → {preview}"
+                    return i, f"Step {display_number}: {action} → {preview}"
                 else:
-                    return i, f"Step {step_index + 1}: {action}"
+                    return i, f"Step {display_number}: {action}"
 
             # Parallel execution within the layer
             with ThreadPoolExecutor(max_workers=min(len(layer), 5)) as pool:
-                futures = {pool.submit(run_step, i): i for i in layer}
+                futures = {
+                    pool.submit(run_step, i, step_index + offset + 1): i
+                    for offset, i in enumerate(layer)
+                }
                 for future in as_completed(futures):
                     i, line = future.result()
                     results[str(i)] = line
                     output_lines.append(line)
-                    step_index += 1
+                step_index += len(layer)
 
         return "\n".join(output_lines) if output_lines else "Plan executed."

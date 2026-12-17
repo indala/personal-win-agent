@@ -60,6 +60,7 @@ from orchestrator.tool_usage import (  # noqa: E402
     resolve_provider_kind,
 )
 from orchestrator.tools import get_tool_map, get_tool_registrations  # noqa: E402
+from orchestrator.tool_executor import ToolExecutor  # noqa: E402
 
 EXPORT_PROFILES: dict[str, set[str] | None] = {
     "gateway": None,
@@ -325,30 +326,14 @@ class RaphaelToolsMCP:
     async def _execute_registered_tool(
         self, tool_name: str, args: dict[str, Any]
     ) -> types.CallToolResult:
-        """Validate policy, invoke a registered Raphael tool, and record usage."""
+        """Execute a registered tool through the shared ToolExecutor policy path."""
         assert self._tool_map is not None
         reg = get_tool_registrations().get(tool_name)
         tool_kind = reg.kind if reg is not None else None
-        provider_kind = resolve_provider_kind(tool_name, reg_kind=tool_kind)
-
-        func = self._tool_map.get(tool_name)
-        if func is None:
-            record_tool_usage(
-                UNKNOWN_TOOL_MARKER,
-                caller_surface="raphael_mcp_server",
-                provider_kind=provider_kind,
-                outcome=OUTCOME_FAILED,
-                duration_ms=0.0,
-            )
-            return types.CallToolResult(
-                content=[types.TextContent(type="text", text=f"Error: Unknown Raphael tool '{tool_name}'")],
-                is_error=True,
-            )
-
-        decision = evaluate_tool_call(tool_name, args, tool_kind=tool_kind)
         if self.permission_mode == "read_only":
             tier = get_tool_risk_tier(tool_name, tool_kind=tool_kind)
             if tier != RISK_READ:
+                provider_kind = resolve_provider_kind(tool_name, reg_kind=tool_kind)
                 record_tool_usage(
                     tool_name,
                     caller_surface="raphael_mcp_server",
@@ -368,77 +353,28 @@ class RaphaelToolsMCP:
                     ],
                     is_error=True,
                 )
-        if not decision.allowed:
-            granted = False
-            if decision.requires_confirmation and self.confirmation_provider is not None:
-                request = ConfirmationRequest(
-                    tool_name=tool_name,
-                    args=args,
-                    reason=decision.reason,
-                    risk=decision.risk,
-                )
-                granted = self.confirmation_provider(request)
-            if not granted:
-                record_tool_usage(
-                    tool_name,
-                    caller_surface="raphael_mcp_server",
-                    provider_kind=provider_kind,
-                    outcome=OUTCOME_DENIED,
-                    duration_ms=0.0,
-                )
-                return types.CallToolResult(
-                    content=[types.TextContent(type="text", text=permission_message(tool_name, decision))],
-                    is_error=True,
-                )
 
-        start = time.perf_counter()
-        try:
-            if inspect.iscoroutinefunction(func):
-                result = await func(**args)
-            else:
-                result = await asyncio.to_thread(func, **args)
-            elapsed = (time.perf_counter() - start) * 1000
-            formatted = _format_result(result)
-            record_tool_usage(
-                tool_name,
-                caller_surface="raphael_mcp_server",
-                provider_kind=provider_kind,
-                outcome=classify_result_outcome(formatted),
-                duration_ms=elapsed,
-            )
-            return types.CallToolResult(content=[types.TextContent(type="text", text=formatted)])
-        except TypeError as exc:
-            elapsed = (time.perf_counter() - start) * 1000
-            record_tool_usage(
-                tool_name,
-                caller_surface="raphael_mcp_server",
-                provider_kind=provider_kind,
-                outcome=OUTCOME_FAILED,
-                duration_ms=elapsed,
-            )
-            return types.CallToolResult(
-                content=[types.TextContent(type="text", text=f"Invalid arguments for '{tool_name}': {exc}")],
-                is_error=True,
-            )
-        except Exception as exc:
-            elapsed = (time.perf_counter() - start) * 1000
-            outcome = (
-                OUTCOME_UNKNOWN
-                if isinstance(exc, ConnectionError) and "outcome unknown" in str(exc).lower()
-                else OUTCOME_FAILED
-            )
-            record_tool_usage(
-                tool_name,
-                caller_surface="raphael_mcp_server",
-                provider_kind=provider_kind,
-                outcome=outcome,
-                duration_ms=elapsed,
-            )
-            logger.exception("Error executing Raphael tool '%s'", tool_name)
-            return types.CallToolResult(
-                content=[types.TextContent(type="text", text=f"Error executing '{tool_name}': {exc}")],
-                is_error=True,
-            )
+        executor = ToolExecutor(
+            confirmation_provider=self.confirmation_provider,
+        )
+        executor.tool_map = dict(self._tool_map)
+
+        formatted = await asyncio.to_thread(
+            executor.execute,
+            tool_name,
+            args,
+            caller_surface="raphael_mcp_server",
+        )
+        is_error = (
+            formatted.startswith("Error:")
+            or formatted.startswith("Invalid ")
+            or formatted.startswith("Needs your confirmation:")
+            or formatted.startswith("Blocked for safety:")
+        )
+        return types.CallToolResult(
+            content=[types.TextContent(type="text", text=_format_result(formatted))],
+            is_error=is_error,
+        )
 
     async def _handle_gateway_call(self, name: str, args: dict[str, Any]) -> types.CallToolResult:
         """Dispatch the 5 mws-style gateway meta-tools."""

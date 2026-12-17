@@ -51,13 +51,43 @@ def test_explicit_mws_override_works(monkeypatch):
         ],
     )
     monkeypatch.setattr(config, "MCP_SERVERS_JSON", "")
+    monkeypatch.setattr(
+        "orchestrator.mcp.connectors.shutil.which",
+        lambda command: "C:/tools/custom-mws.exe" if command == "custom-mws" else None,
+    )
 
     registry = MCPConnectorRegistry()
     active = registry.get_active_servers()
 
     assert len(active) == 1
     assert active[0].name == "mws"
-    assert active[0].command == "custom-mws"
+    assert active[0].command == "C:/tools/custom-mws.exe"
+
+
+def test_stale_mws_override_falls_back_to_installed_runtime(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(config, "MWS_MCP_ENABLED", True)
+    monkeypatch.setattr(
+        config,
+        "MCP_SERVERS",
+        [{"name": "mws", "command": "missing-mws-command", "args": ["server"]}],
+    )
+    monkeypatch.setattr(config, "MCP_SERVERS_JSON", "")
+    monkeypatch.setattr(
+        "orchestrator.mcp.connectors.importlib.util.find_spec",
+        lambda name: object() if name == "mcp_win_stdio.server" else None,
+    )
+    monkeypatch.setattr(
+        "orchestrator.mcp.connectors.shutil.which",
+        lambda command: None,
+    )
+
+    registry = MCPConnectorRegistry()
+    active = registry.get_active_servers()
+
+    assert len(active) == 1
+    assert active[0].command == __import__("sys").executable
+    assert active[0].args == ["-m", "mcp_win_stdio.server"]
 
 
 def test_manager_exposes_only_mws_adapter(monkeypatch):
@@ -71,6 +101,10 @@ def test_manager_exposes_only_mws_adapter(monkeypatch):
         ],
     )
     monkeypatch.setattr(config, "MCP_SERVERS_JSON", "")
+    monkeypatch.setattr(
+        "orchestrator.mcp.connectors.shutil.which",
+        lambda command: f"C:/tools/{command}.exe",
+    )
 
     manager = MCPManager()
     manager.initialize()

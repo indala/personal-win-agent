@@ -218,12 +218,13 @@ def test_policy_high_impact_tool_requires_confirmation():
     assert not decision.allowed
 
 
-def test_policy_allows_high_impact_tool_with_confirmation():
-    """Confirmed high-impact actions can still be used by a personal assistant."""
+def test_policy_rejects_llm_confirm_as_confirmation_bypass():
+    """LLM-supplied confirm=True must still use the confirmation provider."""
     from orchestrator.policy import evaluate_tool_call
 
     decision = evaluate_tool_call("power_shutdown", {"confirm": True})
-    assert decision.allowed
+    assert decision.requires_confirmation
+    assert not decision.allowed
 
 
 def test_tool_executor_auto_allows_desktop_interaction_tools():

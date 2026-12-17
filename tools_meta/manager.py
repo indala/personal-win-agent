@@ -15,6 +15,7 @@ import json
 import logging
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -359,7 +360,7 @@ def get_summary() -> str:
         return "No tools in registry."
 
     lines = ["**Tool Registry Summary:**"]
-    by_status: dict[str, list[Any]] = {}  # type: ignore[name-defined]
+    by_status: dict[str, list[Any]] = {}
     for name, meta in tools.items():
         status = meta.get("status", "unknown")
         by_status.setdefault(status, []).append(name)

@@ -8,13 +8,81 @@ import json
 import logging
 import re
 import time as _time
-from datetime import datetime
+from datetime import datetime, timedelta
+
+import config
 
 from memory.memory_manager import load_memory, update_memory
 from orchestrator.event_bus import MEMORY_UPDATED, EventBus
 from orchestrator.event_payloads import MemoryUpdatedPayload
 
 logger = logging.getLogger(__name__)
+
+
+def _entry_value(entry: object) -> str:
+    if isinstance(entry, dict):
+        value = entry.get("value", "")
+        return str(value).strip() if value is not None else ""
+    if isinstance(entry, str):
+        return entry.strip()
+    return ""
+
+
+def _count_non_empty_category(category: object) -> int:
+    if not isinstance(category, dict):
+        return 0
+    return sum(1 for entry in category.values() if _entry_value(entry))
+
+
+def _normalize_memory_categories(memory: dict) -> dict:
+    """Remove empty entries and deduplicate exact values."""
+    normalized = {}
+    for category in ("user_memory", "daily_task_memory", "chat_memory", "feature_memory"):
+        items = memory.get(category, {})
+        if not isinstance(items, dict):
+            items = {}
+        cleaned = {}
+        seen_values: set[str] = set()
+        for key, entry in items.items():
+            value = _entry_value(entry)
+            if not value:
+                continue
+            dedupe_key = value.lower()
+            if dedupe_key in seen_values:
+                continue
+            seen_values.add(dedupe_key)
+            if isinstance(entry, dict):
+                cleaned[str(key)] = dict(entry)
+                cleaned[str(key)]["value"] = value
+            else:
+                cleaned[str(key)] = {"value": value}
+        normalized[category] = cleaned
+    return normalized
+
+
+def _prune_stale_chat_memory(memory: dict) -> dict:
+    """Prune chat entries older than the configured retention window."""
+    chat = memory.get("chat_memory", {})
+    if not isinstance(chat, dict):
+        memory["chat_memory"] = {}
+        return memory
+
+    retention_days = max(1, int(getattr(config, "MEMORY_CHAT_RETENTION_DAYS", 30)))
+    cutoff = datetime.now() - timedelta(days=retention_days)
+    kept = {}
+    for key, entry in chat.items():
+        date_text = str(key)
+        if isinstance(entry, dict):
+            date_text = str(entry.get("updated") or key)
+        try:
+            entry_date = datetime.strptime(date_text[:10], "%Y-%m-%d")
+        except (TypeError, ValueError):
+            entry_date = None
+        if entry_date is not None and entry_date < cutoff:
+            continue
+        kept[str(key)] = entry
+    memory["chat_memory"] = kept
+    return memory
 
 # ── JSON Repair Helper ──────────────────────────────────────────────
 def _repair_json(text: str) -> str:
@@ -379,6 +447,9 @@ def consolidate_memory(history: list[dict]) -> None:
     if not memory:
         return
 
+    memory = _normalize_memory_categories(memory)
+    memory = _prune_stale_chat_memory(memory)
+
     # Extract history text
     history_lines = []
     for turn in history:
@@ -450,6 +521,24 @@ def consolidate_memory(history: list[dict]) -> None:
                         return
 
                 if isinstance(consolidated, dict) and all(k in consolidated for k in ["user_memory", "daily_task_memory", "chat_memory", "feature_memory"]):
+                    consolidated = _normalize_memory_categories(consolidated)
+
+                    # Preserve existing lower-risk categories if the LLM omitted or
+                    # normalized them to empty; core categories are data-loss gated below.
+                    for category in ("daily_task_memory", "chat_memory"):
+                        if not consolidated.get(category) and memory.get(category):
+                            consolidated[category] = memory[category]
+
+                    existing_core = _count_non_empty_category(memory.get("user_memory")) + _count_non_empty_category(memory.get("feature_memory"))
+                    consolidated_core = _count_non_empty_category(consolidated.get("user_memory")) + _count_non_empty_category(consolidated.get("feature_memory"))
+                    if existing_core and consolidated_core < existing_core * 0.5:
+                        logger.warning(
+                            "Memory consolidation aborted: core categories dropped from %d to %d entries",
+                            existing_core,
+                            consolidated_core,
+                        )
+                        return
+
                     from memory.memory_manager import save_memory
                     save_memory(consolidated)
                     logger.info("Memory consolidation completed and saved successfully.")

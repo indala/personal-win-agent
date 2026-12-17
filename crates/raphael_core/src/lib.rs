@@ -20,7 +20,7 @@ fn perceptual_diff(buf_a: &[u8], buf_b: &[u8]) -> PyResult<f64> {
 
 /// Compute cosine similarity between two float vectors using SIMD-friendly vector math.
 #[pyfunction]
-fn cosine_similarity(vec_a: Vec<f32>, vec_b: Vec<f32>) -> PyResult<f32> {
+fn cosine_similarity(vec_a: &[f32], vec_b: &[f32]) -> PyResult<f32> {
     if vec_a.len() != vec_b.len() || vec_a.is_empty() {
         return Ok(0.0);
     }
@@ -58,28 +58,31 @@ fn fast_token_estimate(text: &str) -> PyResult<usize> {
 
 /// Compute Root Mean Square (RMS) energy of an audio buffer.
 #[pyfunction]
-fn audio_rms(samples: Vec<f32>) -> PyResult<f32> {
+fn rms(samples: &[f32]) -> f32 {
     if samples.is_empty() {
-        return Ok(0.0);
+        return 0.0;
     }
     let sum_sq: f32 = samples.iter().map(|&s| s * s).sum();
-    Ok((sum_sq / samples.len() as f32).sqrt())
+    (sum_sq / samples.len() as f32).sqrt()
+}
+
+#[pyfunction]
+fn audio_rms(samples: &[f32]) -> PyResult<f32> {
+    Ok(rms(samples))
 }
 
 /// Fast VAD energy check: returns true if audio RMS exceeds threshold.
 #[pyfunction]
-fn fast_vad_energy(samples: Vec<f32>, threshold: f32) -> PyResult<bool> {
+fn fast_vad_energy(samples: &[f32], threshold: f32) -> PyResult<bool> {
     if samples.is_empty() {
         return Ok(false);
     }
-    let sum_sq: f32 = samples.iter().map(|&s| s * s).sum();
-    let rms = (sum_sq / samples.len() as f32).sqrt();
-    Ok(rms >= threshold)
+    Ok(rms(samples) >= threshold)
 }
 
 /// Batch compute cosine similarities between a single query vector and N candidate vectors.
 #[pyfunction]
-fn batch_cosine_similarity(query: Vec<f32>, candidates: Vec<Vec<f32>>) -> PyResult<Vec<f32>> {
+fn batch_cosine_similarity(query: &[f32], candidates: Vec<Vec<f32>>) -> PyResult<Vec<f32>> {
     if query.is_empty() || candidates.is_empty() {
         return Ok(Vec::new());
     }

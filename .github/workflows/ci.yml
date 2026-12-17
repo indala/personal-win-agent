@@ -33,6 +33,9 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt pytest ruff
 
+      - name: High-Signal Ruff Check
+        run: ruff check --select E9,F63,F7,F82,B023 .
+
       - name: Syntax & Audit Check
         run: |
           python -m compileall -q modules orchestrator agents controller ui main.py raphael_mcp_server.py
