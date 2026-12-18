@@ -20,6 +20,7 @@ TTS is unchanged — the existing controller wiring already plays responses
 and gates STT during playback via ``state.tts_speaking``.
 """
 
+import collections
 import contextlib
 import logging
 import queue
@@ -241,6 +242,11 @@ class GatedDetector:
         self._wake_words = [
             w.strip().lower() for w in getattr(config, "STT_WAKE_WORDS", []) if w.strip()
         ]
+        # Frames just before speech onset, prepended so the first phoneme isn't clipped
+        self._preroll: collections.deque = collections.deque(
+            maxlen=max(0, int(getattr(config, "STT_PREROLL_FRAMES", 6)))
+        )
+        self._wake_backend = str(getattr(config, "STT_WAKE_BACKEND", "") or "").strip()
 
     # ── Availability ──
 
@@ -477,12 +483,18 @@ class GatedDetector:
                     self._speech_onset_mono = time.perf_counter()
                 if not self._wake_required or self._armed:
                     self._emit_state("LISTENING")
+                # Recover the quiet frames just before the VAD triggered
+                if self._preroll:
+                    self._buf = list(self._preroll)
+                    self._preroll.clear()
             self._buf.append(chunk)
             if self._wake_required and not self._armed and len(self._buf) > self._probe_max_frames:
                 self._too_long = True
         else:
             if self._in_speech:
                 self._silence += 1
+                # Keep pause audio so SAPI hears natural gaps and a trailing silence
+                self._buf.append(chunk)
                 if self._silence >= self._tail_frames:
                     was_command = self._finalize_utterance()
                     self._speech_onset_mono = None
@@ -498,8 +510,7 @@ class GatedDetector:
                         self._emit_state("LISTENING")
             else:
                 self._buf = []
-
-    # ── Utterance handling ──
+                self._preroll.append(chunk)
 
     def _finalize_utterance(self) -> bool:
         """Handle one complete spoken utterance.
@@ -512,7 +523,8 @@ class GatedDetector:
         if not self._buf:
             return False
         audio = np.concatenate(self._buf)
-        blocks = len(self._buf)  # 32 ms VAD blocks (not samples)
+        # 32 ms VAD blocks of actual speech (trailing silence padding excluded)
+        blocks = max(0, len(self._buf) - self._silence)
 
         if state.muted or state.tts_speaking:
             return False  # never transcribe our own TTS playback or muted mic
@@ -524,7 +536,7 @@ class GatedDetector:
                 return False  # too long to be a wake word
             # HUD lights up while the wake probe is being transcribed
             self._emit_state("LISTENING")
-            text = self._transcribe(audio)
+            text = self._transcribe(audio, kind="wake")
             self._record_transcript_latency()
             matched, word = self._match_wake(text)
             if not matched:
@@ -575,7 +587,7 @@ class GatedDetector:
             if self._diagnostics_enabled:
                 self._queue_drops += 1
 
-    def _transcribe(self, audio_f32) -> str:
+    def _transcribe(self, audio_f32, kind: str = "command") -> str:
         if not self._batch_backends:
             return ""
         audio = np.asarray(audio_f32, dtype=np.float32)
@@ -585,16 +597,61 @@ class GatedDetector:
                 max_gain = float(getattr(config, "STT_MAX_GAIN", 6.0))
                 gain = min(0.85 / peak, max_gain)
                 audio = audio * gain
+        started = time.perf_counter()
         try:
             from modules.stt_backends import STTRegistry
 
-            result = STTRegistry.transcribe(audio, backend=self._batch_backends[0])
+            backend = self._batch_backends[0]
+            result = STTRegistry.transcribe(audio, backend=backend)
+            elapsed = time.perf_counter() - started
+            text = str(result.text or "").strip() if result.success else ""
+            wav_name = self._save_debug_wav(audio, kind, text)
             if result.success:
-                return str(result.text or "").strip()
+                logger.info(
+                    'heard [%s]: "%s" (%s, %.2fs asr, %.2fs audio, peak %.2f)%s',
+                    kind,
+                    text,
+                    backend,
+                    elapsed,
+                    audio.size / SAMPLE_RATE,
+                    float(np.max(np.abs(audio))) if audio.size else 0.0,
+                    f" -> {wav_name}" if wav_name else "",
+                )
+                return text
             logger.warning("SAPI5 STT failed: %s", result.error)
         except Exception as e:
             logger.warning("VAD gate SAPI5 transcription failed: %s", e)
         return ""
+
+    def _save_debug_wav(self, audio, kind: str, text: str) -> str:
+        """Save the exact audio sent to ASR (last N kept). Returns file name or ''."""
+        if not bool(getattr(config, "VOICE_DEBUG_SAVE_WAV", True)):
+            return ""
+        try:
+            import wave
+
+            out_dir = Path(
+                getattr(config, "VOICE_DEBUG_DIR", "")
+                or Path(getattr(config, "SCREENSHOT_DIR", ".")) / "voice_debug"
+            )
+            out_dir.mkdir(parents=True, exist_ok=True)
+            slug = re.sub(r"[^a-z0-9]+", "_", (text or "empty").lower()).strip("_")[:30] or "empty"
+            name = f"{time.strftime('%H%M%S')}_{int(time.time() * 1000) % 1000:03d}_{kind}_{slug}.wav"
+            pcm = (np.clip(audio, -1.0, 1.0) * 32767).astype("<i2")
+            with wave.open(str(out_dir / name), "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(SAMPLE_RATE)
+                w.writeframes(pcm.tobytes())
+            keep = int(getattr(config, "VOICE_DEBUG_KEEP", 30))
+            files = sorted(out_dir.glob("*.wav"), key=lambda p: p.stat().st_mtime)
+            for old in files[:-keep] if keep > 0 else []:
+                with contextlib.suppress(OSError):
+                    old.unlink()
+            return name
+        except Exception as e:
+            logger.debug("debug wav save failed: %s", e)
+            return ""
 
     # ── Wake-word matching (mirrors controller _poll_vad logic) ──
 

@@ -27,6 +27,10 @@ class _RecognitionEvents:
 
     def OnRecognition(self, _stream_number, _stream_position, _kind, result):
         try:
+            import win32com.client
+
+            # Event args arrive as raw PyIDispatch; wrap so COM attributes resolve.
+            result = win32com.client.Dispatch(result)
             text = result.PhraseInfo.GetText()
         except Exception:
             logger.exception("Could not read SAPI recognition result")
@@ -87,6 +91,8 @@ def _transcribe_in_process(audio_f32: np.ndarray) -> STTResult:
         )
 
     pcm = (np.clip(audio, -1.0, 1.0) * 32767).astype("<i2").tobytes()
+    # Trailing silence lets SAPI finalize the last words of the utterance
+    pcm += b"\x00" * int(0.4 * SAMPLE_RATE * 2)
     try:
         import pythoncom
         import win32com.client
@@ -118,24 +124,31 @@ def _transcribe_in_process(audio_f32: np.ndarray) -> STTResult:
         audio_stream.Seek(0, 0)
         recognizer.AudioInputStream = audio_stream
 
+        # SAPI emits one recognition per phrase: collect all until stream end
+        parts: list[str] = []
+
+        def _drain():
+            while True:
+                try:
+                    parts.append(context.results.get_nowait())
+                except queue.Empty:
+                    return
+
         deadline = time.monotonic() + _TRANSCRIPTION_TIMEOUT_SECONDS
         while time.monotonic() < deadline:
             pythoncom.PumpWaitingMessages()
-            try:
-                text = context.results.get_nowait()
-                return STTResult(
-                    success=True,
-                    text=text.strip(),
-                    backend="sapi5",
-                    duration_ms=(time.perf_counter() - started) * 1000,
-                )
-            except queue.Empty:
-                if context.stream_ended:
-                    break
-                time.sleep(0.01)
+            _drain()
+            if context.stream_ended:
+                # allow a final pump for events delivered right at stream end
+                time.sleep(0.05)
+                pythoncom.PumpWaitingMessages()
+                _drain()
+                break
+            time.sleep(0.01)
 
         return STTResult(
             success=True,
+            text=" ".join(p.strip() for p in parts if p.strip()),
             backend="sapi5",
             duration_ms=(time.perf_counter() - started) * 1000,
         )

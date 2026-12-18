@@ -10,7 +10,7 @@
 #define MyAppName "Raphael"
 #define MyAppVersion "0.0.1"
 #define MyAppPublisher "Raphael Contributors"
-#define MyAppURL "https://github.com/indala/raphael"
+#define MyAppURL "https://github.com/indala/personal-win-agent"
 #define MyAppExeName "Raphael.exe"
 
 [Setup]

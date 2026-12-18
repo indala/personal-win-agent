@@ -1520,10 +1520,14 @@ class EndpointsConfigTab(ScrollableTab):
 
     # ── Save ─────────────────────────────────────────────────────
 
+    def get_endpoints(self) -> list:
+        """Get all currently configured Endpoint objects in the UI."""
+        self._read_cards()
+        return [ep for ep in self._endpoints if ep.name]
+
     def get_endpoint_names(self) -> list[str]:
         """Get names of all currently configured endpoints in the UI."""
-        self._read_cards()
-        return [ep.name for ep in self._endpoints if ep.name]
+        return [ep.name for ep in self.get_endpoints()]
 
     def collect(self) -> dict:
         """
@@ -1600,14 +1604,6 @@ class VoiceTab(ScrollableTab):
 
         self._tts_backend = QComboBox()
         self._tts_backend.addItem("Windows SAPI5 (offline)", "sapi5")
-        from orchestrator.endpoint_registry import all as all_endpoints
-
-        for endpoint in all_endpoints():
-            if endpoint.tts_model and endpoint.base_url:
-                self._tts_backend.addItem(
-                    f"{endpoint.name} — {endpoint.tts_model}",
-                    f"endpoint:{endpoint.name}",
-                )
         self._set_audio_backend(self._tts_backend, getattr(config, "TTS_BACKEND", "sapi5"))
         _add_row(g1, "Speech Engine", self._tts_backend)
 
@@ -1643,12 +1639,6 @@ class VoiceTab(ScrollableTab):
 
         self._stt_backend = QComboBox()
         self._stt_backend.addItem("Windows SAPI5 (offline)", "sapi5")
-        for endpoint in all_endpoints():
-            if endpoint.stt_model and endpoint.base_url:
-                self._stt_backend.addItem(
-                    f"{endpoint.name} — {endpoint.stt_model}",
-                    f"endpoint:{endpoint.name}",
-                )
         self._set_audio_backend(self._stt_backend, getattr(config, "STT_BACKEND", "sapi5"))
         _add_row(g2, "Speech Recognizer", self._stt_backend)
 
@@ -1686,6 +1676,7 @@ class VoiceTab(ScrollableTab):
         self._tts_backend.currentIndexChanged.connect(self._sync_tts_state)
 
         # Initial sync
+        self.refresh()
         self._sync_tts_state()
         self._sync_stt_state()
 
@@ -1695,6 +1686,54 @@ class VoiceTab(ScrollableTab):
     def _set_audio_backend(combo: QComboBox, backend: str):
         index = combo.findData(backend)
         combo.setCurrentIndex(index if index >= 0 else 0)
+
+    def refresh(
+        self,
+        endpoints: list | None = None,
+        tts_order: list[str] | None = None,
+        stt_order: list[str] | None = None,
+    ) -> None:
+        """Dynamically rebuild TTS and STT backend dropdowns from endpoints and priority order."""
+        if endpoints is None:
+            from orchestrator.endpoint_registry import all as all_endpoints
+
+            endpoints = list(all_endpoints())
+
+        ep_by_name = {ep.name: ep for ep in endpoints if getattr(ep, "name", "")}
+
+        def _populate(combo: QComboBox, model_attr: str, order: list[str] | None, current_cfg: str):
+            prev = combo.currentData() or current_cfg
+            candidates: dict[str, str] = {"sapi5": "Windows SAPI5 (offline)"}
+            for ep in ep_by_name.values():
+                model_val = getattr(ep, model_attr, "")
+                if model_val and getattr(ep, "base_url", ""):
+                    candidates[f"endpoint:{ep.name}"] = f"{ep.name} — {model_val}"
+
+            ordered_keys: list[str] = []
+            for key in (order or []):
+                if key in candidates and key not in ordered_keys:
+                    ordered_keys.append(key)
+            for key in candidates:
+                if key not in ordered_keys:
+                    ordered_keys.append(key)
+
+            combo.blockSignals(True)
+            try:
+                combo.clear()
+                for idx, key in enumerate(ordered_keys):
+                    label = candidates[key]
+                    if idx == 0 and len(ordered_keys) > 1:
+                        label = f"{label} (Priority #1)"
+                    combo.addItem(label, key)
+                target = prev if prev in candidates else (ordered_keys[0] if ordered_keys else "sapi5")
+                self._set_audio_backend(combo, str(target))
+            finally:
+                combo.blockSignals(False)
+
+        _populate(self._tts_backend, "tts_model", tts_order, getattr(config, "TTS_BACKEND", "sapi5"))
+        _populate(self._stt_backend, "stt_model", stt_order, getattr(config, "STT_BACKEND", "sapi5"))
+        self._sync_tts_state()
+        self._sync_stt_state()
 
     def _sync_tts_state(self):
         enabled = self._tts_enabled.isChecked()
@@ -1715,13 +1754,11 @@ class VoiceTab(ScrollableTab):
         stt_backend = str(self._stt_backend.currentData() or "sapi5")
         return {
             "TTS_ENABLED": self._tts_enabled.isChecked(),
-            "TTS_ORDER": [tts_backend],
             "TTS_BACKEND": tts_backend,
             "TTS_SAPI_VOICE": self._sapi_voice.currentText().strip(),
             "TTS_SAPI_RATE": self._sapi_rate.value(),
             "TTS_ENDPOINT_VOICE": self._endpoint_voice.text().strip(),
             "STT_ENABLED": self._stt_enabled.isChecked(),
-            "STT_PREFERRED_BACKENDS": [stt_backend],
             "STT_BACKEND": stt_backend,
             "STT_WAKE_WORDS": [w.strip() for w in self._wake_words.text().split(",") if w.strip()],
             "STT_WAKE_WORD_REQUIRED": self._wake_required.isChecked(),
@@ -2355,62 +2392,58 @@ class ToolsTab(ScrollableTab):
 
 
 class PriorityTab(ScrollableTab):
-    """Tab for managing LLM model capability priorities (Text and Vision)."""
+    """Tab for managing capability priorities (Text, Vision, TTS, and STT)."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
 
-        # ── Text Priority ──
-        g1 = _make_section("Text / Chat Capability Priority", self.container)
-        self._text_list = QListWidget()
-        self._text_list.setDragDropMode(QListWidget.DragDropMode.InternalMove)
-        self._text_list.setMinimumHeight(140)
-        self._text_list.setMaximumHeight(200)
-        _add_row(
-            g1,
+        self._text_list = self._add_priority_section(
+            "Text / Chat Capability Priority",
             "Text Endpoints Priority",
-            self._text_list,
             "Order of endpoints for text/chat. First is primary, others are fallback order. Drag to reorder.",
         )
-
-        text_btns = QHBoxLayout()
-        self._text_up = QPushButton("▲ Move Up")
-        self._text_up.clicked.connect(lambda: self._move_list_item(self._text_list, -1))
-        text_btns.addWidget(self._text_up)
-
-        self._text_down = QPushButton("▼ Move Down")
-        self._text_down.clicked.connect(lambda: self._move_list_item(self._text_list, 1))
-        text_btns.addWidget(self._text_down)
-        text_btns.addStretch()
-        g1.layout().addRow("", text_btns)  # type: ignore[union-attr]
-        self.container_layout.addWidget(g1)
-
-        # ── Vision Priority ──
-        g2 = _make_section("Vision / Multimodal Capability Priority", self.container)
-        self._vision_list = QListWidget()
-        self._vision_list.setDragDropMode(QListWidget.DragDropMode.InternalMove)
-        self._vision_list.setMinimumHeight(140)
-        self._vision_list.setMaximumHeight(200)
-        _add_row(
-            g2,
+        self._vision_list = self._add_priority_section(
+            "Vision / Multimodal Capability Priority",
             "Vision Endpoints Priority",
-            self._vision_list,
             "Order of endpoints for vision/image queries. First is primary, others are fallback order. Drag to reorder.",
         )
-
-        vision_btns = QHBoxLayout()
-        self._vision_up = QPushButton("▲ Move Up")
-        self._vision_up.clicked.connect(lambda: self._move_list_item(self._vision_list, -1))
-        vision_btns.addWidget(self._vision_up)
-
-        self._vision_down = QPushButton("▼ Move Down")
-        self._vision_down.clicked.connect(lambda: self._move_list_item(self._vision_list, 1))
-        vision_btns.addWidget(self._vision_down)
-        vision_btns.addStretch()
-        g2.layout().addRow("", vision_btns)  # type: ignore[union-attr]
-        self.container_layout.addWidget(g2)
+        self._tts_list = self._add_priority_section(
+            "Text-to-Speech (TTS) Priority",
+            "TTS Backends Priority",
+            "Order of TTS backends (Windows SAPI5 + endpoints with tts_model). First is Priority #1.",
+            height=110,
+        )
+        self._stt_list = self._add_priority_section(
+            "Speech-to-Text (STT) Priority",
+            "STT Backends Priority",
+            "Order of STT backends (Windows SAPI5 + endpoints with stt_model). First is Priority #1.",
+            height=110,
+        )
 
         self.container_layout.addStretch()
+
+    def _add_priority_section(
+        self, title: str, label: str, hint: str, height: int = 160
+    ) -> QListWidget:
+        section = _make_section(title, self.container)
+        list_widget = QListWidget()
+        list_widget.setDragDropMode(QListWidget.DragDropMode.InternalMove)
+        list_widget.setMinimumHeight(min(100, height))
+        list_widget.setMaximumHeight(max(140, height))
+        _add_row(section, label, list_widget, hint)
+
+        btns = QHBoxLayout()
+        up_btn = QPushButton("▲ Move Up")
+        up_btn.clicked.connect(lambda: self._move_list_item(list_widget, -1))
+        btns.addWidget(up_btn)
+
+        down_btn = QPushButton("▼ Move Down")
+        down_btn.clicked.connect(lambda: self._move_list_item(list_widget, 1))
+        btns.addWidget(down_btn)
+        btns.addStretch()
+        section.layout().addRow("", btns)  # type: ignore[union-attr]
+        self.container_layout.addWidget(section)
+        return list_widget
 
     def _move_list_item(self, list_widget: QListWidget, direction: int):
         row = list_widget.currentRow()
@@ -2422,63 +2455,70 @@ class PriorityTab(ScrollableTab):
             list_widget.insertItem(target, item)
             list_widget.setCurrentRow(target)
 
-    def refresh(self, endpoint_names: list[str]):
-        """Populate priority lists from the current endpoint names, preserving existing order."""
-        # Get existing order from UI first
-        existing_text_order = []
-        for i in range(self._text_list.count()):
-            item = self._text_list.item(i)
+    @staticmethod
+    def _read_list(list_widget: QListWidget) -> list[str]:
+        items: list[str] = []
+        for i in range(list_widget.count()):
+            item = list_widget.item(i)
             if item is not None:
-                existing_text_order.append(item.text())
-        existing_vision_order = []
-        for i in range(self._vision_list.count()):
-            item = self._vision_list.item(i)
-            if item is not None:
-                existing_vision_order.append(item.text())
+                items.append(item.text())
+        return items
 
-        # If UI lists are empty, load from config/saved settings
-        if not existing_text_order:
-            existing_text_order = getattr(config, "TEXT_PRIORITY", [])
-        if not existing_vision_order:
-            existing_vision_order = getattr(config, "VISION_PRIORITY", [])
-
-        # Re-sort endpoint names preserving the stored/current order
-        def sort_key_text(name):
+    @staticmethod
+    def _sort_candidates(candidates: list[str], preferred_order: list[str]) -> list[str]:
+        def sort_key(name: str) -> int:
             try:
-                return existing_text_order.index(name)
+                return preferred_order.index(name)
             except ValueError:
                 return 9999
 
-        def sort_key_vision(name):
-            try:
-                return existing_vision_order.index(name)
-            except ValueError:
-                return 9999
+        return sorted(candidates, key=sort_key)
 
-        sorted_text_names = sorted(endpoint_names, key=sort_key_text)
-        sorted_vision_names = sorted(endpoint_names, key=sort_key_vision)
+    def refresh(self, endpoint_names: list[str], endpoints: list | None = None):
+        """Populate priority lists from current endpoints, preserving existing order."""
+        if endpoints is None:
+            from orchestrator.endpoint_registry import all as all_endpoints
 
-        # Clear and repopulate lists
+            endpoints = list(all_endpoints())
+
+        existing_text = self._read_list(self._text_list) or list(getattr(config, "TEXT_PRIORITY", []))
+        existing_vision = self._read_list(self._vision_list) or list(getattr(config, "VISION_PRIORITY", []))
+        existing_tts = self._read_list(self._tts_list) or list(
+            getattr(config, "TTS_ORDER", [getattr(config, "TTS_BACKEND", "sapi5")])
+        )
+        existing_stt = self._read_list(self._stt_list) or list(
+            getattr(config, "STT_PREFERRED_BACKENDS", [getattr(config, "STT_BACKEND", "sapi5")])
+        )
+
+        tts_candidates = ["sapi5"] + [
+            f"endpoint:{ep.name}"
+            for ep in endpoints
+            if getattr(ep, "name", "") and getattr(ep, "tts_model", "") and getattr(ep, "base_url", "")
+        ]
+        stt_candidates = ["sapi5"] + [
+            f"endpoint:{ep.name}"
+            for ep in endpoints
+            if getattr(ep, "name", "") and getattr(ep, "stt_model", "") and getattr(ep, "base_url", "")
+        ]
+
         self._text_list.clear()
-        self._text_list.addItems(sorted_text_names)
+        self._text_list.addItems(self._sort_candidates(endpoint_names, existing_text))
 
         self._vision_list.clear()
-        self._vision_list.addItems(sorted_vision_names)
+        self._vision_list.addItems(self._sort_candidates(endpoint_names, existing_vision))
+
+        self._tts_list.clear()
+        self._tts_list.addItems(self._sort_candidates(tts_candidates, existing_tts))
+
+        self._stt_list.clear()
+        self._stt_list.addItems(self._sort_candidates(stt_candidates, existing_stt))
 
     def collect(self) -> dict:
-        text_priority = []
-        for i in range(self._text_list.count()):
-            item = self._text_list.item(i)
-            if item is not None:
-                text_priority.append(item.text())
-        vision_priority = []
-        for i in range(self._vision_list.count()):
-            item = self._vision_list.item(i)
-            if item is not None:
-                vision_priority.append(item.text())
         return {
-            "TEXT_PRIORITY": text_priority,
-            "VISION_PRIORITY": vision_priority,
+            "TEXT_PRIORITY": self._read_list(self._text_list),
+            "VISION_PRIORITY": self._read_list(self._vision_list),
+            "TTS_ORDER": self._read_list(self._tts_list) or ["sapi5"],
+            "STT_PREFERRED_BACKENDS": self._read_list(self._stt_list) or ["sapi5"],
         }
 
 
@@ -2531,8 +2571,15 @@ class SettingsDialog(QDialog):
         # Wire up tab changed signal to sync endpoints with Priority tab
         self._tabs.currentChanged.connect(self._on_tab_changed)
 
-        # Populate Priority tab initially
-        self._priority_tab.refresh(self._endpoints_tab.get_endpoint_names())
+        # Populate Priority and Voice tabs initially
+        endpoints = self._endpoints_tab.get_endpoints()
+        self._priority_tab.refresh(self._endpoints_tab.get_endpoint_names(), endpoints=endpoints)
+        prio = self._priority_tab.collect()
+        self._voice_tab.refresh(
+            endpoints=endpoints,
+            tts_order=prio.get("TTS_ORDER"),
+            stt_order=prio.get("STT_PREFERRED_BACKENDS"),
+        )
 
         layout.addWidget(self._tabs, 1)
 
@@ -2545,8 +2592,24 @@ class SettingsDialog(QDialog):
         layout.addWidget(self._buttons)
 
     def _on_tab_changed(self, index: int):
-        if self._tabs.tabText(index) == "Priority":
-            self._priority_tab.refresh(self._endpoints_tab.get_endpoint_names())
+        tab_name = self._tabs.tabText(index)
+        if tab_name == "Priority":
+            self._priority_tab.refresh(
+                self._endpoints_tab.get_endpoint_names(),
+                endpoints=self._endpoints_tab.get_endpoints(),
+            )
+        elif tab_name == "Voice":
+            endpoints = self._endpoints_tab.get_endpoints()
+            self._priority_tab.refresh(
+                [ep.name for ep in endpoints],
+                endpoints=endpoints,
+            )
+            prio = self._priority_tab.collect()
+            self._voice_tab.refresh(
+                endpoints=endpoints,
+                tts_order=prio.get("TTS_ORDER"),
+                stt_order=prio.get("STT_PREFERRED_BACKENDS"),
+            )
 
     def _on_save(self):
         """Collect all tab settings and persist to settings.toml."""

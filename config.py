@@ -76,16 +76,27 @@ VAD_RMS_THRESHOLD = 0.003
 VAD_SILERO_THRESHOLD = 0.35
 VAD_SILERO_EXIT_THRESHOLD = 0.20
 # Microphone hardware/software pre-amp gain in decibels (dB) (e.g. +6.0 dB = 2x volume)
-MIC_INPUT_GAIN_DB = 6.0
+MIC_INPUT_GAIN_DB = 0.0
 # Audio gain normalization for quiet / low-volume speech
 STT_NORMALIZE_AUDIO = True
-STT_MAX_GAIN = 8.0
+STT_MAX_GAIN = 4.0
 # Max length (ms) of a wake-word probe utterance
 STT_WAKE_PROBE_MS = 1500
 # Min utterance length (ms) before ASR is attempted
 STT_MIN_UTTERANCE_MS = 350
-# Frames (32 ms each) of trailing silence that end an utterance
-STT_VAD_TAIL_FRAMES = 10
+# Frames (32 ms each) of trailing silence that end an utterance.
+# 16 frames (~0.5 s) tolerates natural mid-sentence pauses; 10 split sentences.
+STT_VAD_TAIL_FRAMES = 16
+# Frames (32 ms each) kept from before speech onset so the first phoneme isn't clipped
+STT_PREROLL_FRAMES = 6
+# Backend used ONLY for the short wake-word probe while sleeping. Keeping this local
+# (sapi5) avoids sending ambient room audio to a cloud endpoint and burning rate limits.
+# Set to "" to use STT_BACKEND for wake probes too.
+STT_WAKE_BACKEND = "sapi5"
+# Whisper-style endpoints only: language hint ("en", "hi", ...) or "" to auto-detect
+STT_LANGUAGE = ""
+# Whisper-style endpoints only: vocabulary hint so the name is spelled correctly
+STT_PROMPT = "Raphael. Hey Raphael."
 # Conversational follow-up window (seconds) where no wake word is needed after prior interaction
 STT_FOLLOWUP_WINDOW_SECONDS = 25
 
@@ -223,7 +234,11 @@ REQUEST_MAX_TOKENS = 16384
 SYSTEM_METRICS_INTERVAL_MS = 1500
 SYSTEM_METRICS_SLOW_INTERVAL_MS = 10000
 HUD_IDLE_TIMER_MS = 250
-VOICE_DIAGNOSTICS_ENABLED = False
+VOICE_DIAGNOSTICS_ENABLED = True
+# Save the exact audio sent to ASR as WAV (last VOICE_DEBUG_KEEP kept) for debugging accuracy
+VOICE_DEBUG_SAVE_WAV = True
+VOICE_DEBUG_KEEP = 30
+VOICE_DEBUG_DIR = ""  # empty = <SCREENSHOT_DIR>/voice_debug
 SCREENSHOT_DIR = str(_DATA_DIR / "outputs")
 CHART_DIR = str(_DATA_DIR / "outputs")
 DEBUG = False

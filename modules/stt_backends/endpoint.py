@@ -37,6 +37,17 @@ class EndpointSTTBackend(STTBackend):
         if not np.isfinite(audio).all():
             return STTResult(success=False, backend=self.name, error="Audio contains non-finite samples")
 
+        # Skip silent buffers so Whisper does not hallucinate STT_PROMPT (e.g. "Hey Raphael.")
+        rms = float(np.sqrt(np.mean(audio * audio)))
+        peak = float(np.max(np.abs(audio)))
+        if peak < 0.002 and rms < 0.0005:
+            return STTResult(
+                success=True,
+                text="",
+                backend=self.name,
+                duration_ms=(time.perf_counter() - started) * 1000,
+            )
+
         pcm = (np.clip(audio, -1.0, 1.0) * 32767).astype("<i2").tobytes()
         wav = io.BytesIO()
         with wave.open(wav, "wb") as stream:
@@ -48,13 +59,27 @@ class EndpointSTTBackend(STTBackend):
         headers = {}
         if self._endpoint.api_key:
             headers["Authorization"] = f"Bearer {self._endpoint.api_key}"
+
+        import config
+
+        form = {
+            "model": self._endpoint.stt_model,
+            "response_format": "json",
+            "temperature": "0",  # deterministic decoding; fewer hallucinations
+        }
+        language = str(getattr(config, "STT_LANGUAGE", "") or "").strip()
+        if language:
+            form["language"] = language
+        prompt = str(getattr(config, "STT_PROMPT", "") or "").strip()
+        if prompt:
+            form["prompt"] = prompt  # biases vocabulary (e.g. the name "Raphael")
         try:
             response = requests.post(
                 f"{self._endpoint.base_url.rstrip('/')}/audio/transcriptions",
                 headers=headers,
                 files={"file": ("audio.wav", wav.getvalue(), "audio/wav")},
-                data={"model": self._endpoint.stt_model, "response_format": "json"},
-                timeout=60,
+                data=form,
+                timeout=30,
             )
             response.raise_for_status()
             text = str(response.json().get("text", "")).strip()

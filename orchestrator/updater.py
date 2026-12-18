@@ -22,7 +22,7 @@ import config
 
 logger = logging.getLogger(__name__)
 
-GITHUB_REPO = "indala/raphael"
+GITHUB_REPO = "indala/personal-win-agent"
 """The GitHub repository path (owner/repo)."""
 
 
