@@ -1,6 +1,6 @@
 # Raphael Architecture
 
-Raphael is a Windows-first desktop assistant built in Python with a PyQt6 HUD, a central LLM/tool orchestration loop, a provider-agnostic context engine, local Windows desktop capabilities, an inbound MWS MCP gateway for general-purpose work, and an outbound MCP server mode.
+Raphael is a Windows-first desktop assistant built in Python with a PySide6 HUD, a central LLM/tool orchestration loop, a provider-agnostic context engine, local Windows desktop capabilities, an inbound MWS MCP gateway for general-purpose work, and an outbound MCP server mode.
 
 ---
 
@@ -8,7 +8,7 @@ Raphael is a Windows-first desktop assistant built in Python with a PyQt6 HUD, a
 
 Raphael separates **canonical conversation/task state**, **provider-specific request rendering**, **local Windows capabilities**, and **MWS-backed general-purpose execution**:
 
-- **Desktop runtime:** PyQt6 HUD (`ui/`), `RaphaelController`, voice pipeline (`modules/voice_pipeline.py`), and `RaphaelOrchestrator` / `LLMClient` (`orchestrator/core.py`).
+- **Desktop runtime:** PySide6 HUD (`ui/`), `RaphaelController`, voice pipeline (`modules/voice_pipeline.py`), and `RaphaelOrchestrator` / `LLMClient` (`orchestrator/core.py`).
 - **Context & caching layer (`orchestrator/context/`):** Canonical conversation and checkpoint state (`canonical.py`), immutable execution log and disk-backed artifact store (`store.py`), one-boundary Tier 1/Tier 2 compaction (`compactor.py`), provider-aware request rendering and usage extraction (`renderers.py`), and redacted per-request metrics (`metrics.py`).
 - **Local Windows tools:** Eight allowlisted native modules (`audio`, `clipboard`, `desktop`, `power`, `screen`, `system`, `tts`, `ui`) implemented in Python via `modules/win32_native.py` and Windows APIs.
 - **Inbound MCP client (`orchestrator/mcp/`):** Connects over stdio only to the optional MWS gateway (`mcp-win-stdio`) for code, files, web, Git, databases, documents, workflows, and foreign MCP servers managed inside MWS.
@@ -16,7 +16,7 @@ Raphael separates **canonical conversation/task state**, **provider-specific req
 
 ```mermaid
 flowchart TD
-    User[User: voice or text] --> UI[PyQt6 HUD]
+    User[User: voice or text] --> UI[PySide6 HUD]
     UI --> Controller[RaphaelController]
     Controller --> VP[Voice pipeline: STT and TTS]
     VP --> Controller
@@ -42,9 +42,9 @@ flowchart TD
 ## 2. Startup and configuration
 
 ### Entrypoints
-- `main.py` owns desktop GUI startup (`python -m raphael_app` enters through `raphael_app/__main__.py` → `main.main()`).
-- `raphael/cli.py` serves the `raphael` CLI (`python -m raphael`).
-- `raphael/server.py` serves the `raphael-mcp` / `raphael mcp` CLI entrypoint with profile and permission-mode flags; `python main.py --mcp` runs the server singleton directly using `RAPHAEL_MCP_*` environment variables.
+- `main.py` owns desktop GUI startup (`python main.py` or `raphael hud` launches the PySide6 HUD).
+- `personal_win_agent/cli.py` serves the `pai` and `personal-win-agent` CLI entries (`python -m personal_win_agent`).
+- `personal_win_agent/server.py` serves the `pai-mcp`, `personal-win-agent-mcp`, and `pai mcp` entrypoints with profile and permission-mode flags; `python main.py --mcp` runs the server singleton directly using `RAPHAEL_MCP_*` environment variables.
 
 ### GUI startup sequence
 1. Load layered configuration, initialize Qt, check single-instance lock and configured LLM endpoints, validate dependencies (`--dev`), and start plugins.
@@ -66,7 +66,7 @@ Runtime config, data, and roaming directories are resolved through `_user_settin
 ```mermaid
 sequenceDiagram
     actor User
-    participant HUD as PyQt6 HUD
+    participant HUD as PySide6 HUD
     participant Voice as Voice pipeline
     participant Controller as RaphaelController
     participant Core as RaphaelOrchestrator / LLMClient
@@ -177,8 +177,22 @@ Raphael owns canonical conversation and task continuity independently of any LLM
 
 ## 8. Memory, state, and proactive behavior
 
-- **Persistent memory:** File-based private/team scopes with `MEMORY.md` indexes and SQLite/FTS5 storage (`orchestrator/memory_agent.py`, `memory/memory_manager.py`, `memory/sqlite_store.py`). Idle-time consolidation (`consolidate_memory()`) applies a `MEMORY_CHAT_RETENTION_DAYS` (default `30` days) retention pre-pass and a core-memory data-loss guard before persisting. Knowledge (`knowledge/`) and goals (`goals/`) are separate local stores.
+- **Persistent memory:** SQLite/FTS5 storage (`memory/memory_manager.py`, `memory/sqlite_store.py`, `orchestrator/memory_agent.py`) with JSON fallback, transactional category replacement (`replace_categories()`), and post-commit cache invalidation. Idle-time consolidation (`consolidate_memory()`) applies `MEMORY_CHAT_RETENTION_DAYS` (default `30` days), bounded history/chat payloads, core-memory data-loss guards, and exponential-backoff retries. Agent evolution memory (`memory/agent_memory.py`) is kept separate and uses `_io_lock` + monotonic `total_interactions`. Knowledge (`knowledge/`) and goals (`goals/`) are separate local stores.
 - **Autonomy & safety:** `orchestrator/proactive_engine.py`, `orchestrator/loop_guard.py`, and `orchestrator/health_monitor.py` govern proactive triggers, loop termination, and capability health.
+
+### Target Identity & Capability-Based Agent Model (Planned)
+
+To decouple the runtime from a hardcoded `"Raphael"` assistant name and cleanly separate persistent user agents from stateless MCP client agents:
+
+| Concept | Role | Storage & Lifecycle |
+|---|---|---|
+| `DesktopIdentity` | User-configurable main desktop assistant (`agent_name`, `wake_word`) sharing the core `SystemPromptBuilder` instructions | SQLite / config |
+| `AgentDefinition` (`persistent`) | Full user/desktop-created agents with dedicated memory, evolution rules, tool allowlists, and model config | SQLite `agent_definitions` (long-lived) |
+| `AgentDefinition` (`mcp_stateless`) | External MCP client agents with explicit instructions, task-scoped context, and tool allowlists; no persistent memory, evolution, or nested MCP tools | SQLite `agent_definitions` (long-lived definition, temporary run context) |
+| `AgentInstance` | Runtime execution constructed by `AgentFactory` from `AgentDefinition` + explicit `AgentCapabilities` (`memory`, `evolution`, `persistent_context`, `allow_mcp_tools`) | Shared `BaseAgent` + `ToolExecutor` engine |
+| `UserProfile` | Human user / future speaker-recognition (`ECAPA-TDNN`) identity | SQLite |
+
+Creation channels enforce `agent_type` server-side (Settings UI / Main Desktop Agent → `persistent`; External MCP Server → `mcp_stateless`). Existing `DATA_DIR/mcp_agent_profiles.json` definitions will migrate into SQLite `agent_definitions` as the single source of truth.
 
 ### Adjacent runtime subsystems
 
@@ -187,7 +201,7 @@ Raphael owns canonical conversation and task continuity independently of any LLM
 | Background work & tasks | `orchestrator/background.py`, `orchestrator/task_manager.py`, `orchestrator/background_reviewer.py`, `controller/processing_lanes.py` | Internal work lanes, task tracking, and background review. |
 | Workflows & routines | `workflows/`, `orchestrator/routines.py` | Internal named sequences; general-purpose workflow authoring routes through MWS. |
 | Scheduled jobs | `cron/` | Persisted/runtime cron scheduler for recurring work. |
-| Plugins, skills, marketplace | `plugins/`, `orchestrator/plugin.py`, `orchestrator/skill_registry.py`, `skills/`, `tools_meta/` | Extension points, skill discovery, and tool lifecycle metadata. |
+| Plugins and marketplace | `plugins/`, `orchestrator/plugin.py`, `orchestrator/skill_registry.py`, `tools_meta/` | Extension points and tool lifecycle metadata. |
 | Audio playback | `audio/`, `modules/audio_playback.py` | Local audio file playback (`play_audio_file`, `stop_audio`). |
 | UI & events | `ui/`, `orchestrator/event_bus.py`, `orchestrator/event_payloads.py`, `orchestrator/event_adapter.py` | HUD facade, settings dialog, and typed event pub/sub. |
 | Native acceleration | `crates/raphael_core/`, `modules/native_core.py` | Optional Rust-assisted native core checked via `raphael doctor`. |
@@ -202,7 +216,7 @@ Raphael implements two independent stdio MCP integrations:
 
 ### 9.1 Raphael as an MCP server (outbound exposure)
 
-- **Entrypoints & transport:** `raphael_mcp_server.py` (`RaphaelToolsMCP`) serves MCP `tools/list` and `tools/call` over `stdio_server()` with Qt in offscreen mode and logging directed to `stderr`. Launch via `raphael mcp`, `raphael server`, `raphael-mcp`, `python -m raphael.server`, or `python main.py --mcp`.
+- **Entrypoints & transport:** `raphael_mcp_server.py` (`RaphaelToolsMCP`) serves MCP `tools/list` and `tools/call` over `stdio_server()` with Qt in offscreen mode and logging directed to `stderr`. Launch via `pai mcp`, `pai-mcp`, `personal-win-agent-mcp`, `python -m personal_win_agent.server`, or `python main.py --mcp`.
 - **Export profiles (`RAPHAEL_MCP_EXPORT_PROFILE`, `RAPHAEL_MCP_EXPORT_TOOLS`):**
   - `gateway` (default): Exposes 8 compact meta-tools (`search_raphael_tools`, `describe_raphael_tool`, `call_raphael_tool`, `list_raphael_agents`, `create_raphael_agent`, `edit_raphael_agent`, `delete_raphael_agent`, `run_raphael_agent`).
   - `core`: Direct schemas from `CORE_FALLBACK_TOOLS` + `UNIVERSAL_CONTROL_TOOLS`.
@@ -275,7 +289,7 @@ sequenceDiagram
 
 ## 11. Build, packaging, and tests
 
-- **Runtime & packaging:** Python 3.11+, packaged via `build_app.py` (PyInstaller, reading `RAPHAEL_CODESIGN_PASSWORD` from the environment for optional signing) and `raphael.iss` (Inno Setup), with icons/models in `assets/` and FFmpeg binaries in `bin/`.
+- **Runtime & packaging:** Python 3.11+, distributed as a pure PyPI package through `pyproject.toml` and the `raphael/cli.py` entry points, with assets and runtime data resolved by the installed package.
 - **Testing & linting:** `pytest` under `tests/` (`tests/conftest.py` isolates runtime directories) and `ruff` for linting. `.github/workflows/ci.yml` runs `compileall`, `audit_tool_registry()`, high-signal `ruff check --select E9,F63,F7,F82,B023 .`, `pytest`, and Maturin wheel/sdist validation.
   - Core context, caching, failover, MCP, and policy test suites: `tests/test_context_conversion_e2e.py`, `tests/test_context_engine.py`, `tests/test_prompt_caching.py`, `tests/test_provider_renderers.py`, `tests/test_rate_limit_failover.py`, `tests/test_mws_policy_dispatch.py`, `tests/test_mcp_structured_results.py`, `tests/test_mcp_phase5.py`, `tests/test_raphael_mcp_gateway.py`, `tests/test_tool_orchestrator.py`, `tests/test_orchestrator.py`.
 
@@ -285,7 +299,7 @@ sequenceDiagram
 
 | Area | Primary references |
 |---|---|
-| Startup and app mode | `main.py`, `raphael_app/__main__.py`, `raphael/cli.py`, `raphael/server.py`, `config.py`, `_user_settings/paths.py` |
+| Startup and app mode | `main.py`, `raphael/cli.py`, `raphael/server.py`, `config.py`, `_user_settings/paths.py` |
 | Context engine & caching | `orchestrator/context/canonical.py`, `orchestrator/context/store.py`, `orchestrator/context/compactor.py`, `orchestrator/context/renderers.py`, `orchestrator/context/metrics.py`, `orchestrator/context_engine.py`, `orchestrator/prompt_caching.py`, `orchestrator/message_sanitizer.py` |
 | LLM and failover | `orchestrator/core.py`, `orchestrator/llm_client.py`, `orchestrator/endpoint_registry.py`, `orchestrator/error_classifier.py`, `orchestrator/provider_catalog.py`, `providers/provider.json` |
 | Agent/delegation | `agents/`, `orchestrator/agent_orchestrator.py`, `orchestrator/agent_models.py`, `orchestrator/mcp_agent_profiles.py` |
@@ -295,7 +309,7 @@ sequenceDiagram
 | Memory and autonomy | `memory/`, `orchestrator/memory_agent.py`, `orchestrator/proactive_engine.py`, `orchestrator/loop_guard.py`, `orchestrator/health_monitor.py` |
 | Controller and events | `controller/raphael_controller.py`, `controller/processing_lanes.py`, `orchestrator/events.py`, `orchestrator/event_adapter.py`, `orchestrator/event_bus.py`, `orchestrator/event_payloads.py` |
 | MCP server & client | `raphael_mcp_server.py`, `orchestrator/mcp/connectors.py`, `orchestrator/mcp/client.py`, `orchestrator/mcp/mcp_tools.py`, `ui/settings_dialog.py` |
-| Packaging and tests | `build_app.py`, `raphael.iss`, `assets/`, `bin/`, `tests/`, `tests/conftest.py` |
+| Packaging and tests | `pyproject.toml`, `raphael/cli.py`, `assets/`, `tests/`, `tests/conftest.py` |
 
 ---
 

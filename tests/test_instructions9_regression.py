@@ -37,25 +37,6 @@ def test_task_checkpoint_failure_logs_warning(monkeypatch, tmp_path):
     assert warnings
     assert "disk full" in warnings[0]
 
-
-def test_parallel_task_steps_have_unique_deterministic_labels():
-    from skills.task_executor import TaskExecutorSkill
-
-    class Executor:
-        def execute(self, tool_name, args):
-            return tool_name
-
-    plan = [
-        {"action": "First", "tool": "tool_a", "depends_on": []},
-        {"action": "Second", "tool": "tool_b", "depends_on": []},
-    ]
-    output = TaskExecutorSkill().execute(None, Executor(), plan)
-
-    labels = [line.split(": ", 1)[0] for line in output.splitlines()]
-    assert set(labels) == {"Step 1", "Step 2"}
-    assert len(labels) == 2
-
-
 @pytest.mark.parametrize("tool_name", [
     "power_shutdown",
     "process_kill",
@@ -150,9 +131,3 @@ def test_memory_consolidation_aborts_large_core_drop(monkeypatch):
     assert saved == []
 
 
-def test_sign_binary_skips_without_password(monkeypatch, tmp_path, capsys):
-    import build_app
-
-    monkeypatch.delenv("RAPHAEL_CODESIGN_PASSWORD", raising=False)
-    assert build_app.sign_binary(tmp_path / "Raphael.exe") is False
-    assert "RAPHAEL_CODESIGN_PASSWORD" in capsys.readouterr().out

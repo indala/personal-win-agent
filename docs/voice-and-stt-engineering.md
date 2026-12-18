@@ -1,4 +1,4 @@
-# Raphael Voice Identity & Offline STT Engineering Plan
+﻿# Raphael Voice Identity & Offline STT Engineering Plan
 
 > **Status:** Exploratory / Benchmarking in progress (`2026-12-17`)  
 > **Source:** Extracted and structured from [conversion.md](file:///e:/mohan/raphael/docs/conversion.md)  
@@ -21,7 +21,7 @@ Microphone Audio (16 kHz mono)
 ```
 
 ### Core Architectural Rules
-1. **Never run audio/ML inference on the PyQt6 UI thread.** Always use a dedicated background worker process or controlled worker thread.
+1. **Never run audio/ML inference on the PySide6 UI thread.** Always use a dedicated background worker process or controlled worker thread.
 2. **Load model weights once** (shared across all users), separate from per-utterance transcription/embedding calls.
 3. **Preserve raw + normalized transcripts** separately for debugging and evaluation.
 4. **Never automatically translate** Telugu or Hindi into English during STT; transcription and translation are separate stages.

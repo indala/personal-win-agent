@@ -1,66 +1,57 @@
-# Instructions 13 — Speaker Recognition Phase 1 Standalone Evaluation & Calibration + UI/Repo Sync
+﻿# Instructions 13: Fix `audit_tool_registry()` Failure, Eliminate Qt UI-Thread Hangs, and Adopt MWS-Style Process & Schema Caching
 
-## Goal
-
-Keep Raphael's production voice pipeline (`modules/voice_pipeline.py`, `modules/stt_backends/`, `memory/memory_manager.py`, `orchestrator/policy.py`) untouched while:
-
-1. Putting the standalone **Phase 1 Speaker Identification & Calibration** tool into `tests/` / `scripts/` (or `tools/`—separate from runtime `modules/` and `orchestrator/`) with full unit-test coverage for leak-free 3-way evaluation, 3 matching strategies, and Wilson 95% confidence intervals.
-2. Preserving recent UI & repository-rename updates (`ui/settings_dialog.py` Priority/Voice sync, `orchestrator/updater.py` & `raphael.iss` `indala/personal-win-agent`, `modules/tts_backends/sapi5_backend.py` `SpMemoryStream` + `sounddevice` playback, and `modules/stt_backends/endpoint.py` silence guard).
-3. Fixing the pre-existing `test_windows_sapi_stt_pairs_com_and_transcribes_mocked_audio` mock mismatch in `tests/test_instructions12_regression.py` (`FakeWin32Com.Dispatch` receiving a `FakeResult` object from `windows_sapi.py:33`).
-
-## Mandatory Inspection Before Editing
-
-Inspect `git status -s` first and preserve all existing working-tree changes (`ui/settings_dialog.py`, `modules/tts_backends/sapi5_backend.py`, `modules/stt_backends/endpoint.py`, `orchestrator/updater.py`, `raphael.iss`, `test_stt.py`).
-
-Read at minimum:
-
-- `C:\Users\Mohan Kumar Indala\.gemini\antigravity\brain\183a3f54-fe1a-4ed9-a974-2bd8de07dc50\speaker_recognition_design.md`
-- `C:\Users\Mohan Kumar Indala\.gemini\antigravity\brain\183a3f54-fe1a-4ed9-a974-2bd8de07dc50\scratch\speaker_phase1_eval.py`
-- `modules/stt_backends/windows_sapi.py` (line 33 `win32com.client.Dispatch(result)`)
-- `tests/test_instructions12_regression.py` (around `FakeWin32Com.Dispatch`)
-- `ui/settings_dialog.py` (`PriorityTab`, `VoiceTab`, `_on_tab_changed`)
+## Background
+1. `python -c "from orchestrator.tool_audit import audit_tool_registry; w = audit_tool_registry(); assert not w, w"` currently fails with:
+   `PROMPT REFERENCES UNREGISTERED TOOL: 'mcp_mws_list_servers' appears in the system prompt but is not registered.`
+2. Raphael's UI still hangs during startup, Settings endpoint tests, and Reload because synchronous COM, network, and subprocess work runs on the Qt main thread.
+3. By contrast, `E:\mohan\mcp-win-stdio` (`mws`) stays fast and leak-free by caching tool schemas on disk/in-memory, spawning/reaping subprocesses off the critical path, and binding Windows child processes to a Win32 Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`).
 
 ---
 
 ## Tasks
 
-### 1. Fix `tests/test_instructions12_regression.py` Mock Mismatch
+### 1. Fix `audit_tool_registry()` Prompt Reference (`orchestrator/prompt_builder.py`)
+- In `orchestrator/prompt_builder.py` (line ~206, `_build_tool_policies_section()`), rephrase:
+  `"do not call mcp_mws_list_servers or refresh the MWS catalog just to list tools."`
+  to avoid hardcoding the dynamic MCP tool name `mcp_mws_list_servers` in static prompt prose (for example: `"do not call MWS server-listing tools or refresh the MWS catalog just to list tools."`, matching line ~202's `"the gateway's search or server-discovery functions"`).
+- Note: `_build_tool_guide()` already includes `mcp_mws_list_servers` dynamically when MCP is registered.
+- Verify `python -c "from orchestrator.tool_audit import audit_tool_registry; w = audit_tool_registry(); assert not w, w"` passes with zero warnings.
 
-- In `modules/stt_backends/windows_sapi.py:33`, `OnRecognition` wraps the raw `PyIDispatch` event argument with `win32com.client.Dispatch(result)` (required for real Windows COM `DispatchWithEvents`).
-- In `tests/test_instructions12_regression.py`, `FakeWin32Com.Dispatch` currently only accepts string ProgIDs and raises `AssertionError` when passed `FakeResult`.
-- Update `FakeWin32Com.Dispatch` in `tests/test_instructions12_regression.py` to return the object itself when passed a non-string `FakeResult` (matching real `win32com.client.Dispatch(dispatch_obj)` behavior).
+### 2. Move Blocking Operations Off the Qt Main Thread
+- **`controller/raphael_controller.py::_on_reload()`:**
+  - Do **not** run `reset_mcp_tools()`, `get_tool_schemas()`, `LLMClient()`, or `_start_vad()` synchronously on the Qt main thread.
+  - Run the heavy reload work in a background worker thread (protected by `_reload_debouncer` and a reload-in-progress guard), and apply the resulting state/objects back on the main thread via a Qt signal (`QTimer.singleShot(0, ...)` / `Signal`).
+  - Keep the UI responsive throughout reload.
+- **`controller/raphael_controller.py::_init_phase2()`:**
+  - Move blocking Windows Core Audio COM calls (`detect_physical_speaker()` and `get_audio_state()`) into a background startup thread (remembering explicit `CoInitialize`/`CoUninitialize` on that worker thread), and emit/post the audio state back to the Qt main thread to update `state` and `self.ui.set_audio_state(...)`.
+- **`ui/settings_dialog.py::_run_test()`:**
+  - Run `ping_endpoint(...)` in a background worker thread / `QThread` instead of blocking the dialog's UI thread after `QApplication.processEvents()`, then marshal the result back to the UI thread to re-enable `_save_btn` and show the result dialog.
 
-### 2. Add Tests for `PriorityTab` TTS/STT Priority & Dynamic `VoiceTab` Sync
+### 3. MWS-Style Disk Schema Cache for Fast Startup & Reload (`orchestrator/mcp/mcp_tools.py` or `orchestrator/tools/`)
+- Cache the last-known `mws` tool schemas to disk (e.g., under `data/` or user cache dir, atomic JSON write) + in-memory cache so:
+  - `get_cached_tool_schemas()` / startup can supply cached `mws` schemas immediately without blocking on a cold MCP stdio handshake when a fresh cache exists, while live `MCPManager` initialization/refresh updates the cache asynchronously in the background.
+  - Keep `get_cached_tool_schemas()` safe when no cache exists yet (returns local schemas only).
 
-- Add focused offscreen PyQt6 tests in `tests/test_instructions13_regression.py` verifying:
-  1. `PriorityTab` exposes `TTS_ORDER` and `STT_PREFERRED_BACKENDS` alongside `TEXT_PRIORITY` and `VISION_PRIORITY`.
-  2. `VoiceTab.refresh(...)` dynamically updates `Speech Engine` and `Speech Recognizer` items in priority order (marking `(Priority #1)`) when endpoints or priorities change.
-  3. `VoiceTab.collect()` does not overwrite `PriorityTab`'s `TTS_ORDER` / `STT_PREFERRED_BACKENDS`.
-  4. `orchestrator/updater.py` targets `indala/personal-win-agent`.
-  5. `modules/stt_backends/endpoint.py` returns empty text without making an HTTP request on silent audio (`rms < 0.0005`, `peak < 0.002`).
+### 4. Win32 Job Object Child Process Cleanup (`orchestrator/mcp/client.py` and `modules/stt_backends/isolated.py`)
+- Add a small shared Windows helper (e.g., `orchestrator/win32_job.py` or `modules/win32_job.py`, no-op on non-Windows) using `CreateJobObjectW`, `SetInformationJobObject` (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`), and `AssignProcessToJobObject` (matching `E:\mohan\mcp-win-stdio\src\mcp_win_stdio\core\hub\win32_job.py`).
+- Assign Raphael's spawned MCP child processes and isolated SAPI STT child process to the Job Object so parent crashes, reloads, or exits never leave orphaned/wedged child processes.
 
-### 3. Preserve Standalone Speaker Phase 1 Calibration Architecture (No Production Integration)
+### 5. Regression Tests & Verification
+- Create `tests/test_instructions13_regression.py` covering:
+  1. `audit_tool_registry()` passes with 0 warnings even when MCP is not initialized.
+  2. `_on_reload()` offloads MCP/LLM reload off the calling/UI thread (non-blocking).
+  3. `_init_phase2()` offloads audio COM detection off the calling/UI thread.
+  4. `SettingsDialog` endpoint test runs `ping_endpoint()` off the UI thread.
+  5. MWS schema disk cache round-trip (save, load, invalidation/update).
+  6. Win32 Job Object helper safe no-op on non-Windows and mocked Win32 assignment path.
+- Run:
+  - `ruff check --select E9,F63,F7,F82,B023 .`
+  - `python -m compileall -q modules orchestrator agents controller ui skills memory tools_meta main.py raphael_mcp_server.py`
+  - `python -c "from orchestrator.tool_audit import audit_tool_registry; w = audit_tool_registry(); assert not w, w"`
+  - `$env:PYTHONUTF8='1'; python -m pytest tests/ -q --tb=short`
 
-- Do **not** integrate speaker recognition into `modules/voice_pipeline.py`, `memory/memory_manager.py`, `ContextResolver`, or `orchestrator/policy.py` yet.
-- If adding a standalone evaluation script under `scripts/speaker_phase1_eval.py` (copied/adapted from the verified scratch script) + unit tests in `tests/test_speaker_phase1_eval.py`, ensure:
-  - **Three-way leak-free split**: `enroll/` (profiles, excluding `unknown`) -> `calib/` (threshold selection per `(model, strategy, duration_bucket)`) -> `eval/` (frozen-threshold evaluation).
-  - **All-pairs session-disjoint checks**: `enroll` vs `calib`, `enroll` vs `eval`, and `calib` vs `eval` using `manifest.jsonl` as source of truth.
-  - **Three-outcome decision**: `KNOWN` (score >= accept & top-1/top-2 margin >= min_margin), `UNKNOWN` (score < reject), `UNCERTAIN` (between reject & accept or insufficient margin), plus `TOO_SHORT` and `UNAVAILABLE`.
-  - **Three matching strategies**: `centroid`, `max_sample`, `top2_mean`.
-  - **Metrics**: `genuine_trials`, `false_rejections`, `impostor_trials`, `false_acceptances`, `FAR`, `FRR`, **Wilson 95% confidence intervals** (`wilson_ci_95`), `EER`, `eer_threshold`, `conservative_threshold`, `unknown_false_id_rate`, and `household_confusion_rate`.
-  - **Attribution**: Preserve **CC BY 4.0** notice for VoxCeleb pretrained weights alongside WeSpeaker `Apache-2.0` code license.
-
-### 4. End-to-End Verification
-
-Run:
-1. `uv run --no-sync ruff check --select E9,F63,F7,F82,B023 .`
-2. `uv run --no-sync python -m compileall -q modules orchestrator agents controller ui skills memory tools_meta main.py raphael_mcp_server.py`
-3. `uv run --no-sync python -c "from orchestrator.tool_audit import audit_tool_registry; w = audit_tool_registry(); assert not w, w"`
-4. `$env:PYTHONUTF8='1'; $env:QT_QPA_PLATFORM='offscreen'; uv run --no-sync python -m pytest tests/ -q --tb=short`
-5. `git status -s` (do not commit or push)
+---
 
 ## Output Requirement
-
-Write the complete summary of implementation, rationale, files/symbols changed, exact commands and pass/fail counts, and final `git status -s` to:
-
-`z:\projects\raphael\copilot\results\results13.md`
+Write your complete summary of changes, modified files, and exact verification results to:
+`e:\mohan\raphael\copilot\results\results13.md`

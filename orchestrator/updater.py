@@ -175,7 +175,7 @@ def _check_in_background(on_update_found: Callable[[ReleaseInfo], None]) -> None
         if release is not None:
             # Schedule callback on main thread via QTimer
             try:
-                from PyQt6.QtCore import QTimer
+                from PySide6.QtCore import QTimer
                 QTimer.singleShot(0, lambda: on_update_found(release))
             except Exception:
                 pass

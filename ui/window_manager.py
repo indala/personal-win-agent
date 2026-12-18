@@ -17,9 +17,9 @@ from __future__ import annotations
 
 import logging
 
-from PyQt6.QtCore import QRect, Qt, pyqtSignal
-from PyQt6.QtGui import QGuiApplication, QKeySequence, QShortcut, QTextCursor, QTextDocument
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import QRect, Qt, Signal
+from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut, QTextCursor, QTextDocument
+from PySide6.QtWidgets import (
     QFileDialog,
     QFrame,
     QHBoxLayout,
@@ -134,7 +134,7 @@ class ContentWindow(QWidget):
     - Dynamic sizing based on content
     """
 
-    close_requested = pyqtSignal()
+    close_requested = Signal()
 
     _MIN_W, _MIN_H = 360, 220
     _MAX_W, _MAX_H = 900, 700

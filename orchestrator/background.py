@@ -6,7 +6,7 @@ scheduled routines) to execute concurrently without blocking the main
 voice/LLM conversation loop.
 
 Architecture:
-  - ThreadPoolExecutor (not multiprocessing) — safe for PyQt6, COM objects,
+  - ThreadPoolExecutor (not multiprocessing) — safe for PySide6, COM objects,
     and shared config/memory state on Windows.
   - Each task gets a unique ID, tracks status, and fires an on_done callback
     when complete (used to speak results via TTS and log to HUD).

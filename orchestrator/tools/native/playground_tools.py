@@ -4,7 +4,7 @@ Playground tools — Native schemas and handlers for Raphael Playground Studio.
 
 import logging
 import threading
-from PyQt6.QtCore import QTimer
+from PySide6.QtCore import QTimer
 
 logger = logging.getLogger(__name__)
 

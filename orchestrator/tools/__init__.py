@@ -34,6 +34,8 @@ _registry_diagnostics: list[str] = []
 
 _NATIVE_MODULE_NAMES = [
     "clipboard", "system", "tts", "ui", "screen", "desktop", "audio", "power",
+    "web", "web_fetch", "weather", "browser", "memory", "goals",
+    "playground_tools", "chart", "music_player_tools",
 ]
 
 _SYSTEM_DESKTOP_TOOLS = {
@@ -261,6 +263,12 @@ def get_cached_tool_schemas() -> list[dict]:
     """Return local schemas and already-loaded MCP schemas without discovery or refresh."""
     _ensure_tools_loaded()
     schemas = list(_mcp_schemas or [])
+    if not schemas:
+        try:
+            from orchestrator.mcp.mcp_tools import load_mws_tool_schema_cache
+            schemas = load_mws_tool_schema_cache()
+        except Exception:
+            schemas = []
     schemas.extend(entry.schema for entry in _TOOL_ENTRIES.values())
     return schemas
 

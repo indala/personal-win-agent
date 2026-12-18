@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """
 Lightweight thread-safe pub/sub event bus for Raphael.
 

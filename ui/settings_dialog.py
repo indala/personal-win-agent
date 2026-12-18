@@ -3,8 +3,8 @@ Settings dialog — modern tabbed UI for editing all Raphael configuration.
 Settings are saved to settings.toml in the user data directory.
 """
 
-from PyQt6.QtCore import QPoint, QRect, QSize, Qt, QThread, pyqtSignal
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import QPoint, QRect, QSize, Qt, QThread, Signal
+from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QCompleter,
@@ -364,7 +364,7 @@ class ScrollableTab(QWidget):
 class _DiscoverThread(QThread):
     """Background thread for model discovery without blocking the UI."""
 
-    done = pyqtSignal(list)  # list[str] — discovered model IDs
+    done = Signal(list)  # list[str] — discovered model IDs
 
     def __init__(self, base_url: str, api_key: str, parent=None):
         super().__init__(parent)
@@ -378,12 +378,35 @@ class _DiscoverThread(QThread):
         self.done.emit(models)
 
 
+class _EndpointTestWorker(QThread):
+    """Run endpoint connectivity testing without blocking the Settings dialog."""
+
+    completed = Signal(object)
+
+    def __init__(self, data: dict, parent=None):
+        super().__init__(parent)
+        self._data = data
+
+    def run(self):
+        from orchestrator.health_check import ping_endpoint
+
+        try:
+            result = ping_endpoint(
+                base_url=self._data["base_url"],
+                api_key=self._data["api_key"],
+                model=self._data["text_model"],
+            )
+            self.completed.emit({"ok": True, "result": result, "error": None})
+        except Exception as exc:
+            self.completed.emit({"ok": False, "result": None, "error": exc})
+
+
 class _MwsInstallWorker(QThread):
     """Create an isolated Python environment and install the complete MWS suite."""
 
-    process_started = pyqtSignal(int)
-    output_line = pyqtSignal(str)
-    completed = pyqtSignal(bool, str, str)
+    process_started = Signal(int)
+    output_line = Signal(str)
+    completed = Signal(bool, str, str)
 
     def __init__(self, environment_dir, parent=None):
         super().__init__(parent)
@@ -424,7 +447,7 @@ class _MwsInstallWorker(QThread):
                 )
                 if result.returncode == 0:
                     return command
-            except OSError, subprocess.SubprocessError:
+            except (OSError, subprocess.SubprocessError):
                 continue
         raise RuntimeError("Python 3.11+ is required to install MWS. Install Python and retry.")
 
@@ -1115,49 +1138,51 @@ class AddEndpointDialog(QDialog):
         if self._test_check.isChecked():
             self._save_btn.setEnabled(False)
             self._save_btn.setText("Testing...")
-            from PyQt6.QtWidgets import QApplication
-
-            QApplication.processEvents()  # render "Testing..." before blocking
-            test_passed = self._run_test(data)
-            if not test_passed:
-                return
+            self._run_test(data)
+            return
 
         self.accept()
 
     def _run_test(self, data: dict) -> bool:
-        """Ping the endpoint in a blocking call (background thread for real usage)."""
-        from orchestrator.health_check import ping_endpoint
+        """Start endpoint ping on a QThread and marshal the result to the UI thread."""
+        worker = _EndpointTestWorker(data, self)
+        worker.completed.connect(lambda payload: self._on_test_completed(data, payload))
+        worker.finished.connect(worker.deleteLater)
+        self._endpoint_test_worker = worker
+        worker.start()
+        return False
 
+    def _on_test_completed(self, data: dict, payload: dict) -> None:
         try:
-            result = ping_endpoint(
-                base_url=data["base_url"],
-                api_key=data["api_key"],
-                model=data["text_model"],
-            )
-            if result.ok:
-                QMessageBox.information(
-                    self,
-                    "Test Passed",
-                    f"✅  {data['text_model']} responded OK ({result.latency_ms}ms)\n\n"
-                    "Endpoint is ready to use.",
-                )
-                return True
+            if payload["ok"]:
+                result = payload["result"]
+                if result.ok:
+                    QMessageBox.information(
+                        self,
+                        "Test Passed",
+                        f"✅  {data['text_model']} responded OK ({result.latency_ms}ms)\n\n"
+                        "Endpoint is ready to use.",
+                    )
+                    test_passed = True
+                else:
+                    reply = QMessageBox.warning(
+                        self,
+                        "Test Failed",
+                        f"❌  {data['text_model']} — {result.error}\n\nSave anyway?",
+                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    )
+                    test_passed = reply == QMessageBox.StandardButton.Yes
             else:
                 reply = QMessageBox.warning(
                     self,
                     "Test Failed",
-                    f"❌  {data['text_model']} — {result.error}\n\nSave anyway?",
+                    f"❌  Testing crashed — {payload['error']}\n\nSave anyway?",
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 )
-                return reply == QMessageBox.StandardButton.Yes
-        except Exception as e:
-            reply = QMessageBox.warning(
-                self,
-                "Test Failed",
-                f"❌  Testing crashed — {e}\n\nSave anyway?",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            )
-            return reply == QMessageBox.StandardButton.Yes
+                test_passed = reply == QMessageBox.StandardButton.Yes
+
+            if test_passed:
+                self.accept()
         finally:
             self._save_btn.setEnabled(True)
             self._save_btn.setText("Save & Test")
@@ -1403,7 +1428,7 @@ class EndpointsConfigTab(ScrollableTab):
 
         data = dialog.get_endpoint_data()
         if not data["name"] or not data["base_url"]:
-            from PyQt6.QtWidgets import QMessageBox
+            from PySide6.QtWidgets import QMessageBox
 
             QMessageBox.warning(self, "Incomplete", "Name and Base URL are required.")
             return
@@ -1578,7 +1603,7 @@ class EndpointsConfigTab(ScrollableTab):
 
         # Warn about skipped endpoints
         if skipped:
-            from PyQt6.QtWidgets import QMessageBox
+            from PySide6.QtWidgets import QMessageBox
 
             QMessageBox.warning(
                 self,
@@ -2074,10 +2099,11 @@ class ToolsTab(ScrollableTab):
         self._mws_environment_dir = config.DATA_DIR / "mws-runtime"
 
         g1 = _make_section("MWS MCP Gateway", self.container)
+        agent_name = str(getattr(config, "AGENT_NAME", "PAI") or "PAI").strip()
         desc = QLabel(
-            "Raphael provides Windows desktop controls. Use the MWS gateway for coding, files, web, "
-            "databases, documents, spreadsheets, Git, terminal, and other general capabilities. "
-            "MWS is installed separately and Raphael has no local fallback for those capabilities."
+            f"{agent_name} includes built-in Windows desktop, web, memory, and goal tools. "
+            "Connect the optional MWS gateway (mcp-win-stdio) for coding, files, databases, "
+            "documents, spreadsheets, Git, SSH, and terminal capabilities."
         )
         desc.setWordWrap(True)
         desc.setStyleSheet("color: #94a3b8; font-size: 11px;")
@@ -2097,7 +2123,6 @@ class ToolsTab(ScrollableTab):
         self._mws_enabled.setChecked(bool(getattr(config, "MWS_MCP_ENABLED", True)))
         self._mws_enabled.toggled.connect(self._on_mws_enabled_changed)
         mws_row.addWidget(self._mws_enabled)
-        self._refresh_mws_status()
         self._mws_install_btn = QPushButton("Install / Update MWS Full Suite")
         self._mws_install_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._mws_install_btn.clicked.connect(self._on_install_mws)
@@ -2106,6 +2131,7 @@ class ToolsTab(ScrollableTab):
         self._add_mws_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._add_mws_btn.clicked.connect(self._on_add_mws)
         mws_row.addWidget(self._add_mws_btn)
+        self._refresh_mws_status()
         g1.layout().addRow(mws_banner)
 
         self._mws_process_lbl = QLabel("Installer process: idle")
@@ -2129,6 +2155,9 @@ class ToolsTab(ScrollableTab):
         )
         self._mws_output.setPlaceholderText("MWS installation output appears here.")
         g1.layout().addRow(self._mws_output)
+        self._mws_process_lbl.setVisible(False)
+        self._mws_cancel_btn.setVisible(False)
+        self._mws_output.setVisible(False)
 
         self._list = QListWidget()
         self._list.setEnabled(False)
@@ -2148,12 +2177,20 @@ class ToolsTab(ScrollableTab):
     def _refresh_mws_status(self) -> None:
         if not self._mws_enabled.isChecked():
             self._mws_status.setText("MWS integration is disabled in Settings.")
+            if hasattr(self, "_mws_install_btn"):
+                self._mws_install_btn.setText("Install MWS Full Suite")
             return
         configured = self._servers.get("mws")
         if configured and configured.get("command"):
+            command = str(configured.get("command", "")).strip()
+            args = " ".join(str(a) for a in configured.get("args", []))
+            command_text = f"{command} {args}".strip()
             self._mws_status.setText(
-                "MWS gateway configured. Its installed child packages determine which capabilities are available."
+                f"MWS gateway ready ({command_text}). "
+                "Installed child packages determine available capabilities."
             )
+            if hasattr(self, "_mws_install_btn"):
+                self._mws_install_btn.setText("Update MWS")
         else:
             runtime = self._detect_mws_runtime()
             if runtime:
@@ -2165,13 +2202,18 @@ class ToolsTab(ScrollableTab):
                     "enabled": True,
                 }
                 self._mws_status.setText(
-                    "MWS gateway detected and enabled. Save settings to activate the connection."
+                    f"MWS gateway detected and enabled ({command} {' '.join(args)}). "
+                    "Save settings to activate the connection."
                 )
+                if hasattr(self, "_mws_install_btn"):
+                    self._mws_install_btn.setText("Update MWS")
             else:
                 self._mws_status.setText(
                     "MWS is not installed. Install the full suite to enable general capabilities; "
                     "those tools are intentionally unavailable locally."
                 )
+                if hasattr(self, "_mws_install_btn"):
+                    self._mws_install_btn.setText("Install MWS Full Suite")
 
     def _on_mws_enabled_changed(self, enabled: bool) -> None:
         if "mws" in self._servers:
@@ -2206,7 +2248,7 @@ class ToolsTab(ScrollableTab):
                 "mcp_win_stdio.server"
             ):
                 return sys.executable, ["-m", "mcp_win_stdio.server"]
-        except ImportError, ModuleNotFoundError, ValueError:
+        except (ImportError, ModuleNotFoundError, ValueError):
             pass
         mws_executable = shutil.which("mws")
         if mws_executable:
@@ -2216,6 +2258,9 @@ class ToolsTab(ScrollableTab):
     def _on_install_mws(self) -> None:
         if self._mws_worker is not None and self._mws_worker.isRunning():
             return
+        self._mws_process_lbl.setVisible(True)
+        self._mws_cancel_btn.setVisible(True)
+        self._mws_output.setVisible(True)
         self._mws_output.clear()
         self._mws_process_lbl.setText("Installer process: starting")
         self._mws_install_btn.setEnabled(False)
@@ -2251,6 +2296,7 @@ class ToolsTab(ScrollableTab):
     def _on_mws_worker_finished(self) -> None:
         self._mws_install_btn.setEnabled(True)
         self._mws_cancel_btn.setEnabled(False)
+        self._mws_output.setVisible(True)
         self._mws_process_lbl.setText("Installer process: finished")
         self._mws_worker = None
 
@@ -2265,6 +2311,7 @@ class ToolsTab(ScrollableTab):
                 return False
         self._mws_install_btn.setEnabled(True)
         self._mws_cancel_btn.setEnabled(False)
+        self._mws_output.setVisible(True)
         return True
 
     def installation_running(self) -> bool:
@@ -2530,10 +2577,11 @@ class SettingsDialog(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Raphael Settings")
+        agent_name = str(getattr(config, "AGENT_NAME", "PAI") or "PAI")
+        self.setWindowTitle(f"{agent_name} Settings")
 
         # Calculate dynamic size based on primary screen height (75vh height, 80vh width)
-        from PyQt6.QtWidgets import QApplication
+        from PySide6.QtWidgets import QApplication
 
         screen = QApplication.primaryScreen().size()  # type: ignore[union-attr]
         sh = screen.height()

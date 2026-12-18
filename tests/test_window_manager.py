@@ -7,7 +7,7 @@ import sys
 import pytest
 
 # Ensure QApplication exists before any widget imports
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication
 _app = QApplication.instance() or QApplication(sys.argv)
 
 from ui.window_manager import PopupWindowManager, ContentWindow
@@ -124,7 +124,7 @@ def test_compact_chat_toggle_button():
 
 def test_compact_chat_follow_icon():
     """CompactChatInput.follow_icon should reposition the widget."""
-    from PyQt6.QtCore import QPoint
+    from PySide6.QtCore import QPoint
     from ui.floating_icon import CompactChatInput
     w = CompactChatInput()
     w.setFixedWidth(320)
@@ -195,13 +195,15 @@ def test_controller_ui_state_tracking():
 
 def test_ui_ux_enhancements():
     """Test CompactChatInput expand_requested signal, TaskBadge progress/timer, and HotkeyDialog."""
+    import config
     from ui.floating_icon import CompactChatInput, FloatingIcon
     from ui.main_window import TaskBadge
     from ui.hotkey_dialog import HotkeyDialog
 
     # 1. FloatingIcon Tooltip
     icon = FloatingIcon()
-    assert "Raphael Desktop Assistant" in icon.toolTip()
+    agent_name = str(getattr(config, "AGENT_NAME", "PAI") or "PAI")
+    assert f"{agent_name} Desktop Assistant" in icon.toolTip()
     icon.hide()
 
     # 2. CompactChatInput Expand button

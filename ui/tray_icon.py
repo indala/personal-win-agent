@@ -6,14 +6,15 @@ Show/Hide HUD, Mute Mic, Toggle TTS, Take Screenshot, Settings, and Exit.
 """
 
 import logging
-from PyQt6.QtCore import pyqtSignal, Qt
-from PyQt6.QtGui import QAction, QColor, QIcon, QImage, QPainter
-from PyQt6.QtWidgets import QSystemTrayIcon, QMenu
+import config
+from PySide6.QtCore import Signal, Qt
+from PySide6.QtGui import QAction, QColor, QIcon, QImage, QPainter
+from PySide6.QtWidgets import QSystemTrayIcon, QMenu
 
 logger = logging.getLogger(__name__)
 
 
-from PyQt6.QtGui import QPixmap
+from PySide6.QtGui import QPixmap
 
 def _create_default_tray_icon() -> QIcon:
     """Generate a clean 32x32 dark-teal orb icon for the system tray."""
@@ -42,19 +43,20 @@ class RaphaelTrayIcon(QSystemTrayIcon):
     """System tray icon for background Raphael management."""
 
     # Signals for main UI interaction
-    toggle_hud_requested = pyqtSignal()
-    toggle_mute_requested = pyqtSignal()
-    toggle_tts_requested = pyqtSignal()
-    take_screenshot_requested = pyqtSignal()
-    open_music_requested = pyqtSignal()
-    open_playground_requested = pyqtSignal()
-    open_settings_requested = pyqtSignal()
-    exit_requested = pyqtSignal()
+    toggle_hud_requested = Signal()
+    toggle_mute_requested = Signal()
+    toggle_tts_requested = Signal()
+    take_screenshot_requested = Signal()
+    open_music_requested = Signal()
+    open_playground_requested = Signal()
+    open_settings_requested = Signal()
+    exit_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setIcon(_create_default_tray_icon())
-        self.setToolTip("Raphael — Voice-first AI Desktop Assistant")
+        agent_name = str(getattr(config, "AGENT_NAME", "PAI") or "PAI")
+        self.setToolTip(f"{agent_name} — Voice-first AI Desktop Assistant")
 
         self._menu = QMenu()
         self._setup_menu()
@@ -113,7 +115,8 @@ class RaphaelTrayIcon(QSystemTrayIcon):
         self._act_music.triggered.connect(self.open_music_requested.emit)
         self._menu.addAction(self._act_music)
 
-        self._act_playground = QAction("🎨 Raphael Playground", self)
+        agent_name = str(getattr(config, "AGENT_NAME", "PAI") or "PAI")
+        self._act_playground = QAction(f"🎨 {agent_name} Playground", self)
         self._act_playground.triggered.connect(self.open_playground_requested.emit)
         self._menu.addAction(self._act_playground)
 
@@ -125,7 +128,7 @@ class RaphaelTrayIcon(QSystemTrayIcon):
 
         self._menu.addSeparator()
 
-        self._act_exit = QAction("❌ Exit Raphael", self)
+        self._act_exit = QAction(f"❌ Exit {agent_name}", self)
         self._act_exit.triggered.connect(self.exit_requested.emit)
         self._menu.addAction(self._act_exit)
 

@@ -1,11 +1,11 @@
 """
-RaphaelUI — public API facade for the PyQt6 HUD.
+RaphaelUI — public API facade for the PySide6 HUD.
 Wraps MainWindow, QApplication, and provides thread-safe state/log access.
 """
 
 import sys
 
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication
 
 from .main_window import MainWindow
 from .splash_screen import RaphaelSplashScreen

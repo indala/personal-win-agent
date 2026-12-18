@@ -26,6 +26,15 @@ def test_tool_executor_has_correct_number():
         "system",
         "tts",
         "ui",
+        "web",
+        "web_fetch",
+        "weather",
+        "browser",
+        "memory",
+        "goals",
+        "playground_tools",
+        "chart",
+        "music_player_tools",
     }
     assert set(local_tools).issubset(executor.tool_map)
     assert len(executor.tool_map) == len(set(executor.tool_map))
@@ -59,17 +68,11 @@ def test_tool_executor_has_expected_tools():
         "process_wait",
     }
     retired_local_tools = {
-        "web_search",
         "read_file",
         "write_file",
         "process_file",
-        "browser_control",
-        "recall_memory",
-        "save_memory",
         "delegate_to_agent",
         "run_command",
-        "get_weather",
-        "play_song",
         "git_status",
     }
     assert expected_windows.issubset(executor.tool_map)

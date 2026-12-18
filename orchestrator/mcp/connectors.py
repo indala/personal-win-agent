@@ -56,7 +56,7 @@ def _installed_mws_connector() -> dict[str, MCPServerConfig]:
                     args=["-m", "mcp_win_stdio.server"],
                 )
             }
-    except ImportError, ModuleNotFoundError, ValueError:
+    except (ImportError, ModuleNotFoundError, ValueError):
         pass
 
     mws_executable = shutil.which("mws")

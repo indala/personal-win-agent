@@ -11,19 +11,19 @@ Run `raphael config` to print a ready-to-paste client configuration:
 
 ```json
 {
-  "raphael": {
+  "pai": {
     "command": "C:/Users/admin/AppData/Local/Python/pythoncore-3.14-64/python.exe",
-    "args": ["-m", "raphael.server"]
+    "args": ["-m", "personal_win_agent.server"]
   }
 }
 ```
 
 Or launch directly from a terminal:
 ```bash
-raphael mcp                  # default: gateway profile
-raphael-mcp                  # alias for python -m raphael.server
-raphael mcp --profile core   # optional: expose core tool schemas directly
-raphael mcp --profile all    # optional: expose all non-memory tool schemas directly
+pai mcp                  # default: gateway profile
+pai-mcp                  # alias for python -m personal_win_agent.server
+pai mcp --profile core   # optional: expose core tool schemas directly
+pai mcp --profile all    # optional: expose all non-memory tool schemas directly
 ```
 
 ---

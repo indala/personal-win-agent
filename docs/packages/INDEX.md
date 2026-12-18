@@ -1,4 +1,4 @@
-# `raphael` Packages Index (Agent Reference)
+﻿# `raphael` Packages Index (Agent Reference)
 
 Master index of all **50** third-party PyPI packages, development/build tools, and external CLIs/system dependencies used across `raphael`. Click any package name to open its symbol-level reference (`Function Name / Variable` | `Attributes & Description`).
 
@@ -10,7 +10,7 @@ Master index of all **50** third-party PyPI packages, development/build tools, a
 
 | Package | Category | Version / Prerequisite | Used By (`raphael`) |
 | :--- | :--- | :--- | :--- |
-| [`PyQt6`](./pyqt6.md) | Runtime (PyPI) | `>=6.10.0` (`6.12.1`) | `controller`, `main.py`, `orchestrator`, `tests` |
+| [`PySide6-Essentials`](./pyside6.md) | Runtime (PyPI) | `>=6.10.0` (`6.12.1`) | `controller`, `main.py`, `orchestrator`, `tests` |
 | [`mistune`](./mistune.md) | Runtime (PyPI) | `>=3.3.0` (`3.4.0`) | `ui` |
 | [`openai`](./openai.md) | Runtime (PyPI) | `>=3.0.0` (`3.60.0`) | `orchestrator` |
 | [`httpx`](./httpx.md) | Runtime (PyPI) | `>=0.28.0` (`0.29.0`) | `actions`, `orchestrator` |

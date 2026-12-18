@@ -1,5 +1,5 @@
-from PyQt6.QtCore import Qt, QPropertyAnimation, QPoint, QEasingCurve, QParallelAnimationGroup
-from PyQt6.QtWidgets import QWidget, QLabel
+from PySide6.QtCore import Qt, QPropertyAnimation, QPoint, QEasingCurve, QParallelAnimationGroup
+from PySide6.QtWidgets import QWidget, QLabel
 
 class StatusTicker(QWidget):
     """

@@ -61,7 +61,7 @@ def test_main_window_metrics_signal_accepts_unavailable_sensors():
     ]
 
     assert (
-        "metrics_signal(double,double,double,PyQt_PyObject,PyQt_PyObject)"
+        "metrics_signal(double,double,double,PyObject,PyObject)"
         in signatures
     )
 

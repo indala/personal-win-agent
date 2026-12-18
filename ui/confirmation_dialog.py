@@ -11,9 +11,10 @@ process kill, recycle bin empty). The user gets three choices:
 from __future__ import annotations
 
 import json
+import config
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
     QLabel,
@@ -42,7 +43,8 @@ class ConfirmationDialog(QDialog):
     def __init__(self, request: ConfirmationRequest, parent: QWidget | None = None):
         super().__init__(parent)
         self.request = request
-        self.setWindowTitle("Raphael needs your confirmation")
+        agent_name = str(getattr(config, "AGENT_NAME", "PAI") or "PAI")
+        self.setWindowTitle(f"{agent_name} needs your confirmation")
         self.setModal(True)
         self.resize(520, 320)
         self.setMinimumSize(460, 280)
@@ -107,7 +109,7 @@ class ConfirmationDialog(QDialog):
         layout.setContentsMargins(18, 16, 18, 16)
         layout.setSpacing(10)
 
-        title = QLabel("Raphael needs your confirmation")
+        title = QLabel(f"{agent_name} needs your confirmation")
         title.setObjectName("title")
         layout.addWidget(title)
 
@@ -121,7 +123,7 @@ class ConfirmationDialog(QDialog):
 
         hint = QLabel(
             f"This action can affect your system: {request.reason}"
-            "\nChoose what Raphael is allowed to do."
+            f"\nChoose what {agent_name} is allowed to do."
         )
         hint.setObjectName("hint")
         hint.setWordWrap(True)

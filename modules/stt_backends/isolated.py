@@ -8,6 +8,7 @@ import time
 import uuid
 
 from .base import STTResult
+from orchestrator.win32_job import assign_process_to_job
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +44,7 @@ class IsolatedSTTRunner:
         self._requests = None
         self._responses = None
         self._lock = threading.Lock()
+        self._job = None
 
     def health(self) -> tuple[bool, str]:
         result = self._request("health", None)
@@ -95,9 +97,11 @@ class IsolatedSTTRunner:
             daemon=True,
         )
         self._process.start()
+        self._job = assign_process_to_job(int(self._process.pid))
 
     def _discard_worker(self):
         process, self._process = self._process, None
+        job, self._job = self._job, None
         if process is not None and process.is_alive():
             process.terminate()
             process.join(timeout=2)
@@ -108,6 +112,8 @@ class IsolatedSTTRunner:
             setattr(self, channel_name, None)
             if channel is not None:
                 channel.close()
+        if job is not None:
+            job.close()
 
     @staticmethod
     def _failed(error: str) -> STTResult:

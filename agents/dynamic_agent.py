@@ -19,8 +19,16 @@ class DynamicProfileAgent(BaseAgent):
 
     max_rounds: int = 8
 
-    def __init__(self, profile: dict[str, Any]) -> None:
+    def __init__(self, profile: dict[str, Any], capabilities=None) -> None:
         self.profile = dict(profile)
+        if capabilities is None:
+            if profile.get("agent_type") == "mcp_stateless":
+                from agents.factory import MCP_STATELESS_CAPABILITIES
+                capabilities = MCP_STATELESS_CAPABILITIES
+            else:
+                from agents.factory import PERSISTENT_CAPABILITIES
+                capabilities = PERSISTENT_CAPABILITIES
+        self.capabilities = capabilities
         self.name = str(profile["name"])
         role = str(profile.get("role") or self.name)
         instr = str(profile.get("instruction") or "")
@@ -31,17 +39,23 @@ class DynamicProfileAgent(BaseAgent):
 
     def select_schemas(self, query: str = "") -> list[dict]:
         """Select schemas honoring None (inherit), [] (none), or explicit list."""
+        if not getattr(self.capabilities, "allow_mcp_tools", True):
+            stateless = True
+        else:
+            stateless = is_stateless_agent_mode()
         if self._explicit_tools is not None:
             if len(self._explicit_tools) == 0:
                 return []
             from orchestrator.tool_orchestrator import select_tool_schemas
 
-            stateless = is_stateless_agent_mode()
             return select_tool_schemas(
                 query=query,
                 allowlist=self._explicit_tools,
                 include_mcp=False if stateless else None,
             )
+        if not getattr(self.capabilities, "allow_mcp_tools", True):
+            from orchestrator.tool_orchestrator import select_tool_schemas
+            return select_tool_schemas(query=query, include_mcp=False)
         return super().select_schemas(query)
 
     def run(self, query: str, llm: LLMClient, executor: ToolExecutor) -> str:
@@ -53,7 +67,12 @@ class DynamicProfileAgent(BaseAgent):
             f"Instructions: {self.profile.get('instruction') or ''}\n"
             f"Tips:\n{tips_block}"
         )
-        if not is_stateless_agent_mode():
+        can_use_memory = (
+            getattr(self.capabilities, "memory", True)
+            and getattr(self.capabilities, "evolution", True)
+            and not is_stateless_agent_mode()
+        )
+        if can_use_memory:
             agent_ctx = self._load_agent_memory(query)
             if agent_ctx:
                 system_msg += f"\n\n{agent_ctx}"
@@ -73,7 +92,10 @@ class DynamicProfileAgent(BaseAgent):
             content = getattr(resp, "content", None) or ""
             tool_calls = getattr(resp, "tool_calls", None) or []
             if not tool_calls:
-                if not is_stateless_agent_mode():
+                if (
+                    getattr(self.capabilities, "evolution", True)
+                    and not is_stateless_agent_mode()
+                ):
                     self._record_outcome(query, tools_used, "completed")
                 return content
 

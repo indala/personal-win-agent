@@ -1,161 +1,395 @@
-# Technical Design: Raphael Speaker Recognition Subsystem (v2)
+﻿I would recommend a **database-backed Agent Registry + Agent Factory architecture** for PAI.
 
-**Status:** Phase 0 Complete; Phase 1 Standalone Calibration Underway (No production integration yet)  
-**Scope:** Independent Speaker Identity subsystem for Raphael (`personal-win-agent`), decoupled from STT accuracy and `memory/memory_manager.py`.
+The important design decision is this: **don't treat the desktop assistant, agent definitions, running agents, and human users as the same kind of profile.** They have different responsibilities and should be modelled separately.
 
----
+You already have two important pieces in Raphael:
 
-## 1. Architectural Separation & Audio Pipeline
+- The main desktop agent, which uses the central orchestration loop and shared system instructions.
+- Dynamic subagents, currently described as being stored in `mcp_agent_profiles.json` and instantiated through `DynamicProfileAgent`.
 
-Raphael's voice intelligence is organized into three independent subsystems sharing only the microphone capture and ring-buffer infrastructure:
+We should evolve these into one coherent architecture without unnecessarily rewriting the working agent runtime.
 
-| Subsystem | Question Answered | Input Cadence | Priority |
-|---|---|---|---|
-| **Wake Engine** | *"Was 'Hey Raphael' spoken?"* | Continuous streaming frames from shared ring buffer (e.g., 80 ms frames + pre-roll) | High (separate track) |
-| **STT Engine** | *"What words were spoken?"* | Completed speech utterance from Silero VAD | High (separate track) |
-| **Speaker Engine** | *"Who is speaking?"* | Completed speech utterance from Silero VAD | Later |
+## **1. First, define the concepts**
 
-```mermaid
-flowchart LR
-    Mic["Microphone capture (16 kHz mono float32)"] --> Ring["Shared audio ring buffer (with pre-roll)"]
-    Ring --> Wake["Streaming Wake Detector"]
-    Ring --> VAD["Silero VAD"]
-    VAD --> Utt["Completed speech utterance"]
-    Utt --> STT["STT Engine"]
-    Utt --> QA["Audio Quality Assessment"]
-    QA -->|Poor quality| Unc["UNCERTAIN"]
-    QA -->|Good quality| Spk["Speaker Engine (ONNX Runtime)"]
-    Spk --> Id["SpeakerIdentity"]
-    Id --> Ctx["ContextResolver"]
-    STT --> Ctx
-    Ctx --> Scoped["Scoped conversational context"]
-    Scoped --> Agent["LLM / Agent"]
-    Agent --> Policy["Policy Engine (no biometric auth)"]
-    Policy --> Confirm["Explicit confirmation"]
-    Confirm --> High["High-impact action"]
+I would use four distinct concepts.
+
+**1. Agent Identity**
+
+The name and basic identity of the desktop assistant.
+
+Example: Raphael, Jarvis, Nova.
+
+Same main system instructions
+
+**2. Agent Definition**
+
+A saved specification describing an agent that can be instantiated.
+
+Example: Researcher, Coder, File Manager.
+
+**3. Agent Instance**
+
+A running agent created from an Agent Definition for a particular task.
+
+Example: Researcher instance investigating a particular repository.
+
+**4. User Profile**
+
+The human using PAI, potentially identified through speaker recognition.
+
+Example: Mohan's preferences, permissions, and personal memory.
+
+Why separate them?
+
+An agent's name is not its configuration. Its configuration is not its running state. And neither is the human user's identity.
+
+This distinction prevents future architectural problems when you introduce multiple agents, multiple users, or concurrent tasks.
+
+## **2. Main desktop agent: keep it simple**
+
+Your requirement is important:
+
+> The main desktop agent should use the same system instructions. Only its name should be dynamic.
+
+I agree.
+
+Do not create a separate system prompt for every desktop identity. Do not create a new agent definition every time someone changes the assistant's name.
+
+Instead, have one global desktop-agent prompt template:
+
+```
+You are {agent_name}, the user's personal AI assistant.
+
+[Existing PAI desktop-agent instructions]
+
+Your responsibilities:
+[Existing responsibilities]
 ```
 
-**Why this matters:**
-- **Wake detection cannot sit solely behind completed VAD utterances:** A streaming wake detector needs continuous frames and pre-roll audio before a wake phrase is finalized.
-- **Speaker recognition does not run per frame:** It runs once per completed VAD utterance, asynchronously in the background.
-- **STT independence:** Speaker embeddings are extracted directly from audio waveforms; STT accuracy is not a prerequisite for speaker-model development.
-- **No biometric authorization:** `SpeakerIdentity` is never an authentication token. `orchestrator/policy.py` (`RISK_HIGH_IMPACT` + `confirmation_provider`) remains the sole authorization boundary.
-- **Decoupled from `memory_manager.py`:** Speaker profiles, enrollment samples, and embeddings live in a dedicated `modules/speaker/` package; `ContextResolver` consumes `SpeakerIdentity` and selects the appropriate memory scope.
+The prompt builder resolves `{agent_name}` from the active desktop identity.
 
----
+The desktop identity record only needs a few fields:
 
-## 2. Speaker Identification vs. Speaker Diarization
+- `id`
+- `display_name`
+- `wake_word`
+- `created_at`
+- `updated_at`
 
-| Capability | Problem | Output | Phase |
-|---|---|---|---|
-| **Speaker Identification (1:N / 1:1)** | *"Who is speaking?"* | `SpeakerIdentity` for one completed utterance | **Phase 1–2** |
-| **Speaker Diarization** | *"Who spoke when?"* | Time-stamped speaker segments `[(t0, t1, speaker_id), ...]` | **Phase 4 (Optional)** |
+The default identity can be created during the first-run migration or onboarding.
 
-Diarization is deferred until multi-speaker overlap within a single VAD utterance is a demonstrated requirement.
+Changing the name should update the database record, not the system prompt architecture.
 
----
+## **3. Database design**
 
-## 3. Model Candidates & Licensing (Phase 0 Verified)
+Since PAI already uses SQLite for memory, I would prefer a database-backed design rather than introducing more JSON files for persistent agent configuration.
 
-Phase 0 verified three official **WeSpeaker VoxCeleb ONNX** models on **`onnxruntime`** + **`crates/raphael_core`** (`cosine_similarity` / `batch_cosine_similarity`), with **zero PyTorch/SpeechBrain runtime dependency**:
+I would use these tables:
 
-| Model | File Size | Output Shape | 3.0 s Inference (2 threads) | 5.0 s Inference (2 threads) | Role |
-|---|---|---|---|---|---|
-| `voxceleb_CAM++.onnx` | `27.94 MiB` (`29.29 MB`) | `['B', 512]` | `34.2 ms` | `46.2 ms` | **Leading candidate** |
-| `voxceleb_CAM++_LM.onnx` | `27.94 MiB` (`29.29 MB`) | `['B', 512]` | `34.3 ms` | `50.1 ms` | **Challenger** (long-audio LM) |
-| `voxceleb_resnet34_LM.onnx` | `25.30 MiB` (`26.53 MB`) | `['B', 256]` | `58.8 ms` | `98.0 ms` | **Baseline** |
+`desktop_identity`
 
-**Verified contract & licensing requirements:**
-1. **Preprocessing:** Pure-NumPy Kaldi-compatible 80-bin log-mel fbank (`16 kHz`, `25 ms` frame / `10 ms` shift, `512`-pt FFT, `20–8000 Hz`, `preemphasis=0.97`, Povey window, utterance-level CMN).
-2. **Dynamic embedding dimension:** Read from `session.get_outputs()[0].shape[-1]` at load time (`512` for CAM++, `256` for ResNet34-LM).
-3. **Duration-bucketed evaluation:** Phase 1 will evaluate `3–4 s` and `5–8 s` utterances separately across `centroid`, `max_sample`, and `top2_mean`.
-4. **Licensing & provenance:** While Hugging Face repo metadata displays `Apache-2.0`, WeSpeaker's documentation specifies dataset-derived **CC BY 4.0** for VoxCeleb pretrained weights. Preserve **CC BY 4.0** attribution, original repo, ONNX filename, and provenance in Raphael's third-party notices.
+Stores the main assistant's identity.
 
----
+One active desktop identity initially.
 
-## 4. Identity Result Contract
-
-```python
-from dataclasses import dataclass
-from enum import Enum
-
-
-class IdentityStatus(str, Enum):
-    KNOWN = "known"
-    UNKNOWN = "unknown"
-    UNCERTAIN = "uncertain"
-    TOO_SHORT = "too_short"
-    UNAVAILABLE = "unavailable"
-
-
-@dataclass(frozen=True)
-class SpeakerIdentity:
-    status: IdentityStatus
-    speaker_id: str | None
-    similarity_score: float | None
-    second_best_score: float | None
-    duration_seconds: float
-    model_version: str
-    calibrated_confidence: float | None = None
+```
+id
+display_name
+wake_word
+created_at
+updated_at
 ```
 
-- `KNOWN`: Enough speech and score/margin exceed calibrated thresholds.
-- `UNKNOWN`: Enough speech, but no enrolled speaker matched.
-- `UNCERTAIN`: A candidate exists, but score or margin is below acceptance criteria.
-- `TOO_SHORT`: Utterance duration is below the calibrated minimum; never masquerades as a fresh identification. Any conversational continuity is handled as a separate session-state decision with an expiry and explicit uncertainty.
-- `UNAVAILABLE`: Model failed to load or could not run.
+`agent_definitions`
 
----
+Stores reusable agent definitions.
 
-## 5. Enrollment, Calibration, and Thresholds
+```
+id
+name
+description
+role
+instructions
+tips
+allowed_tools
+model_config
+is_enabled
+created_at
+updated_at
+```
 
-**No hardcoded production thresholds.** Cosine similarity varies by model, microphone, background noise, utterance duration, and score normalization.
+`agent_runs`
 
-1. **Enrollment:**
-   - Capture multiple clean enrollment samples across varied phrasing/mic distances.
-   - Store **normalized centroid** + **individual sample embeddings** under `DATA_DIR / "speakers" /` (never inside `memory_manager.py` / `MEMORY.md`), along with `model_filename`, `model_sha256`, `source_url`, `preprocessing_version`, and `onnxruntime_version` for upgrade safety.
-2. **Calibration utility (required before production):**
-   - Use **separate enrollment (5–10 clean clips/speaker) and evaluation (20–30 clips/speaker) recordings** across at least 3 sessions, spanning close mic, normal desktop distance, far-field, and noisy conditions.
-   - Compare **`centroid`**, **`max_sample`**, and **`top2_mean`** separately for **`3–4 s`** and **`5–8 s`** duration buckets, reporting **FAR**, **FRR**, **EER**, and recommended thresholds + top-1/top-2 margin.
+Stores execution records for instantiated agents.
 
----
+```
+id
+definition_id
+task_id
+status
+input_summary
+result_summary
+started_at
+completed_at
+```
 
-## 6. Context Isolation & Privacy Safeguards
+`user_profiles`
 
-### `ContextResolver` Policy
+Stores human user identities.
 
-| `SpeakerIdentity.status` | Permitted Context |
-|---|---|
-| `KNOWN` (active & authorized for session) | That speaker's private context + shared global settings |
-| `UNKNOWN` | Ephemeral guest context (discarded on session end) |
-| `UNCERTAIN` | Guest or existing non-private session context (never switch to private context) |
-| `TOO_SHORT` | Preserve current session state with expiry & explicit uncertainty (never store a permanent global `current_speaker_id`) |
-| `UNAVAILABLE` | No identity-based context switching |
+```
+id
+display_name
+speaker_id
+preferences
+created_at
+updated_at
+```
 
-### Biometric vs. Memory Deletion
-- **Biometric deletion (`delete_speaker_profile`)**: Atomically removes speaker metadata, centroid embedding, individual sample embeddings, and any retained enrollment WAVs.
-- **Conversational memory deletion**: Kept as a **separate** operation requiring explicit user confirmation.
-- Embeddings and enrollment audio never leave `DATA_DIR` and are never sent to LLM providers.
+`agent_memory`
 
----
+Stores agent-specific memory, if your existing memory architecture supports this ownership model.
 
-## 7. Resource Budget & Phase 0 Measurements
+```
+id
+owner_type
+owner_id
+memory_type
+content
+metadata
+created_at
+```
 
-Phase 0 measurements on Windows CPU (`threads=2`) are complete (see Section 3 for per-model latencies). Three distinct memory measurements are tracked separately:
-- **Model file size:** `27.94 MiB` (`29.29 MB`) for `CAM++` / `CAM++-LM`; `25.30 MiB` (`26.53 MB`) for `ResNet34-LM`.
-- **Benchmark process RSS increase:** `+26.8–49.4 MiB` on session load (`146.1 MiB` peak RSS during concurrent `CAM++` + `SAPI5` STT benchmark).
-- **Full Raphael process RSS:** To be measured after Phase 2 integration (benchmark RSS excludes PyQt6 HUD, MWS, and orchestrator state).
+A few important implementation details:
 
-**Phase 1 Dataset & Acceptance Criteria:**
-- Use a **3-way split** (`enroll/` → `calib/` → `eval/`) with **session-disjoint** recordings (`>= 3` sessions) and a manifest recording `speaker_id`, `session_id`, `mic_distance`, `environment`, and `duration_s`.
-- Tune thresholds strictly on `calib/` and evaluate frozen thresholds on `eval/`, reporting **FAR**, **FRR**, **EER**, and **False Identification Rate** (household confusion vs. unknown-speaker rejection).
+- Use UUIDs or stable IDs, not display names as database identifiers.
+- Store structured fields such as tool allowlists and model configuration as validated JSON.
+- Add foreign keys and indexes.
+- Enable SQLite foreign-key enforcement.
+- Use migrations rather than creating tables automatically throughout application startup.
+- Keep credentials and API secrets in your existing secure configuration/credential storage, not in agent definitions.
 
----
+### **One database or multiple databases?**
 
-## 8. Implementation Phases
+My preference is one canonical PAI SQLite database for operational state and memory, provided your current memory store can support schema migrations cleanly.
 
-- **Phase 0 — Model feasibility (Complete):** Verified `voxceleb_CAM++.onnx`, `voxceleb_CAM++_LM.onnx`, and `voxceleb_resnet34_LM.onnx` contracts, Kaldi 80-bin fbank preprocessing, latency, and concurrency.
-- **Phase 1 — Standalone identification & calibration (Current):** Collect multi-speaker `3–8 s` dataset (Mohan, Speaker B, Speaker C, Unknown across 3+ sessions/distances/noise) and evaluate `centroid`, `max_sample`, and `top2_mean` FAR/FRR/EER in `scratch/speaker_phase1_eval.py`. **No production integration.**
-- **Phase 2 — Raphael integration:** Add `modules/speaker/`, connect completed VAD utterances in a background worker, and wire `SpeakerIdentity` to `ContextResolver`.
-- **Phase 3 — Multi-speaker context:** Household speaker management, identity-aware context isolation, profile lifecycle/deletion, and speaker-switching tests.
-- **Phase 4 — Diarization (optional):** Sliding-window segmentation and multi-speaker transcript attribution if needed.
+If the existing memory database has tightly coupled storage assumptions, retain it as a separate memory database temporarily. Don't force a risky migration merely to achieve one-file storage.
+
+The important thing is that the application has one clear persistence layer and one migration strategy.
+
+## **4. How dynamic agent creation should work**
+
+This is the most interesting part of your question.
+
+An agent should not need a Python class or a new source file every time someone creates one.
+
+Instead, PAI should use an **Agent Factory**.
+
+## **Dynamic agent lifecycle**
+
+**User / Main Desktop Agent**
+
+Requests a new agent for a task.
+
+**Agent Definition Service**
+
+Validates the name, role, instructions, tools and model configuration.
+
+**Agent Registry**
+
+Saves the definition in SQLite.
+
+**Agent Factory**
+
+Loads the definition and constructs a runtime agent.
+
+**Agent Instance**
+
+Executes the task using the shared orchestration infrastructure.
+
+**Run Manager**
+
+Records results, handles lifecycle and releases resources.
+
+For example, imagine the main desktop agent receives this request:
+
+"Create an agent that specializes in researching Python repositories."
+
+PAI could create this definition:
+
+```
+{    "name": "Python Researcher",    "role": "Software Research Agent",    "instructions": "Analyze Python repositories...",    "allowed_tools": [        "git_status",        "git_log",        "explorer_search"    ]}
+```
+
+The definition is validated and saved.
+
+Then:
+
+```
+agent = agent_factory.create(    definition_id="python-researcher")result = await agent.run(    task="Analyze the repository architecture")
+```
+
+The factory constructs an instance using your existing `BaseAgent`, tool execution, context management and LLM infrastructure.
+
+**The key distinction:** creating an agent definition does not necessarily start an agent. Instantiation happens when a task requires it.
+
+This also allows you to create an agent once and run multiple independent instances from the same definition.
+
+## **5. Don't duplicate the agent runtime**
+
+This is where I would be particularly careful with your existing architecture.
+
+You already have:
+
+- `BaseAgent`
+- `DynamicProfileAgent`
+- `ToolExecutor`
+- `SystemPromptBuilder`
+- Context management
+- Model/provider abstraction
+- MCP integration
+- Memory management
+
+I would not introduce another orchestration engine just for dynamic agents.
+
+Instead:
+
+| Component       | Responsibility                      |
+| --------------- | ----------------------------------- |
+| AgentRegistry   | CRUD and persistence of definitions |
+| AgentFactory    | Create runtime instances            |
+| AgentRuntime    | Common execution contract           |
+| AgentContext    | Task-specific context               |
+| ToolPolicy      | Validate available tools            |
+| AgentRunManager | Manage execution lifecycle          |
+| MemoryService   | Resolve memory ownership and access |
+
+`DynamicProfileAgent` could eventually become a runtime implementation constructed by the factory, rather than being responsible for both profile storage and agent creation.
+
+## **6. Memory isolation: an important architectural decision**
+
+I would avoid automatically giving every agent access to the entire desktop assistant's memory.
+
+Consider three memory scopes:
+
+| Scope                | Example                               | Access                                     |
+| -------------------- | ------------------------------------- | ------------------------------------------ |
+| User memory          | User preferences                      | Authorized agents                          |
+| Desktop-agent memory | Main assistant's accumulated context  | Main assistant                             |
+| Agent memory         | Researcher's learned task information | That agent or explicitly authorized agents |
+
+For example:
+
+- Your desktop assistant remembers your preferred coding style.
+- A Researcher agent remembers the findings of its repository investigation.
+- A Coding agent can receive relevant user preferences and authorized Researcher findings.
+- The Researcher should not automatically see unrelated private desktop conversations.
+
+This should be enforced through memory-access policies, not merely through prompt instructions.
+
+Also, don't confuse a saved agent definition with a memory namespace. A definition can be reused across multiple instances, but each instance may need isolated task context.
+
+## **7. What happens to the existing JSON-based agents?**
+
+Based on the architecture you described, `mcp_agent_profiles.json` currently holds dynamic agent definitions.
+
+I would migrate it rather than maintain two competing sources of truth.
+
+Suggested migration:
+
+1. Create the SQLite agent-definition tables.
+2. Read existing JSON definitions.
+3. Validate and normalize each definition.
+4. Import them while preserving their IDs and tool permissions.
+5. Verify counts and content against the original file.
+6. Mark the migration as complete.
+7. Retain the original JSON as a backup until verification succeeds.
+8. Make SQLite the only writable source of truth.
+
+Do not silently discard definitions that fail validation. Report them for manual recovery.
+
+## **8. My proposed PAI architecture**
+
+This is how I would organize the major responsibilities:
+
+```
+PAI
+│
+├── Application
+│   ├── Desktop
+│   ├── CLI
+│   └── MCP Server
+│
+├── Identity
+│   ├── DesktopIdentity
+│   └── UserProfiles
+│
+├── Agents
+│   ├── AgentRegistry
+│   ├── AgentFactory
+│   ├── AgentRuntime
+│   ├── AgentRunManager
+│   └── AgentLifecycle
+│
+├── Orchestration
+│   ├── MainOrchestrator
+│   ├── ContextEngine
+│   ├── PromptBuilder
+│   └── ToolExecutor
+│
+├── Memory
+│   ├── MemoryService
+│   ├── MemoryRepository
+│   └── MemoryPolicy
+│
+├── Providers
+│   ├── LLM
+│   ├── STT
+│   └── TTS
+│
+├── Integrations
+│   ├── MCP
+│   └── MWS
+│
+└── Persistence
+    ├── SQLite
+    ├── Repositories
+    └── Migrations
+```
+
+This is a logical separation, not a recommendation to create all these folders immediately.
+
+## **9. Implementation order I recommend**
+
+Don't implement everything simultaneously.
+
+1. **Phase 1 — Identity decoupling**
+
+   Remove hardcoded Raphael identity from the desktop agent. Add dynamic name and wake-word resolution.
+2. **Phase 2 — Agent Registry**
+
+   Migrate `mcp_agent_profiles.json` into SQLite and establish a single source of truth.
+3. **Phase 3 — Agent Factory**
+
+   Separate definition storage from runtime construction. Reuse `BaseAgent` and the existing execution infrastructure.
+4. **Phase 4 — Agent lifecycle**
+
+   Add instance management, task association, cancellation, cleanup and execution records.
+5. **Phase 5 — Memory ownership**
+
+   Introduce explicit memory scopes and access policies.
+6. **Phase 6 — User profiles**
+
+   Add multi-user and speaker recognition integration when the rest of the identity model is stable.
+
+## **10. Three decisions I'd make now**
+
+1. **Don't call everything a Profile.** Use `DesktopIdentity`, `AgentDefinition`, `AgentInstance`, and `UserProfile`.
+2. **Don't dynamically generate Python classes.** Generate validated agent definitions and instantiate them through a controlled factory.
+3. **Don't give agents unrestricted access to tools or memory.** Resolve permissions explicitly when constructing each instance.
+
+My overall recommendation is to make PAI a reusable agent runtime, not just a desktop assistant with customizable names.
+
+One further architectural opportunity: eventually, the main desktop assistant itself could use the same `AgentRuntime` contract as dynamically created agents, while retaining its special desktop orchestration responsibilities. That would reduce duplicated execution logic without forcing the main assistant to behave like an ordinary subagent.
+
+**Before implementation, I'd want to inspect the current&#x20;**`BaseAgent`**,&#x20;**`DynamicProfileAgent`**,&#x20;**`mcp_agent_profiles.py`**,&#x20;**`sqlite_store.py`**, and prompt builder together.** That will tell us which abstractions already exist and where to introduce the registry and factory without duplicating existing functionality.

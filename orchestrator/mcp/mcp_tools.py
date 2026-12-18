@@ -17,11 +17,14 @@ from __future__ import annotations
 import asyncio
 import atexit
 import contextlib
+import json
 import logging
+import os
 import threading
 import time
 import weakref
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from .client import MCPServerConnection
@@ -55,6 +58,69 @@ def run_async(coro) -> Any:
 
 
 logger = logging.getLogger(__name__)
+
+
+_MWS_SCHEMA_CACHE_MEMORY: list[dict] | None = None
+_MWS_SCHEMA_CACHE_MEMORY_PATH: Path | None = None
+
+
+def _mws_schema_cache_path() -> Path:
+    try:
+        import config
+        return Path(config.DATA_DIR) / "cache" / "mws_tool_schemas.json"
+    except Exception:
+        return Path.cwd() / "data" / "cache" / "mws_tool_schemas.json"
+
+
+def save_mws_tool_schema_cache(schemas: list[dict], path: Path | None = None) -> Path:
+    global _MWS_SCHEMA_CACHE_MEMORY, _MWS_SCHEMA_CACHE_MEMORY_PATH
+    cache_path = Path(path) if path is not None else _mws_schema_cache_path()
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {"saved_at": time.time(), "schemas": schemas}
+    tmp_path = cache_path.with_suffix(cache_path.suffix + ".tmp")
+    with tmp_path.open("w", encoding="utf-8") as handle:
+        json.dump(payload, handle, ensure_ascii=False)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(tmp_path, cache_path)
+    _MWS_SCHEMA_CACHE_MEMORY = list(schemas)
+    _MWS_SCHEMA_CACHE_MEMORY_PATH = cache_path.resolve()
+    return cache_path
+
+
+def load_mws_tool_schema_cache(
+    path: Path | None = None,
+    max_age_seconds: float = 24 * 60 * 60,
+) -> list[dict]:
+    global _MWS_SCHEMA_CACHE_MEMORY, _MWS_SCHEMA_CACHE_MEMORY_PATH
+    cache_path = Path(path) if path is not None else _mws_schema_cache_path()
+    if (
+        _MWS_SCHEMA_CACHE_MEMORY is not None
+        and _MWS_SCHEMA_CACHE_MEMORY_PATH == cache_path.resolve()
+    ):
+        return list(_MWS_SCHEMA_CACHE_MEMORY)
+    try:
+        payload = json.loads(cache_path.read_text(encoding="utf-8"))
+        saved_at = float(payload.get("saved_at", 0))
+        schemas = payload.get("schemas")
+        if not isinstance(schemas, list) or time.time() - saved_at > max_age_seconds:
+            return []
+        _MWS_SCHEMA_CACHE_MEMORY = list(schemas)
+        _MWS_SCHEMA_CACHE_MEMORY_PATH = cache_path.resolve()
+        return list(schemas)
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        return []
+
+
+def invalidate_mws_tool_schema_cache(path: Path | None = None) -> None:
+    global _MWS_SCHEMA_CACHE_MEMORY, _MWS_SCHEMA_CACHE_MEMORY_PATH
+    _MWS_SCHEMA_CACHE_MEMORY = None
+    _MWS_SCHEMA_CACHE_MEMORY_PATH = None
+    cache_path = Path(path) if path is not None else _mws_schema_cache_path()
+    try:
+        cache_path.unlink()
+    except FileNotFoundError:
+        pass
 
 
 # ── Schema prefix ──────────────────────────────────────────────────────
@@ -187,6 +253,8 @@ class MCPToolAdapter:
                 self._initialized = True
                 self._consecutive_failures = 0
                 self._last_failure_ts = 0.0
+                if self.server_name == "mws":
+                    save_mws_tool_schema_cache(self.get_schemas())
                 logger.info(
                     "MCP server '%s': %d tools loaded", self.server_name, len(self._tools)
                 )
@@ -264,6 +332,23 @@ def _shutdown_all_mcp_managers() -> None:
 
 
 atexit.register(_shutdown_all_mcp_managers)
+
+
+def get_mcp_server_instructions() -> str:
+    """Return handshake instructions from active, initialized MWS connections."""
+    for manager in list(_ACTIVE_MANAGERS):
+        for adapter in getattr(manager, "_adapters", []):
+            if getattr(adapter, "server_name", "") != "mws":
+                continue
+            connection = getattr(adapter, "_connection", None)
+            if connection is None:
+                continue
+            if not getattr(connection, "_initialized", False):
+                continue
+            instructions = str(getattr(connection, "server_instructions", "") or "").strip()
+            if instructions:
+                return instructions
+    return ""
 
 
 class MCPManager:

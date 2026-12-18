@@ -15,9 +15,11 @@ from __future__ import annotations
 import logging
 import os
 
-from PyQt6.QtCore import QPoint, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QCursor, QGuiApplication, QPainter, QPen, QPixmap
-from PyQt6.QtWidgets import (
+import config
+
+from PySide6.QtCore import QPoint, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QCursor, QGuiApplication, QPainter, QPen, QPixmap
+from PySide6.QtWidgets import (
     QHBoxLayout,
     QPushButton,
     QTextEdit,
@@ -56,11 +58,11 @@ def _snap_to_screen_edge(pos: QPoint, width: int = _ICON_SIZE, height: int = _IC
 class FloatingIcon(QWidget):
     """Draggable always-on-top Raphael icon that lives on the desktop."""
 
-    single_clicked = pyqtSignal()
-    double_clicked = pyqtSignal()
-    triple_clicked = pyqtSignal()
-    right_clicked = pyqtSignal(QPoint)  # emitted with global position on right-click
-    dragged = pyqtSignal(QPoint)  # emitted while being dragged with current global pos
+    single_clicked = Signal()
+    double_clicked = Signal()
+    triple_clicked = Signal()
+    right_clicked = Signal(QPoint)  # emitted with global position on right-click
+    dragged = Signal(QPoint)  # emitted while being dragged with current global pos
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -72,7 +74,8 @@ class FloatingIcon(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setFixedSize(_ICON_SIZE, _ICON_SIZE)
         self.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.setToolTip("Raphael Desktop Assistant — Drag to move • Double-click to chat • 3-clicks to stop/reopen")
+        agent_name = str(getattr(config, "AGENT_NAME", "PAI") or "PAI")
+        self.setToolTip(f"{agent_name} Desktop Assistant — Drag to move • Double-click to chat • 3-clicks to stop/reopen")
 
         # Drag & Click state (supports single, double, triple clicks)
         self._dragging = False
@@ -266,10 +269,10 @@ class CompactChatInput(QWidget):
     - Follows the floating icon when dragged
     """
 
-    message_submitted = pyqtSignal(str)
-    stop_requested = pyqtSignal()
-    expand_requested = pyqtSignal()
-    closed = pyqtSignal()
+    message_submitted = Signal(str)
+    stop_requested = Signal()
+    expand_requested = Signal()
+    closed = Signal()
 
     _MIN_HEIGHT = 86
     _MAX_HEIGHT = 280
@@ -296,7 +299,8 @@ class CompactChatInput(QWidget):
 
         # Text input — dynamic height via _adjust_height
         self._input = QTextEdit()
-        self._input.setPlaceholderText("Ask Raphael...")
+        agent_name = str(getattr(config, "AGENT_NAME", "PAI") or "PAI")
+        self._input.setPlaceholderText(f"Ask {agent_name}...")
         self._input.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self._input.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._input.setStyleSheet(

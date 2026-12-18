@@ -35,27 +35,32 @@ def _count_non_empty_category(category: object) -> int:
 
 
 def _normalize_memory_categories(memory: dict) -> dict:
-    """Remove empty entries and deduplicate exact values."""
+    """Normalize all 6 categories while preserving category/key identity."""
     normalized = {}
-    for category in ("user_memory", "daily_task_memory", "chat_memory", "feature_memory"):
+    for category in (
+        "user_memory",
+        "daily_task_memory",
+        "chat_memory",
+        "feature_memory",
+        "capability_memory",
+        "planning_memory",
+    ):
         items = memory.get(category, {})
         if not isinstance(items, dict):
             items = {}
         cleaned = {}
-        seen_values: set[str] = set()
         for key, entry in items.items():
             value = _entry_value(entry)
             if not value:
                 continue
-            dedupe_key = value.lower()
-            if dedupe_key in seen_values:
+            normalized_key = str(key).strip()
+            if not normalized_key:
                 continue
-            seen_values.add(dedupe_key)
             if isinstance(entry, dict):
-                cleaned[str(key)] = dict(entry)
-                cleaned[str(key)]["value"] = value
+                cleaned[normalized_key] = dict(entry)
+                cleaned[normalized_key]["value"] = value
             else:
-                cleaned[str(key)] = {"value": value}
+                cleaned[normalized_key] = {"value": value}
         normalized[category] = cleaned
     return normalized
 
@@ -350,11 +355,36 @@ def _get_relevant_context_keyword(user_query: str, cache_key: str, now: float) -
     return result
 
 
+def _should_extract_memory(user_text: str, assistant_text: str) -> bool:
+    """Fast pre-filter for the background memory organizer."""
+    combined = f"{user_text or ''} {assistant_text or ''}".strip()
+    user = (user_text or "").lower()
+    intent_words = (
+        "remember",
+        "forget",
+        "my name",
+        "i prefer",
+        "always",
+        "never",
+        "remind",
+        "todo",
+        "task",
+        "deadline",
+        "favorite",
+        "call me",
+    )
+    if any(intent in user for intent in intent_words):
+        return True
+    return len(combined) >= 40
+
+
 def run_memory_agent(user_text: str, assistant_text: str) -> None:
     """
     Write Phase: Background organizer that extracts new facts, preferences,
     or tasks from the latest turn and structures/persists them.
     """
+    if not _should_extract_memory(user_text, assistant_text):
+        return
     if not user_text or not assistant_text:
         return
 
@@ -437,110 +467,113 @@ def run_memory_agent(user_text: str, assistant_text: str) -> None:
         logger.error("Memory Organizer background thread failed: %s", e)
 
 
-def consolidate_memory(history: list[dict]) -> None:
-    """
-    Idle Consolidation Phase: Reviews current memory database and the recent conversation history
-    to organize all categories, structure tool/feature preferences, merge/reorganize chat logs,
-    and remove duplicate or obsolete entries.
-    """
+def consolidate_memory(history: list[dict]) -> bool:
+    """Consolidate bounded long-term memory and return whether the save succeeded."""
     memory = load_memory()
     if not memory:
-        return
+        return True
 
     memory = _normalize_memory_categories(memory)
     memory = _prune_stale_chat_memory(memory)
 
-    # Extract history text
     history_lines = []
-    for turn in history:
+    for turn in history[-20:]:
         role = turn.get("role", "user")
         content = turn.get("content", "")
         if content and content != "(interrupted)":
             history_lines.append(f"{role.title()}: {content}")
     history_text = "\n".join(history_lines)
+    if len(history_text) > 6000:
+        history_text = history_text[-6000:]
+
+    payload_memory = {
+        category: memory.get(category, {})
+        for category in (
+            "user_memory",
+            "daily_task_memory",
+            "chat_memory",
+            "feature_memory",
+        )
+    }
+    memory_json = json.dumps(payload_memory, indent=2, ensure_ascii=False)
+    if len(memory_json) > 24000:
+        chat = payload_memory.get("chat_memory", {})
+        if isinstance(chat, dict):
+            items = list(chat.items())[-30:]
+            payload_memory["chat_memory"] = dict(items)
+        memory_json = json.dumps(payload_memory, indent=2, ensure_ascii=False)
 
     try:
         from orchestrator.core import LLMClient
         client = LLMClient()
-
         system_prompt = (
             "You are Raphael's Memory Consolidation Agent—a highly organized personal assistant.\n"
             f"Today's date is {datetime.now().strftime('%Y-%m-%d')}.\n"
-            "Your job is to review the current memory database and the conversation history of the recent session. "
-            "You must optimize, clean, and reorganize the database according to these rules:\n\n"
-            "1. Categories structure:\n"
-            "   - `user_memory`: general facts, profile, preferences, wishes, relationships.\n"
-            "   - `daily_task_memory`: active tasks, startup routines, deadlines, todo lists.\n"
-            "   - `chat_memory`: chronological highlights and summaries of recent and past sessions.\n"
-            "   - `feature_memory`: structured preferences, default apps, custom triggers/states, or settings for tools.\n\n"
-            "2. Tasks:\n"
-            "   - Review the recent session history: if the user completed any tasks in `daily_task_memory`, remove them.\n"
-            "   - Summarize the key takeaways and topics discussed in this recent session and append them to `chat_memory` chronologically. Merge with or clean up old/outdated summaries in `chat_memory` to avoid redundant logs.\n"
-            "   - Reorganize and clean up `user_memory` and `feature_memory` to make them clean, structured, and free of duplicates or contradictions.\n"
-            "   - Format all values as clean, concise descriptions.\n\n"
-            "Here is the current memory database:\n"
-            f"{json.dumps(memory, indent=2)}\n\n"
-            "Here is the recent session's conversation history:\n"
+            "Review and consolidate the 4 conversational categories below:\n"
+            "- user_memory\n"
+            "- daily_task_memory\n"
+            "- chat_memory\n"
+            "- feature_memory\n"
+            "Remove completed daily tasks, merge duplicates, and preserve valid entries.\n\n"
+            "Current bounded memory database:\n"
+            f"{memory_json}\n\n"
+            "Recent session history:\n"
             f"{history_text}\n\n"
-            "Instructions:\n"
-            "1. Output the FULL updated and consolidated memory database in JSON format. It must have the 4 keys: user_memory, daily_task_memory, chat_memory, feature_memory.\n"
-            "2. Preserve any existing memory fields that are still valid and were not contradicted/completed.\n"
-            "3. IMPORTANT: Output ONLY the valid JSON object. Do not include markdown code blocks, intro, or explanation."
+            "Output ONLY valid JSON with exactly these 4 keys: "
+            "user_memory, daily_task_memory, chat_memory, feature_memory."
         )
+        resp = client.chat([{"role": "system", "content": system_prompt}], None, reason="memory_organizer")
+        if not resp or not getattr(resp, "content", None):
+            return False
+        text = str(resp.content).strip()
+        if text.startswith("[Error calling LLM") or text.startswith("💳 ") or text.startswith("❌ "):
+            return False
+        if text.startswith("```json"):
+            text = text[7:]
+        elif text.startswith("```"):
+            text = text[3:]
+        if text.endswith("```"):
+            text = text[:-3]
+        text = text.strip()
+        if not text:
+            return False
 
-        messages = [{"role": "system", "content": system_prompt}]
-        resp = client.chat(messages, None, reason="memory_organizer")
-        if resp and resp.content:  # type: ignore[union-attr]
-            text = resp.content.strip()  # type: ignore[union-attr]
-            if text.startswith("[Error calling LLM") or text.startswith("💳 ") or text.startswith("❌ "):
-                logger.error("Memory consolidation failed: %s", text)
-                return
-            if text.startswith("```json"):
-                text = text[7:]
-            elif text.startswith("```"):
-                text = text[3:]
-            if text.endswith("```"):
-                text = text[:-3]
-            text = text.strip()
+        try:
+            consolidated = json.loads(text)
+        except json.JSONDecodeError as json_err:
+            logger.warning("Memory consolidation JSON parse failed (%s) — attempting repair", json_err)
+            try:
+                consolidated = json.loads(_repair_json(text))
+            except json.JSONDecodeError:
+                return False
 
-            if text:
-                try:
-                    consolidated = json.loads(text)
-                except json.JSONDecodeError as json_err:
-                    # JSON parsing failed — attempt to repair common issues
-                    logger.warning("Memory consolidation JSON parse failed (%s) — attempting repair", json_err)
-                    # Try basic repairs: fix common quote issues
-                    repaired = _repair_json(text)
-                    try:
-                        consolidated = json.loads(repaired)
-                    except json.JSONDecodeError as repair_err:
-                        logger.error(
-                            "Memory consolidation JSON repair failed: original=%s, repaired=%s",
-                            json_err, repair_err
-                        )
-                        return
+        required = ("user_memory", "daily_task_memory", "chat_memory", "feature_memory")
+        if not isinstance(consolidated, dict) or not all(key in consolidated for key in required):
+            return False
 
-                if isinstance(consolidated, dict) and all(k in consolidated for k in ["user_memory", "daily_task_memory", "chat_memory", "feature_memory"]):
-                    consolidated = _normalize_memory_categories(consolidated)
+        consolidated = _normalize_memory_categories(consolidated)
+        for category in ("daily_task_memory", "chat_memory"):
+            if not consolidated.get(category) and memory.get(category):
+                consolidated[category] = memory[category]
 
-                    # Preserve existing lower-risk categories if the LLM omitted or
-                    # normalized them to empty; core categories are data-loss gated below.
-                    for category in ("daily_task_memory", "chat_memory"):
-                        if not consolidated.get(category) and memory.get(category):
-                            consolidated[category] = memory[category]
+        # Never send or replace capability/planning categories during consolidation.
+        consolidated["capability_memory"] = memory.get("capability_memory", {})
+        consolidated["planning_memory"] = memory.get("planning_memory", {})
 
-                    existing_core = _count_non_empty_category(memory.get("user_memory")) + _count_non_empty_category(memory.get("feature_memory"))
-                    consolidated_core = _count_non_empty_category(consolidated.get("user_memory")) + _count_non_empty_category(consolidated.get("feature_memory"))
-                    if existing_core and consolidated_core < existing_core * 0.5:
-                        logger.warning(
-                            "Memory consolidation aborted: core categories dropped from %d to %d entries",
-                            existing_core,
-                            consolidated_core,
-                        )
-                        return
+        existing_core = _count_non_empty_category(memory.get("user_memory")) + _count_non_empty_category(memory.get("feature_memory"))
+        consolidated_core = _count_non_empty_category(consolidated.get("user_memory")) + _count_non_empty_category(consolidated.get("feature_memory"))
+        if existing_core and consolidated_core < existing_core * 0.5:
+            logger.warning(
+                "Memory consolidation aborted: core categories dropped from %d to %d entries",
+                existing_core,
+                consolidated_core,
+            )
+            return False
 
-                    from memory.memory_manager import save_memory
-                    save_memory(consolidated)
-                    logger.info("Memory consolidation completed and saved successfully.")
+        from memory.memory_manager import save_memory
+        save_memory(consolidated)
+        logger.info("Memory consolidation completed and saved successfully.")
+        return True
     except Exception as e:
         logger.error("Memory consolidation failed: %s", e)
+        return False

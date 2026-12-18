@@ -256,13 +256,13 @@ def test_run_agent_stateless_uses_cache(tmp_path, monkeypatch):
 
 
 def test_raphael_cli_config(capsys):
-    from raphael.cli import main
+    from personal_win_agent.cli import main
 
     main(["config"])
     out = capsys.readouterr().out
-    assert "raphael" in out
+    assert "pai" in out
     assert '"-m"' in out
-    assert '"raphael.server"' in out
+    assert '"personal_win_agent.server"' in out
 
 
 def test_retired_file_tools_are_not_exported_from_mcp_server(tmp_path):

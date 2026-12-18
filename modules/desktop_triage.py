@@ -1,4 +1,4 @@
-"""
+﻿"""
 Desktop Notification Triage & Morning Briefing Module.
 
 Inspired by OpenJarvis smart inbox & scheduled operations:
@@ -83,7 +83,7 @@ class NotificationTriageManager:
         user_name: str = "sir",
         active_goals: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Generate a structured morning briefing report for the PyQt6 HUD.
+        """Generate a structured morning briefing report for the PySide6 HUD.
 
         Returns:
             dict containing formatted speech text, urgent count, action items, and goals.
