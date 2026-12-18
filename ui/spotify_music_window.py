@@ -20,9 +20,11 @@ import math
 import logging
 from functools import partial
 
-from PyQt6.QtCore import QThread, QTimer, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QLinearGradient, QPainter
-from PyQt6.QtWidgets import (
+import config
+
+from PySide6.QtCore import QThread, QTimer, Qt, Signal
+from PySide6.QtGui import QColor, QLinearGradient, QPainter
+from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
     QMainWindow, QMessageBox, QPushButton, QSlider,
     QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
@@ -113,8 +115,8 @@ class HoverSeekSlider(QSlider):
 
 
 class _SearchWorker(QThread):
-    finished = pyqtSignal(str, list)  # query, results
-    failed = pyqtSignal(str, str)     # query, error message
+    finished = Signal(str, list)  # query, results
+    failed = Signal(str, str)     # query, error message
 
     def __init__(self, query: str, player: MusicPlayer, parent=None):
         super().__init__(parent)
@@ -130,8 +132,8 @@ class _SearchWorker(QThread):
 
 
 class _StreamWorker(QThread):
-    finished = pyqtSignal(str)     # title
-    failed = pyqtSignal(str, str)  # title, error message
+    finished = Signal(str)     # title
+    failed = Signal(str, str)  # title, error message
 
     def __init__(self, title: str, player: MusicPlayer, parent=None):
         super().__init__(parent)
@@ -147,8 +149,8 @@ class _StreamWorker(QThread):
 
 
 class _SavePlaylistWorker(QThread):
-    finished = pyqtSignal(str, str)  # name, result message
-    failed = pyqtSignal(str, str)    # name, error message
+    finished = Signal(str, str)  # name, result message
+    failed = Signal(str, str)    # name, error message
 
     def __init__(self, name: str, parent=None):
         super().__init__(parent)
@@ -168,11 +170,12 @@ class _SavePlaylistWorker(QThread):
 class SpotifyMusicWindow(QMainWindow):
     """Full-featured modern Spotify/SoundCloud Music Player."""
 
-    _state_signal = pyqtSignal(object, object)  # old state, new state
+    _state_signal = Signal(object, object)  # old state, new state
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Raphael Music — Spotify Player")
+        agent_name = str(getattr(config, "AGENT_NAME", "PAI") or "PAI")
+        self.setWindowTitle(f"{agent_name} Music — Spotify Player")
         self.resize(1100, 700)
         self.setMinimumSize(850, 550)
 
@@ -1161,7 +1164,7 @@ class SpotifyMusicWindow(QMainWindow):
             logger.warning("Failed to load playlists: %s", e)
 
     def _create_new_playlist_dialog(self):
-        from PyQt6.QtWidgets import QInputDialog
+        from PySide6.QtWidgets import QInputDialog
         name, ok = QInputDialog.getText(self, "New Playlist", "Enter Playlist Name:")
         if ok and name.strip():
             msg = PlaylistManager.create(name.strip())

@@ -4,14 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Raphael is a **Windows voice-first AI desktop assistant** (formerly CEIL). Python 3.11+/3.14, PyQt6 HUD, multi-LLM backend routing, specialized agents, tools, pure-Python Win32 native controls (`modules/win32_native.py`), and PyInstaller/Inno Setup packaging. Only runs on Windows.
+Raphael is a **Windows voice-first AI desktop assistant** (formerly CEIL). Python 3.11+/3.14, PySide6 HUD, multi-LLM backend routing, specialized agents, tools, pure-Python Win32 native controls (`modules/win32_native.py`), distributed as a pure PyPI package. Only runs on Windows.
 
 ## Common commands
 
 All commands run from the repo root (`D:\lab 3\raphael`):
 
 ```bash
-# Run the assistant (PyQt6 HUD)
+# Run the assistant (PySide6 HUD)
 python main.py
 python main.py --dev        # dev mode: dependency checks at startup
 python main.py --mcp        # run as an MCP tool server instead of the HUD
@@ -30,17 +30,17 @@ mypy .                      # type checking
 # Syntax check the whole tree without executing
 python -m compileall -q .
 
-# Build (two-step: executable, then installer)
-python build_app.py                # PyInstaller -> dist/Raphael/
-python build_app.py --clean       # wipe PyInstaller cache first
-iscc raphael.iss                  # Inno Setup -> installer/Raphael_Setup.exe
+# Package validation
+maturin build --release
+maturin sdist --out dist
+twine check dist/*
 ```
 
 ## Architecture (the big picture)
 
 ### Entry point & config
 
-- `main.py` is the single entry point. It suppresses Qt DPI warnings, resolves dirs, applies user settings, then launches either the PyQt6 HUD or MCP mode (`--mcp`).
+- `main.py` is the single entry point. It suppresses Qt DPI warnings, resolves dirs, applies user settings, then launches either the PySide6 HUD or MCP mode (`--mcp`).
 - `config.py` holds all settings. **Resolved in order: defaults -> `_user_settings/settings_toml/apply_config(config)` -> environment variables (env wins).** Runtime dirs come from `_user_settings/paths.py`.
 - Tests override the three dirs **before importing config** via env vars — do not import `config` above tests:
   ```

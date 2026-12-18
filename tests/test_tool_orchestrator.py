@@ -18,7 +18,7 @@ def test_classify_audio_query():
 def test_classify_mws_query():
     orch = ToolOrchestrator()
     domains = orch.classify_query("search the web for Raphael architecture")
-    assert ToolDomain.MWS in domains
+    assert ToolDomain.WEB in domains
 
 
 def test_general_capabilities_route_through_mws_without_local_fallback(monkeypatch):

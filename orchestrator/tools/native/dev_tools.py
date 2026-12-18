@@ -7,6 +7,7 @@ import fnmatch
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 # Directories and patterns to ignore during file searches
@@ -521,7 +522,7 @@ def run_tests(test_path: str = "", framework: str = "auto", timeout_s: int = 60)
     cmd = []
 
     if fw in ("auto", "pytest") and (Path("pytest.ini").exists() or Path("pyproject.toml").exists() or Path("tests").exists()):
-        cmd = ["python", "-m", "pytest", "-v", "--tb=short"]
+        cmd = [sys.executable, "-m", "pytest", "-v", "--tb=short"]
         if test_path:
             cmd.append(test_path)
     elif fw in ("auto", "cargo") and Path("Cargo.toml").exists():
@@ -533,7 +534,7 @@ def run_tests(test_path: str = "", framework: str = "auto", timeout_s: int = 60)
         if test_path:
             cmd.append(test_path)
     else:
-        cmd = ["python", "-m", "pytest", "-v", "--tb=short"]
+        cmd = [sys.executable, "-m", "pytest", "-v", "--tb=short"]
         if test_path:
             cmd.append(test_path)
 

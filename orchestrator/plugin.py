@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """Simple hook-based plugin system.
 
 Plugins can hook into key points in the orchestrator lifecycle:

@@ -2,9 +2,9 @@
 Three-panel HUD layout with thread-safe metric updates via signals.
 """
 
-from PyQt6.QtCore import Qt, pyqtSignal, QTimer
-from PyQt6.QtGui import QShortcut, QKeySequence
-from PyQt6.QtWidgets import (QHBoxLayout, QLabel, QMainWindow, QProgressBar,
+from PySide6.QtCore import Qt, Signal, QTimer
+from PySide6.QtGui import QShortcut, QKeySequence
+from PySide6.QtWidgets import (QHBoxLayout, QLabel, QMainWindow, QProgressBar,
                              QSplitter, QVBoxLayout, QWidget, QLineEdit, QPushButton)
 
 from .hud_canvas import HudCanvas
@@ -208,17 +208,17 @@ class MainWindow(QMainWindow):
     """Three-panel HUD window with thread-safe metric updates."""
 
     # Signal for thread-safe metric updates from SystemMonitor
-    metrics_signal = pyqtSignal(float, float, float, object, object)
-    audio_signal = pyqtSignal(int, bool)
-    chat_submitted = pyqtSignal(str)
-    closing = pyqtSignal()                     # emitted before Qt event loop shuts down
-    toggle_sleep_triggered = pyqtSignal()
-    toggle_mute_triggered = pyqtSignal()
-    toggle_tts_triggered = pyqtSignal()
-    interrupt_triggered = pyqtSignal()         # emitted on ESC key
-    settings_triggered = pyqtSignal()           # emitted when settings requested
-    reload_triggered = pyqtSignal()             # emitted when reload requested
-    visibility_changed = pyqtSignal(bool)       # emitted on show/hide (True=visible)
+    metrics_signal = Signal(float, float, float, object, object)
+    audio_signal = Signal(int, bool)
+    chat_submitted = Signal(str)
+    closing = Signal()                     # emitted before Qt event loop shuts down
+    toggle_sleep_triggered = Signal()
+    toggle_mute_triggered = Signal()
+    toggle_tts_triggered = Signal()
+    interrupt_triggered = Signal()         # emitted on ESC key
+    settings_triggered = Signal()           # emitted when settings requested
+    reload_triggered = Signal()             # emitted when reload requested
+    visibility_changed = Signal(bool)       # emitted on show/hide (True=visible)
 
     def __init__(self):
         super().__init__()
@@ -229,7 +229,7 @@ class MainWindow(QMainWindow):
         self._curr_spk_vol = 100
         self._curr_spk_muted = False
         self.placeholder_tasks: QLabel | None = None
-        self.setWindowTitle("Raphael")
+        self.setWindowTitle(str(getattr(config, "AGENT_NAME", "PAI") or "PAI"))
         self.setStyleSheet("background-color: #00060a;")
 
         # ── Central widget ──
@@ -642,7 +642,7 @@ class MainWindow(QMainWindow):
 
     def changeEvent(self, event):
         super().changeEvent(event)
-        from PyQt6.QtCore import QEvent
+        from PySide6.QtCore import QEvent
         if event.type() == QEvent.Type.WindowStateChange:
             self.visibility_changed.emit(not self.isMinimized() and self.isVisible())
 

@@ -52,11 +52,16 @@ STT_DEVICE_ID = 1
 STT_BACKEND = "sapi5"
 STT_PREFERRED_BACKENDS = ["sapi5"]
 
+AGENT_NAME = "Raphael"
 STT_WAKE_WORD_REQUIRED = True
 STT_WAKE_WORDS = [
     "hey raphael", "raphael", "hey rafael", "rafael", "hey raffael", "raffael",
     "hej raphael", "hej rafael", "hej raffael", "rafal", "refael", "era feo",
 ]
+_configured_agent_wake = str(AGENT_NAME or "").strip().lower()
+if _configured_agent_wake and _configured_agent_wake != "raphael":
+    if _configured_agent_wake not in STT_WAKE_WORDS:
+        STT_WAKE_WORDS.append(_configured_agent_wake)
 STT_MUTED = False
 STT_AUDIO_INPUT_AVAILABLE = True
 STT_LOG_IGNORED = True

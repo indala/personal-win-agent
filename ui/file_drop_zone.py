@@ -1,8 +1,8 @@
 import platform
 from pathlib import Path
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QRectF, QPointF
-from PyQt6.QtGui import QColor, QPainter, QPen, QBrush, QFont, QDragEnterEvent, QDropEvent, QPixmap, QPainterPath
-from PyQt6.QtWidgets import QWidget, QFileDialog, QVBoxLayout
+from PySide6.QtCore import Qt, QTimer, Signal, QRectF, QPointF
+from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QFont, QDragEnterEvent, QDropEvent, QPixmap, QPainterPath
+from PySide6.QtWidgets import QWidget, QFileDialog, QVBoxLayout
 
 _OS = platform.system()
 
@@ -47,7 +47,7 @@ def _fmt_size(size: int) -> str:
 
 
 class FileDropZone(QWidget):
-    file_selected = pyqtSignal(str)
+    file_selected = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)

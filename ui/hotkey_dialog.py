@@ -2,8 +2,10 @@
 HotkeyDialog — Visual keyboard shortcuts cheatsheet modal.
 """
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import (
+import config
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
     QLabel,
@@ -33,7 +35,8 @@ class HotkeyDialog(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Raphael — Keyboard Shortcuts & Gestures")
+        agent_name = str(getattr(config, "AGENT_NAME", "PAI") or "PAI")
+        self.setWindowTitle(f"{agent_name} — Keyboard Shortcuts & Gestures")
         self.resize(580, 420)
         self.setMinimumSize(480, 360)
 

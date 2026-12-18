@@ -14,14 +14,45 @@ Architecture inspired by Zero's internal/mcp/ pattern:
 import asyncio
 import logging
 import time
+import contextvars
 from contextlib import AsyncExitStack, suppress
 from typing import Any
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.types import CallToolResult, TextContent
+import mcp.client.stdio as sdk_stdio
+
+from orchestrator.win32_job import assign_process_to_job
 
 logger = logging.getLogger(__name__)
+
+
+_active_job_owner: contextvars.ContextVar[Any | None] = contextvars.ContextVar(
+    "_active_mcp_job_owner", default=None
+)
+
+
+# Wrap the MCP SDK process spawn so the spawned child is assigned to a
+# KILL_ON_JOB_CLOSE Job Object. This is private-SDK integration kept local to
+# the MCP client and does not change the public MCP transport API.
+_original_create_process = sdk_stdio._create_platform_compatible_process
+
+
+async def _create_job_bound_process(*args, **kwargs):
+    process = await _original_create_process(*args, **kwargs)
+    owner = _active_job_owner.get()
+    if owner is not None:
+        try:
+            pid = getattr(process, "pid", None)
+            if pid:
+                owner._child_job = assign_process_to_job(int(pid))
+        except Exception as exc:
+            logger.debug("Could not assign MCP process to Job Object: %s", exc)
+    return process
+
+
+sdk_stdio._create_platform_compatible_process = _create_job_bound_process
 
 
 class MCPServerConnection:
@@ -54,6 +85,8 @@ class MCPServerConnection:
         self._initialized = False
         self._last_ping = 0.0
         self._conn_lock = asyncio.Lock()
+        self._child_job = None
+        self.server_instructions = ""
 
     # ── Connection Management ────────────────────────────────────────
 
@@ -67,12 +100,19 @@ class MCPServerConnection:
             return True
         await self._cleanup_unlocked()
         try:
-            transport = await self._exit_stack.enter_async_context(stdio_client(self._params))
+            token = _active_job_owner.set(self)
+            try:
+                transport = await self._exit_stack.enter_async_context(stdio_client(self._params))
+            finally:
+                _active_job_owner.reset(token)
             self._stdio, self._write = transport
             self._session = await self._exit_stack.enter_async_context(
                 ClientSession(self._stdio, self._write)
             )
-            await self._session.initialize()
+            init_result = await self._session.initialize()
+            self.server_instructions = (
+                getattr(init_result, "instructions", None) or ""
+            ).strip()
             self._initialized = True
             self._last_ping = time.time()
             logger.info("MCP server '%s' initialized", self.name)
@@ -264,6 +304,11 @@ class MCPServerConnection:
         self._stdio = None
         self._write = None
         self._initialized = False
+        self.server_instructions = ""
+        job, self._child_job = self._child_job, None
+        if job is not None:
+            with suppress(Exception):
+                job.close()
 
     def __del__(self):
         if hasattr(self, "_exit_stack") and self._exit_stack:

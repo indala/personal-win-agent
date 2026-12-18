@@ -14,9 +14,11 @@ import html
 import logging
 from typing import Any
 
-from PyQt6.QtCore import QPoint, QRect, Qt, pyqtSignal
-from PyQt6.QtGui import QKeySequence, QShortcut
-from PyQt6.QtWidgets import (
+import config
+
+from PySide6.QtCore import QPoint, QRect, Qt, Signal
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import (
     QFileDialog,
     QFrame,
     QHBoxLayout,
@@ -148,11 +150,14 @@ _PLAYGROUND_HTML_TEMPLATE = """<!DOCTYPE html>
 class PlaygroundWindow(QWidget):
     """Standalone AI Interactive Studio Canvas Window."""
 
-    close_requested = pyqtSignal()
+    close_requested = Signal()
     _MIN_W, _MIN_H = 680, 520
 
-    def __init__(self, title: str = "Raphael Studio Canvas 🎨", parent=None):
+    def __init__(self, title: str | None = None, parent=None):
         super().__init__(parent)
+        if title is None:
+            agent_name = str(getattr(config, "AGENT_NAME", "PAI") or "PAI")
+            title = f"{agent_name} Studio Canvas 🎨"
         self.setWindowTitle(title)
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint

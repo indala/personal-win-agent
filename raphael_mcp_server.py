@@ -26,7 +26,7 @@ project_root = Path(__file__).resolve().parent
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
-# Prevent PyQt window popups/errors in headless MCP mode
+# Prevent PySide6 window popups/errors in headless MCP mode
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 # Setup logging to stderr only (stdout is reserved for JSON-RPC)

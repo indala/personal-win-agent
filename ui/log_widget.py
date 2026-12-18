@@ -8,9 +8,9 @@ import re
 import html
 from urllib.parse import quote, unquote
 from typing import Any
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QUrl
-from PyQt6.QtGui import QColor, QPixmap, QTextCharFormat, QTextCursor, QFont, QTextDocument
-from PyQt6.QtWidgets import QTextBrowser, QApplication
+from PySide6.QtCore import Qt, QTimer, Signal, QUrl
+from PySide6.QtGui import QColor, QPixmap, QTextCharFormat, QTextCursor, QFont, QTextDocument
+from PySide6.QtWidgets import QTextBrowser, QApplication
 
 # Try importing mistune for markdown AST parsing
 try:
@@ -360,9 +360,9 @@ def _parse_tokens_to_typing_items(tokens: list, tag: str, widget: QTextBrowser) 
 class LogWidget(QTextBrowser):
     """Activity log with typewriter-style markdown rendering and clickable actions."""
 
-    log_signal = pyqtSignal(str, str)  # tag, text
-    stream_signal = pyqtSignal(str, str)  # tag, token (for streaming)
-    command_clicked = pyqtSignal(str)   # text of clicked command
+    log_signal = Signal(str, str)  # tag, text
+    stream_signal = Signal(str, str)  # tag, token (for streaming)
+    command_clicked = Signal(str)   # text of clicked command
 
     def __init__(self, parent=None):
         super().__init__(parent)

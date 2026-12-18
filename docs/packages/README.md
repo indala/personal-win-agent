@@ -1,4 +1,4 @@
-# External & Third-Party Packages Reference (`raphael`)
+﻿# External & Third-Party Packages Reference (`raphael`)
 
 Agent reference index for every PyPI package, dev/build tool, and external CLI/system dependency used in `raphael`. Each `.md` file provides two-column reference tables (**Function Name / Variable** | **Attributes & Description**).
 
@@ -6,7 +6,7 @@ Agent reference index for every PyPI package, dev/build tool, and external CLI/s
 
 | Package | Version, Scope & Purpose |
 | :--- | :--- |
-| [`PyQt6`](./pyqt6.md) | `>=6.10.0` *(installed: `6.12.1`)* · 328 documented items<br>Cross-platform Qt6 GUI framework powering Raphael's HUD overlay, main window, settings dialog, music panel, and system tray. |
+| [`PySide6-Essentials`](./pyside6.md) | `>=6.10.0` *(installed: `6.12.1`)* · 328 documented items<br>Cross-platform Qt6 GUI framework powering Raphael's HUD overlay, main window, settings dialog, music panel, and system tray. |
 | [`mistune`](./mistune.md) | `>=3.3.0` *(installed: `3.4.0`)* · 14 documented items<br>Fast Markdown parser and HTML renderer for formatting assistant responses in the HUD. |
 | [`openai`](./openai.md) | `>=3.0.0` *(installed: `3.60.0`)* · 57 documented items<br>Official OpenAI Python SDK used for LLM chat completions, streaming, and OpenAI-compatible provider endpoints. |
 | [`httpx`](./httpx.md) | `>=0.28.0` *(installed: `0.29.0`)* · 70 documented items<br>Async/sync HTTP client (with HTTP/2 support via `[http2]`) for LLM API calls, web fetching, and endpoint health checks. |

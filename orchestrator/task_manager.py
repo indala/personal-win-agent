@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """
 Task Manager — lifecycle state machine for Raphael tasks.
 

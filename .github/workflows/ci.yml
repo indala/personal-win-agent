@@ -86,7 +86,7 @@ jobs:
           .\.smoke_venv\Scripts\python.exe -m pip install pytest numpy
           Push-Location $env:TEMP
           & "$env:GITHUB_WORKSPACE\.smoke_venv\Scripts\python.exe" -c "import raphael_core, _user_settings; from modules.native_core import is_rust_accelerated; assert is_rust_accelerated(), 'Expected Rust acceleration to be active'"
-          & "$env:GITHUB_WORKSPACE\.smoke_venv\Scripts\raphael.exe" --version
+          & "$env:GITHUB_WORKSPACE\.smoke_venv\Scripts\pai.exe" --version
           Pop-Location
           .\.smoke_venv\Scripts\python.exe -m pytest tests/test_native_core.py -q
 

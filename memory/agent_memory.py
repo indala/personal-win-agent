@@ -34,6 +34,7 @@ _CONSOLIDATION_THRESHOLD = 30  # auto-consolidate after this many NEW interactio
 _CONSOLIDATION_COOLDOWN_SECONDS = 600.0  # minimum 10 minutes between consolidation runs
 _consolidation_lock = threading.Lock()
 _last_consolidation_time: float = 0.0
+_io_lock = threading.RLock()
 _context_cache: dict[tuple[str, str, int], tuple[float, str]] = {}
 _CONTEXT_CACHE_TTL_SECONDS = 30.0
 _STOPWORDS = {
@@ -52,29 +53,31 @@ _STOPWORDS = {
 
 def _load() -> dict:
     """Load agent memory from disk. Returns empty dict on error."""
-    if not AGENT_MEMORY_PATH.exists():
-        return {}
-    try:
-        text = AGENT_MEMORY_PATH.read_text(encoding="utf-8").strip()
-        if not text:
+    with _io_lock:
+        if not AGENT_MEMORY_PATH.exists():
             return {}
-        return json.loads(text)  # type: ignore[no-any-return]
-    except Exception as e:
-        logger.warning("Could not parse agent memory JSON (%s) — initializing empty memory structure", e)
-        return {}
+        try:
+            text = AGENT_MEMORY_PATH.read_text(encoding="utf-8").strip()
+            if not text:
+                return {}
+            return json.loads(text)  # type: ignore[no-any-return]
+        except Exception as e:
+            logger.warning("Could not parse agent memory JSON (%s) — initializing empty memory structure", e)
+            return {}
 
 
 def _save(data: dict):
     """Atomically save agent memory to disk."""
-    global _context_cache
-    _context_cache = {}
-    AGENT_MEMORY_PATH.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = AGENT_MEMORY_PATH.with_suffix(".tmp")
-    tmp_path.write_text(
-        json.dumps(data, indent=2, ensure_ascii=False),
-        encoding="utf-8",
-    )
-    tmp_path.replace(AGENT_MEMORY_PATH)
+    with _io_lock:
+        global _context_cache
+        _context_cache = {}
+        AGENT_MEMORY_PATH.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = AGENT_MEMORY_PATH.with_suffix(".tmp")
+        tmp_path.write_text(
+            json.dumps(data, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        tmp_path.replace(AGENT_MEMORY_PATH)
 
 
 def _ensure_agent(memory: dict, agent_name: str) -> dict:
@@ -85,12 +88,17 @@ def _ensure_agent(memory: dict, agent_name: str) -> dict:
             "corrections": [],
             "rules": [],
             "last_consolidated_count": 0,
+            "total_interactions": 0,
         }
     ns = memory[agent_name]
     ns.setdefault("interactions", [])
     ns.setdefault("corrections", [])
     ns.setdefault("rules", [])
     ns.setdefault("last_consolidated_count", 0)
+    ns.setdefault(
+        "total_interactions",
+        len(ns.get("interactions", [])),
+    )
     return ns  # type: ignore[no-any-return]
 
 
@@ -257,8 +265,12 @@ def maybe_consolidate():
             needs_consolidation = False
             for agent_name, agent_data in memory.items():
                 interactions = agent_data.get("interactions", [])
-                last_count = agent_data.get("last_consolidated_count", 0)
-                if len(interactions) - last_count >= _CONSOLIDATION_THRESHOLD:
+                total = int(agent_data.get("total_interactions", len(interactions)))
+                last_count = int(agent_data.get("last_consolidated_count", 0))
+                if last_count > total:
+                    agent_data["last_consolidated_count"] = total
+                    last_count = total
+                if total - last_count >= _CONSOLIDATION_THRESHOLD:
                     needs_consolidation = True
                     break
             if needs_consolidation:
@@ -280,22 +292,27 @@ def record_interaction(
     outcome: str = "completed",
 ):
     """Log an agent interaction for pattern learning."""
-    memory = _load()
-    agent_data = _ensure_agent(memory, agent_name)
-    interactions = agent_data["interactions"]
+    with _io_lock:
+        memory = _load()
+        agent_data = _ensure_agent(memory, agent_name)
+        interactions = agent_data["interactions"]
 
-    interactions.append({
-        "query": query[:200],
-        "tools_used": tools_used,
-        "outcome": outcome,
-        "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M"),
-    })
+        interactions.append({
+            "query": query[:200],
+            "tools_used": tools_used,
+            "outcome": outcome,
+            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        })
 
-    # Ring buffer — keep most recent
-    if len(interactions) > _MAX_INTERACTIONS:
-        interactions[:] = interactions[-_MAX_INTERACTIONS:]
+        agent_data["total_interactions"] = int(
+            agent_data.get("total_interactions", len(interactions) - 1)
+        ) + 1
 
-    _save(memory)
+        # Ring buffer — keep most recent
+        if len(interactions) > _MAX_INTERACTIONS:
+            interactions[:] = interactions[-_MAX_INTERACTIONS:]
+
+        _save(memory)
     logger.debug("Recorded interaction for '%s': %s", agent_name, outcome)
 
     # Auto-consolidate if interaction count is high enough
@@ -332,26 +349,27 @@ def process_correction(agent_name: str, original_query: str, correction_text: st
         if rule_data is None:
             return
 
-        memory = _load()
-        agent_data = _ensure_agent(memory, agent_name)
+        with _io_lock:
+            memory = _load()
+            agent_data = _ensure_agent(memory, agent_name)
 
-        # Append the correction
-        agent_data["corrections"].append({
-            "query": original_query[:200],
-            "correction": correction_text[:500],
-            "rule": rule_data.get("rule", ""),
-            "condition": rule_data.get("condition", ""),
-            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M"),
-        })
+            # Append the correction
+            agent_data["corrections"].append({
+                "query": original_query[:200],
+                "correction": correction_text[:500],
+                "rule": rule_data.get("rule", ""),
+                "condition": rule_data.get("condition", ""),
+                "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M"),
+            })
 
-        # Add the extracted rule
-        agent_data["rules"].append({
-            "rule": rule_data.get("rule", ""),
-            "condition": rule_data.get("condition", ""),
-            "source": "correction",
-        })
+            # Add the extracted rule
+            agent_data["rules"].append({
+                "rule": rule_data.get("rule", ""),
+                "condition": rule_data.get("condition", ""),
+                "source": "correction",
+            })
 
-        _save(memory)
+            _save(memory)
         logger.info(
             "Agent '%s' learned rule from correction: %s",
             agent_name, rule_data.get("rule", ""),
@@ -402,66 +420,66 @@ def consolidate():
     """
     Background consolidation: review interactions, merge duplicate rules,
     prune outdated corrections, detect emerging patterns.
-
-    Called periodically during idle time or after significant interaction counts.
     """
     global _last_consolidation_time
-    _last_consolidation_time = _time.monotonic()
+    with _io_lock:
+        _last_consolidation_time = _time.monotonic()
 
-    memory = _load()
-    if not memory:
-        return
+        memory = _load()
+        if not memory:
+            return
 
-    for agent_name, agent_data in memory.items():
-        rules = agent_data.get("rules", [])
-        corrections = agent_data.get("corrections", [])
-        interactions = agent_data.get("interactions", [])
+        for agent_name, agent_data in memory.items():
+            rules = agent_data.get("rules", [])
+            corrections = agent_data.get("corrections", [])
+            interactions = agent_data.get("interactions", [])
 
-        # Record interaction count and timestamp at consolidation point
-        agent_data["last_consolidated_count"] = len(interactions)
-        agent_data["last_consolidated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+            total_interactions = int(
+                agent_data.get("total_interactions", len(interactions))
+            )
+            agent_data["total_interactions"] = total_interactions
+            agent_data["last_consolidated_count"] = total_interactions
+            agent_data["last_consolidated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
 
-        # Skip agents with little data
-        if len(rules) < 3 and len(corrections) < 3:
-            continue
+            if len(rules) < 3 and len(corrections) < 3:
+                continue
 
-        prompt = (
-            f"You are the consolidation engine for the '{agent_name}' agent.\n\n"
-            f"Current behavioral rules:\n{json.dumps(rules, indent=2)}\n\n"
-            f"Correction history:\n{json.dumps(corrections, indent=2)}\n\n"
-            f"Recent interactions:\n{json.dumps(interactions[-20:], indent=2)}\n\n"
-            "Review and consolidate:\n"
-            "1. Merge duplicate or overlapping rules\n"
-            "2. Remove rules contradicted by newer corrections\n"
-            "3. Identify any emerging patterns from interactions\n"
-            "4. Keep rules concise and actionable\n\n"
-            "Output a JSON array of consolidated rule objects. "
-            'Each object must have: "rule", "condition", "source".\n'
-            "Example: [{\"rule\": \"...\", \"condition\": \"...\", \"source\": \"correction\"}]\n"
-            "If no rules remain, output: []\n"
-            "Output ONLY the JSON array."
-        )
+            prompt = (
+                f"You are the consolidation engine for the '{agent_name}' agent.\n\n"
+                f"Current behavioral rules:\n{json.dumps(rules, indent=2)}\n\n"
+                f"Correction history:\n{json.dumps(corrections, indent=2)}\n\n"
+                f"Recent interactions:\n{json.dumps(interactions[-20:], indent=2)}\n\n"
+                "Review and consolidate:\n"
+                "1. Merge duplicate or overlapping rules\n"
+                "2. Remove rules contradicted by newer corrections\n"
+                "3. Identify any emerging patterns from interactions\n"
+                "4. Keep rules concise and actionable\n\n"
+                "Output a JSON array of consolidated rule objects. "
+                'Each object must have: "rule", "condition", "source".\n'
+                "Example: [{\"rule\": \"...\", \"condition\": \"...\", \"source\": \"correction\"}]\n"
+                "If no rules remain, output: []\n"
+                "Output ONLY the JSON array."
+            )
 
-        result = _call_llm(prompt, reason="consolidate")
-        if not result:
-            continue
+            result = _call_llm(prompt, reason="consolidate")
+            if not result:
+                continue
 
-        try:
-            text = _extract_json(result)
-            # Find JSON array in the output
-            start = text.index("[")
-            end = text.rindex("]") + 1
-            consolidated = json.loads(text[start:end])
-            if isinstance(consolidated, list):
-                agent_data["rules"] = consolidated
-                logger.info(
-                    "Consolidated '%s' rules → %d rules",
-                    agent_name, len(consolidated),
-                )
-        except (ValueError, json.JSONDecodeError) as e:
-            logger.debug("Consolidation parse failed for '%s': %s", agent_name, e)
+            try:
+                text = _extract_json(result)
+                start = text.index("[")
+                end = text.rindex("]") + 1
+                consolidated = json.loads(text[start:end])
+                if isinstance(consolidated, list):
+                    agent_data["rules"] = consolidated
+                    logger.info(
+                        "Consolidated '%s' rules → %d rules",
+                        agent_name, len(consolidated),
+                    )
+            except (ValueError, json.JSONDecodeError) as e:
+                logger.debug("Consolidation parse failed for '%s': %s", agent_name, e)
 
-    _save(memory)
+        _save(memory)
 
 
 def get_interaction_summary(agent_name: str) -> str:

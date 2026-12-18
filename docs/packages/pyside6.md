@@ -1,4 +1,4 @@
-# `PyQt6` (>=6.10.0)
+﻿# `PySide6-Essentials` (>=6.10.0)
 
 > Cross-platform Qt6 GUI framework powering Raphael's HUD overlay, main window, settings dialog, music panel, and system tray.
 
@@ -16,55 +16,55 @@
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `PyQt6.QtCore.QEasingCurve` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/splash_screen.py`, `ui/status_ticker.py` |
-| `PyQt6.QtCore.QEasingCurve.Type` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/splash_screen.py`, `ui/status_ticker.py` |
-| `PyQt6.QtCore.QEvent` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/main_window.py` |
-| `PyQt6.QtCore.QEvent.Type` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/main_window.py` |
-| `PyQt6.QtCore.QObject` | `symbol` · Used directly in `raphael`.<br>**Used in:** `controller/raphael_controller.py` |
-| `PyQt6.QtCore.QParallelAnimationGroup` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/status_ticker.py` |
-| `PyQt6.QtCore.QParallelAnimationGroup.State` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/status_ticker.py` |
-| `PyQt6.QtCore.QPoint` | `symbol` · Used directly in `raphael`.<br>**Used in:** `controller/raphael_controller.py`, `tests/test_window_manager.py`, `ui/floating_icon.py`, `ui/playground_window.py` *(+2 more)* |
-| `PyQt6.QtCore.QPointF` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/file_drop_zone.py`, `ui/hud_canvas.py` |
-| `PyQt6.QtCore.QPropertyAnimation` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/splash_screen.py`, `ui/status_ticker.py` |
-| `PyQt6.QtCore.QRect` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/playground_window.py`, `ui/settings_dialog.py`, `ui/window_manager.py` |
-| `PyQt6.QtCore.QRectF` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/file_drop_zone.py`, `ui/hud_canvas.py` |
-| `PyQt6.QtCore.QSize` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/settings_dialog.py` |
-| `PyQt6.QtCore.QThread` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/settings_dialog.py`, `ui/spotify_music_window.py` |
-| `PyQt6.QtCore.QTimer` | `symbol` · Used directly in `raphael`.<br>**Used in:** `controller/raphael_controller.py`, `main.py`, `orchestrator/tools/native/playground_tools.py`, `orchestrator/updater.py` *(+7 more)* |
-| `PyQt6.QtCore.QTimer.singleShot` | `symbol` · Used directly in `raphael`.<br>**Used in:** `controller/raphael_controller.py`, `main.py`, `orchestrator/tools/native/playground_tools.py`, `orchestrator/updater.py` |
-| `PyQt6.QtCore.QUrl` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/log_widget.py` |
-| `PyQt6.QtCore.QUrl.fromLocalFile` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/log_widget.py` |
-| `PyQt6.QtCore.Qt` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/confirmation_dialog.py`, `ui/file_drop_zone.py`, `ui/floating_icon.py`, `ui/hotkey_dialog.py` *(+11 more)* |
-| `PyQt6.QtCore.Qt.AlignmentFlag` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/file_drop_zone.py`, `ui/hotkey_dialog.py`, `ui/hud_canvas.py`, `ui/main_window.py` *(+5 more)* |
-| `PyQt6.QtCore.Qt.AspectRatioMode` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/file_drop_zone.py`, `ui/floating_icon.py`, `ui/splash_screen.py` |
-| `PyQt6.QtCore.Qt.BrushStyle` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/file_drop_zone.py` |
-| `PyQt6.QtCore.Qt.CaseSensitivity` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/settings_dialog.py` |
-| `PyQt6.QtCore.Qt.CursorShape` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/file_drop_zone.py`, `ui/floating_icon.py`, `ui/hotkey_dialog.py`, `ui/main_window.py` *(+5 more)* |
-| `PyQt6.QtCore.Qt.Edge` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/playground_window.py`, `ui/window_manager.py` |
-| `PyQt6.QtCore.Qt.GlobalColor` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/floating_icon.py`, `ui/hotkey_dialog.py`, `ui/tray_icon.py` |
-| `PyQt6.QtCore.Qt.ItemDataRole` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/settings_dialog.py` |
-| `PyQt6.QtCore.Qt.Key` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/floating_icon.py`, `ui/log_widget.py`, `ui/main_window.py` |
-| `PyQt6.QtCore.Qt.KeyboardModifier` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/floating_icon.py`, `ui/main_window.py` |
-| `PyQt6.QtCore.Qt.MatchFlag` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/settings_dialog.py` |
-| `PyQt6.QtCore.Qt.MouseButton` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/file_drop_zone.py`, `ui/floating_icon.py`, `ui/hud_canvas.py`, `ui/log_widget.py` *(+2 more)* |
-| `PyQt6.QtCore.Qt.Orientation` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/main_window.py`, `ui/music_panel.py`, `ui/settings_dialog.py`, `ui/spotify_music_window.py` |
-| `PyQt6.QtCore.Qt.PenCapStyle` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/floating_icon.py`, `ui/hud_canvas.py` |
-| `PyQt6.QtCore.Qt.PenStyle` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/file_drop_zone.py`, `ui/floating_icon.py`, `ui/hud_canvas.py`, `ui/spotify_music_window.py` *(+1 more)* |
-| `PyQt6.QtCore.Qt.ScrollBarPolicy` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/floating_icon.py`, `ui/log_widget.py` |
-| `PyQt6.QtCore.Qt.ShortcutContext` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/main_window.py` |
-| `PyQt6.QtCore.Qt.TextFlag` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/hud_canvas.py` |
-| `PyQt6.QtCore.Qt.TextInteractionFlag` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/confirmation_dialog.py`, `ui/log_widget.py` |
-| `PyQt6.QtCore.Qt.TransformationMode` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/file_drop_zone.py`, `ui/floating_icon.py`, `ui/log_widget.py`, `ui/splash_screen.py` |
-| `PyQt6.QtCore.Qt.WidgetAttribute` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/floating_icon.py`, `ui/playground_window.py`, `ui/splash_screen.py`, `ui/window_manager.py` |
+| `PySide6.QtCore.QEasingCurve` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/splash_screen.py`, `ui/status_ticker.py` |
+| `PySide6.QtCore.QEasingCurve.Type` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/splash_screen.py`, `ui/status_ticker.py` |
+| `PySide6.QtCore.QEvent` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/main_window.py` |
+| `PySide6.QtCore.QEvent.Type` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/main_window.py` |
+| `PySide6.QtCore.QObject` | `symbol` · Used directly in `raphael`.<br>**Used in:** `controller/raphael_controller.py` |
+| `PySide6.QtCore.QParallelAnimationGroup` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/status_ticker.py` |
+| `PySide6.QtCore.QParallelAnimationGroup.State` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/status_ticker.py` |
+| `PySide6.QtCore.QPoint` | `symbol` · Used directly in `raphael`.<br>**Used in:** `controller/raphael_controller.py`, `tests/test_window_manager.py`, `ui/floating_icon.py`, `ui/playground_window.py` *(+2 more)* |
+| `PySide6.QtCore.QPointF` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/file_drop_zone.py`, `ui/hud_canvas.py` |
+| `PySide6.QtCore.QPropertyAnimation` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/splash_screen.py`, `ui/status_ticker.py` |
+| `PySide6.QtCore.QRect` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/playground_window.py`, `ui/settings_dialog.py`, `ui/window_manager.py` |
+| `PySide6.QtCore.QRectF` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/file_drop_zone.py`, `ui/hud_canvas.py` |
+| `PySide6.QtCore.QSize` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/settings_dialog.py` |
+| `PySide6.QtCore.QThread` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/settings_dialog.py`, `ui/spotify_music_window.py` |
+| `PySide6.QtCore.QTimer` | `symbol` · Used directly in `raphael`.<br>**Used in:** `controller/raphael_controller.py`, `main.py`, `orchestrator/tools/native/playground_tools.py`, `orchestrator/updater.py` *(+7 more)* |
+| `PySide6.QtCore.QTimer.singleShot` | `symbol` · Used directly in `raphael`.<br>**Used in:** `controller/raphael_controller.py`, `main.py`, `orchestrator/tools/native/playground_tools.py`, `orchestrator/updater.py` |
+| `PySide6.QtCore.QUrl` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/log_widget.py` |
+| `PySide6.QtCore.QUrl.fromLocalFile` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/log_widget.py` |
+| `PySide6.QtCore.Qt` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/confirmation_dialog.py`, `ui/file_drop_zone.py`, `ui/floating_icon.py`, `ui/hotkey_dialog.py` *(+11 more)* |
+| `PySide6.QtCore.Qt.AlignmentFlag` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/file_drop_zone.py`, `ui/hotkey_dialog.py`, `ui/hud_canvas.py`, `ui/main_window.py` *(+5 more)* |
+| `PySide6.QtCore.Qt.AspectRatioMode` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/file_drop_zone.py`, `ui/floating_icon.py`, `ui/splash_screen.py` |
+| `PySide6.QtCore.Qt.BrushStyle` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/file_drop_zone.py` |
+| `PySide6.QtCore.Qt.CaseSensitivity` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/settings_dialog.py` |
+| `PySide6.QtCore.Qt.CursorShape` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/file_drop_zone.py`, `ui/floating_icon.py`, `ui/hotkey_dialog.py`, `ui/main_window.py` *(+5 more)* |
+| `PySide6.QtCore.Qt.Edge` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/playground_window.py`, `ui/window_manager.py` |
+| `PySide6.QtCore.Qt.GlobalColor` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/floating_icon.py`, `ui/hotkey_dialog.py`, `ui/tray_icon.py` |
+| `PySide6.QtCore.Qt.ItemDataRole` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/settings_dialog.py` |
+| `PySide6.QtCore.Qt.Key` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/floating_icon.py`, `ui/log_widget.py`, `ui/main_window.py` |
+| `PySide6.QtCore.Qt.KeyboardModifier` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/floating_icon.py`, `ui/main_window.py` |
+| `PySide6.QtCore.Qt.MatchFlag` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/settings_dialog.py` |
+| `PySide6.QtCore.Qt.MouseButton` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/file_drop_zone.py`, `ui/floating_icon.py`, `ui/hud_canvas.py`, `ui/log_widget.py` *(+2 more)* |
+| `PySide6.QtCore.Qt.Orientation` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/main_window.py`, `ui/music_panel.py`, `ui/settings_dialog.py`, `ui/spotify_music_window.py` |
+| `PySide6.QtCore.Qt.PenCapStyle` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/floating_icon.py`, `ui/hud_canvas.py` |
+| `PySide6.QtCore.Qt.PenStyle` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/file_drop_zone.py`, `ui/floating_icon.py`, `ui/hud_canvas.py`, `ui/spotify_music_window.py` *(+1 more)* |
+| `PySide6.QtCore.Qt.ScrollBarPolicy` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/floating_icon.py`, `ui/log_widget.py` |
+| `PySide6.QtCore.Qt.ShortcutContext` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/main_window.py` |
+| `PySide6.QtCore.Qt.TextFlag` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/hud_canvas.py` |
+| `PySide6.QtCore.Qt.TextInteractionFlag` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/confirmation_dialog.py`, `ui/log_widget.py` |
+| `PySide6.QtCore.Qt.TransformationMode` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/file_drop_zone.py`, `ui/floating_icon.py`, `ui/log_widget.py`, `ui/splash_screen.py` |
+| `PySide6.QtCore.Qt.WidgetAttribute` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/floating_icon.py`, `ui/playground_window.py`, `ui/splash_screen.py`, `ui/window_manager.py` |
 
 ## Public Functions, Classes & Variables
 
-### `PyQt6.QtCore`
+### `PySide6.QtCore`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `PYQT_VERSION` | `variable` · Type: `int` · Value: `396289` |
-| `PYQT_VERSION_STR` | `variable` · Type: `str` · Value: `'6.12.1'` |
+| `PYSIDE_VERSION` | `variable` · Type: `int` · Value: `396289` |
+| `PYSIDE_VERSION_STR` | `variable` · Type: `str` · Value: `'6.12.1'` |
 | **`class QAbstractAnimation`** | `class` · Init: `(...)` · Attrs: `DeletionPolicy`, `Direction`, `State`, `blockSignals`, `childEvent`, `children`, `connectNotify`, `currentLoop`, `currentLoopChanged`, `currentLoopTime` · Methods: `DeletionPolicy(*values)`, `Direction(*values)`, `State(*values)`, `blockSignals(...)`, `childEvent(...)`, `children(...)`<br>QAbstractAnimation(parent: QObject \| None = None) |
 | **`class QAbstractEventDispatcher`** | `class` · Init: `(...)` · Attrs: `TimerInfo`, `aboutToBlock`, `awake`, `blockSignals`, `childEvent`, `children`, `closingDown`, `connectNotify`, `customEvent`, `deleteLater` · Methods: `TimerInfo(...)`, `aboutToBlock(...)`, `awake(...)`, `blockSignals(...)`, `childEvent(...)`, `children(...)`<br>QObject(parent: Self = None) |
 | **`class QAbstractItemModel`** | `class` · Init: `(...)` · Attrs: `CheckIndexOption`, `LayoutChangeHint`, `beginInsertColumns`, `beginInsertRows`, `beginMoveColumns`, `beginMoveRows`, `beginRemoveColumns`, `beginRemoveRows`, `beginResetModel`, `blockSignals` · Methods: `CheckIndexOption(*values)`, `LayoutChangeHint(*values)`, `beginInsertColumns(...)`, `beginInsertRows(...)`, `beginMoveColumns(...)`, `beginMoveRows(...)`<br>QAbstractItemModel(parent: QObject \| None = None) |
@@ -154,7 +154,7 @@
 | **`class QModelRoleDataSpan`** | `class` · Init: `(...)` · Attrs: `begin`, `data`, `dataForRole`, `end`, `length`, `size` · Methods: `begin(...)`, `data(...)`, `dataForRole(...)`, `end(...)`, `length(...)`, `size(...)`<br>QModelRoleDataSpan() QModelRoleDataSpan(modelRoleData: QModelRoleData, /) QModelRoleDataSpan(modelRoleData: Iterable[QModelRoleData], /) QModelRoleDataSpan(a0: Self, /) |
 | **`class QMutex`** | `class` · Init: `(...)` · Attrs: `lock`, `tryLock`, `unlock` · Methods: `lock(...)`, `tryLock(...)`, `unlock(...)`<br>QMutex() |
 
-### `PyQt6.QtGui`
+### `PySide6.QtGui`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
@@ -249,7 +249,7 @@
 | **`class QPainterStateGuard`** | `class` · Init: `(...)` · Attrs: `InitialState`, `restore`, `save`, `swap` · Methods: `InitialState(*values)`, `restore(...)`, `save(...)`, `swap(...)`<br>QPainterStateGuard(painter: QPainter \| None, /, state: QPainterStateGuard.InitialState = QPainterStateGuard.InitialState.Save) |
 | **`class QPalette`** | `class` · Init: `(...)` · Attrs: `ColorGroup`, `ColorRole`, `accent`, `alternateBase`, `base`, `brightText`, `brush`, `button`, `buttonText`, `cacheKey` · Methods: `ColorGroup(*values)`, `ColorRole(*values)`, `accent(...)`, `alternateBase(...)`, `base(...)`, `brightText(...)`<br>QPalette() QPalette(button: QColor \| Qt.GlobalColor \| int, /) QPalette(button: Qt.GlobalColor, /) QPalette(button: QColor \| Qt.GlobalColor \| int, background: QColor \| Qt.GlobalColor \| int, /) QPalette(foreground: QBrush \| QColor \... |
 
-### `PyQt6.QtNetwork`
+### `PySide6.QtNetwork`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
@@ -312,7 +312,7 @@
 | **`class QTcpSocket`** | `class` · Init: `(...)` · Attrs: `BindFlag`, `NetworkLayerProtocol`, `OpenModeFlag`, `PauseMode`, `SocketError`, `SocketOption`, `SocketState`, `SocketType`, `abort`, `aboutToClose` · Methods: `BindFlag(*values)`, `NetworkLayerProtocol(*values)`, `OpenModeFlag(*values)`, `PauseMode(*values)`, `SocketError(*values)`, `SocketOption(*values)`<br>QTcpSocket(parent: QObject \| None = None) |
 | **`class QUdpSocket`** | `class` · Init: `(...)` · Attrs: `BindFlag`, `NetworkLayerProtocol`, `OpenModeFlag`, `PauseMode`, `SocketError`, `SocketOption`, `SocketState`, `SocketType`, `abort`, `aboutToClose` · Methods: `BindFlag(*values)`, `NetworkLayerProtocol(*values)`, `OpenModeFlag(*values)`, `PauseMode(*values)`, `SocketError(*values)`, `SocketOption(*values)`<br>QUdpSocket(parent: QObject \| None = None) |
 
-### `PyQt6.QtWidgets`
+### `PySide6.QtWidgets`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |

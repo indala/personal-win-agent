@@ -13,6 +13,7 @@ Assembles system prompts from structured sections:
 """
 
 import logging
+import config
 
 logger = logging.getLogger(__name__)
 
@@ -79,26 +80,81 @@ class SystemPromptBuilder:
                 "power_reboot",
             ),
         ),
+        (
+            "Web and weather",
+            (
+                "web_search",
+                "web_fetch",
+                "web_fetch_multi",
+                "get_weather",
+                "browser_control",
+            ),
+        ),
+        (
+            "Memory and goals",
+            (
+                "list_memories",
+                "save_memory",
+                "recall_memory",
+                "learn_from_feedback",
+                "flush_memory",
+                "delete_memory_entry",
+                "create_goal",
+                "list_goals",
+                "update_goal",
+                "archive_goal",
+            ),
+        ),
+        (
+            "Visuals and media",
+            (
+                "generate_chart",
+                "render_playground_chart",
+                "render_playground_diagram",
+                "render_playground_html",
+                "clear_playground",
+                "play_song",
+                "play_playlist",
+                "stream_song",
+                "stream_playlist",
+                "pause_music",
+                "resume_music",
+                "stop_music",
+                "next_song",
+                "previous_song",
+            ),
+        ),
     )
 
     @staticmethod
     def build(
         date_str: str,
         time_str: str,
-        spk_ok: bool,
-        tts_ok: bool,
-        mic_ok: bool,
+        spk_ok: bool = False,
+        tts_ok: bool = False,
+        mic_ok: bool = True,
         memory_context: str = "",
         raphael_context: str = "",
         screenshot_dir: str = "outputs",
         proactive_instruction: str | None = None,
         task_context: str | None = None,
         input_mode: str = "text",
+        mws_instructions: str = "",
     ) -> str:
         """Assemble the complete system prompt from modular sections."""
+        mws_active = bool(mws_instructions.strip())
+        if not mws_active:
+            try:
+                from orchestrator.tools import get_tool_map
+                mws_active = any(
+                    name.startswith("mcp_mws_")
+                    for name in get_tool_map()
+                )
+            except Exception:
+                mws_active = False
+
         sections = [
             SystemPromptBuilder._build_identity_section(date_str, time_str),
-            SystemPromptBuilder._build_input_modality_section(input_mode),
             SystemPromptBuilder._build_context_section(
                 spk_ok=spk_ok,
                 tts_ok=tts_ok,
@@ -107,10 +163,14 @@ class SystemPromptBuilder:
                 raphael_context=raphael_context,
             ),
             SystemPromptBuilder._build_reasoning_section(),
-            SystemPromptBuilder._build_tool_policies_section(),
+            SystemPromptBuilder._build_tool_policies_section(
+                mws_instructions=mws_instructions if mws_active else ""
+            ),
+            SystemPromptBuilder._build_mws_section(
+                mws_instructions if mws_active else ""
+            ),
             SystemPromptBuilder._build_security_section(),
             SystemPromptBuilder._build_failure_section(),
-            SystemPromptBuilder._build_delegation_section(),
             SystemPromptBuilder._build_output_and_knowledge_section(screenshot_dir),
         ]
 
@@ -123,27 +183,11 @@ class SystemPromptBuilder:
         return "\n\n".join(sec for sec in sections if sec.strip())
 
     @staticmethod
-    def _build_input_modality_section(input_mode: str = "text") -> str:
-        if input_mode == "voice":
-            return (
-                "=== USER INPUT MODALITY: VOICE (STT) ===\n"
-                "• The user provided this prompt via speech / microphone (STT).\n"
-                "• The user is LISTENING and interacting hands-free (may not be looking at the screen).\n"
-                "• Provide a clear, natural, conversational response suitable for text-to-speech."
-            )
-        else:
-            return (
-                "=== USER INPUT MODALITY: TEXT (CHAT) ===\n"
-                "• The user typed this prompt via chat UI.\n"
-                "• The user is READING the screen visually.\n"
-                "• Provide a complete formatted text response. Spoken TTS will be concise (summaries/subheadings only)."
-            )
-
-    @staticmethod
     def _build_identity_section(date_str: str, time_str: str) -> str:
+        agent_name = str(getattr(config, "AGENT_NAME", "Raphael") or "Raphael").strip()
         return (
             "=== IDENTITY & TIME ===\n"
-            "You are Raphael, an advanced AI desktop assistant on Windows. "
+            f"You are {agent_name}, an advanced AI desktop assistant on Windows. "
             "You are helpful, precise, proactive, and respond concisely.\n"
             f"Current Date: {date_str}\n"
             f"Current Time: {time_str}"
@@ -151,29 +195,12 @@ class SystemPromptBuilder:
 
     @staticmethod
     def _build_context_section(
-        spk_ok: bool,
-        tts_ok: bool,
-        mic_ok: bool,
-        memory_context: str,
-        raphael_context: str,
+        spk_ok: bool = False,
+        tts_ok: bool = False,
+        mic_ok: bool = True,
+        memory_context: str = "",
+        raphael_context: str = "",
     ) -> str:
-        audio_desc = (
-            f"- Speaker (Audio Output): {'AVAILABLE' if spk_ok else 'UNAVAILABLE (No physical speaker device)'}\n"
-            f"- TTS Engine: {'ENABLED' if tts_ok else 'DISABLED'}\n"
-            f"- Microphone (Audio Input): {'AVAILABLE' if mic_ok else 'UNAVAILABLE'}\n"
-        )
-        if not spk_ok or not tts_ok:
-            audio_desc += (
-                "NOTE: Audio output / speaker is currently UNAVAILABLE or DISABLED. "
-                "Provide all responses directly in text."
-            )
-        else:
-            audio_desc += (
-                "Spoken output is handled automatically by the built-in TTS system when enabled."
-            )
-
-        content = f"=== SYSTEM HARDWARE STATE ===\n{audio_desc}"
-
         combined_memory = ""
         if memory_context:
             combined_memory += memory_context.strip() + "\n"
@@ -181,9 +208,8 @@ class SystemPromptBuilder:
             combined_memory += raphael_context.strip() + "\n"
 
         if combined_memory.strip():
-            content += f"\n\n=== USER & EVOLUTION CONTEXT ===\n{combined_memory.strip()}"
-
-        return content
+            return f"=== USER & EVOLUTION CONTEXT ===\n{combined_memory.strip()}"
+        return ""
 
     @staticmethod
     def _build_reasoning_section() -> str:
@@ -194,22 +220,50 @@ class SystemPromptBuilder:
         )
 
     @staticmethod
-    def _build_tool_policies_section() -> str:
-        return (
-            "=== TOOL POLICIES ===\n" + SystemPromptBuilder._build_tool_guide() + "\n"
-            "GENERAL CAPABILITIES: Use MWS for code, files, web research, databases, documents, "
-            "spreadsheets, Git, terminal, and other non-desktop work. Discover a suitable capability "
-            "with the gateway's search or server-discovery functions, inspect its schema, then invoke "
-            "the relevant server tool. Do not substitute Raphael-local tools for MWS. If MWS "
-            "is unavailable, state that it must be installed/enabled in Settings; do not claim the "
-            "requested operation was completed. For tool-inventory questions, answer from the tool "
-            "schemas already supplied in this request and do not call mcp_mws_list_servers or refresh "
-            "the MWS catalog just to list tools. Preserve and answer every other part of a compound "
-            "user request.\n\n"
-            "WINDOWS: Always desktop_snapshot_v2 or ui_enum_windows before acting on windows. "
+    def _build_tool_policies_section(mws_instructions: str = "") -> str:
+        mws_active = bool(mws_instructions.strip())
+        if not mws_active:
+            try:
+                from orchestrator.tools import get_tool_map
+                mws_active = any(
+                    name.startswith("mcp_mws_")
+                    for name in get_tool_map()
+                )
+            except Exception:
+                mws_active = False
+
+        content = (
+            "=== TOOL POLICIES ===\n"
+            + SystemPromptBuilder._build_tool_guide()
+            + "\n"
+            "For tool-inventory questions, answer from the tool schemas already supplied in this request"
+            " and never claim unregistered tools are available.\n"
+        )
+        if mws_active:
+            content += (
+                "TOOL PRIORITY: Always prefer Raphael's built-in local tools first "
+                "(desktop/UI, web_search, web_fetch, get_weather, memory, goals, etc.). "
+                "MWS MCP is an optional extra capability for tasks not covered by built-in tools.\n"
+                "For tool-inventory questions, answer from the tool schemas already supplied in this "
+                "request without calling MWS server-listing tools or refreshing the MWS catalog.\n"
+            )
+
+        content += (
+            "\nWINDOWS: Always desktop_snapshot_v2 or ui_enum_windows before acting on windows. "
             "Never close PROTECTED windows (Raphael's own process). "
             "Use ui_close_window (WM_CLOSE), not Alt+F4/kill.\n\n"
             "If user asks NOT to use a tool, respect it and use alternatives."
+        )
+        return content
+
+    @staticmethod
+    def _build_mws_section(mws_instructions: str = "") -> str:
+        instructions = mws_instructions.strip()
+        if not instructions:
+            return ""
+        return (
+            "=== MWS MCP INSTRUCTIONS (OPTIONAL EXTRA CAPABILITIES) ===\n"
+            + instructions
         )
 
     @staticmethod
@@ -231,10 +285,19 @@ class SystemPromptBuilder:
 
         # Try to get from cache
         cached = cache.get("tool_guide", "guide_text")
-        if cached is not None:
-            return cached
-
         registered = get_tool_map()
+        mws_active = any(
+            name.startswith("mcp_mws_")
+            for name in registered
+        )
+        if cached is not None:
+            if mws_active:
+                return cached
+            return "\n".join(
+                line
+                for line in cached.splitlines()
+                if "MWS" not in line and "mcp_mws" not in line
+            ) + ("\n" if cached else "")
         lines = []
         for label, names in SystemPromptBuilder._TOOL_GUIDE:
             existing = [n for n in names if n in registered]
@@ -286,19 +349,5 @@ class SystemPromptBuilder:
         )
 
     @staticmethod
-    def _build_delegation_section() -> str:
-        return (
-            "=== CAPABILITY ROUTING ===\n"
-            "Raphael owns Windows desktop interaction. Route every other tool-backed capability "
-            "through MWS discovery and its child-server tools. For long or multi-step MWS tasks, "
-            "use MWS planning, bounded parallel execution, or saved workflows when appropriate."
-        )
-
-    @staticmethod
     def _build_output_and_knowledge_section(screenshot_dir: str) -> str:
-        return (
-            "=== FILES AND KNOWLEDGE ===\n"
-            f"Raphael stores desktop captures under `{screenshot_dir}`. For workspace files, "
-            "documents, spreadsheets, and indexed knowledge, use MWS tools discovered for the "
-            "active workspace. Do not use a Raphael-local file or knowledge tool."
-        )
+        return f"=== FILES AND KNOWLEDGE ===\nRaphael stores desktop captures under `{screenshot_dir}`."

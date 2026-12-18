@@ -1,5 +1,7 @@
+﻿from __future__ import annotations
+
 """
-RaphaelController — bridges VAD voice thread, LLM orchestrator, and PyQt6 HUD.
+RaphaelController — bridges VAD voice thread, LLM orchestrator, and PySide6 HUD.
 
 Extracted from main.py for testability and clean separation of concerns.
 """
@@ -11,7 +13,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from PyQt6.QtCore import QPoint, QTimer, QObject, pyqtSignal
+from PySide6.QtCore import QPoint, QTimer, QObject, Signal
 
 import config
 from controller.processing_lanes import ProcessingLanes
@@ -93,21 +95,22 @@ def detect_physical_speaker() -> bool:
 
 
 class RaphaelSignals(QObject):
-    response_received = pyqtSignal(str)
-    response_token = pyqtSignal(str)  # streaming token
-    error_occurred = pyqtSignal(str)
-    processing_done = pyqtSignal()
-    processing_state_changed = pyqtSignal(bool)
-    reset_watchdog = pyqtSignal()
-    task_status_changed = pyqtSignal(dict)
-    task_finished = pyqtSignal(dict)
-    orchestrator_ready = pyqtSignal(object)
-    confirmation_requested = pyqtSignal(object)  # ConfirmationRequest
+    response_received = Signal(str)
+    response_token = Signal(str)  # streaming token
+    error_occurred = Signal(str)
+    processing_done = Signal()
+    processing_state_changed = Signal(bool)
+    reset_watchdog = Signal()
+    task_status_changed = Signal(dict)
+    task_finished = Signal(dict)
+    orchestrator_ready = Signal(object)
+    confirmation_requested = Signal(object)  # ConfirmationRequest
+    audio_state_ready = Signal(dict)
 
 
 class RaphaelController(QObject):
     """
-    Bridges the VAD voice thread, the LLM orchestrator, and the PyQt6 HUD.
+    Bridges the VAD voice thread, the LLM orchestrator, and the PySide6 HUD.
     Runs the VAD polling on the Qt main thread via QTimer.
 
     Uses a staggered ``__init__`` → ``_init_phaseN`` pattern so the UI
@@ -121,6 +124,8 @@ class RaphaelController(QObject):
         _controller_instance = self
         self.ui = ui
         self._reload_debouncer = _ReloadDebouncer()
+        self._reload_in_progress = False
+        self._reload_lock = threading.Lock()
         self.raphael = None  # built in background thread — see _build_orchestrator
         self.vad_detector = None
         # Processing-state contract (three lanes): the controller's
@@ -148,6 +153,8 @@ class RaphaelController(QObject):
         # ── Idle-time Memory Consolidation ──
         self._last_interaction_time = time.time()
         self._consolidation_triggered = False
+        self._consolidation_retry_count = 0
+        self._next_consolidation_retry_at = 0.0
 
         # ── Tool confirmation handshake ──
         # Worker thread sets the event + result; GUI thread resolves it by
@@ -179,6 +186,7 @@ class RaphaelController(QObject):
         self.signals.task_finished.connect(self._handle_task_finished_gui)
         self.signals.orchestrator_ready.connect(self._on_orchestrator_ready)
         self.signals.confirmation_requested.connect(self._on_confirmation_requested_gui)
+        self.signals.audio_state_ready.connect(self._apply_audio_state)
 
         # ── Model State Tracking ──
         from orchestrator.model_state_manager import get_model_state_manager
@@ -279,45 +287,64 @@ class RaphaelController(QObject):
         self.raphael.executor.confirmation_provider = self._request_confirmation
 
     def _init_phase2(self):
-        """Audio system state — COM bridge calls that may block briefly.
-        
-        Task 17: Phase 1 of two-phase eager tool loading starts here (frequent tools).
-        """
-        # ── Detect physical speaker before querying audio state ──
-        has_physical_spk = detect_physical_speaker()
+        """Start blocking Windows audio/COM detection away from the Qt main thread."""
+        def _detect_audio():
+            pythoncom = None
+            try:
+                try:
+                    import pythoncom
+                    pythoncom.CoInitialize()
+                except Exception:
+                    pythoncom = None
+                has_physical_spk = detect_physical_speaker()
+                audio_info = None
+                try:
+                    from modules.win32_native import get_audio_state
+                    audio_info = get_audio_state()
+                except Exception:
+                    pass
+                self.signals.audio_state_ready.emit({
+                    "has_physical_spk": has_physical_spk,
+                    "audio_info": audio_info,
+                })
+            finally:
+                if pythoncom is not None:
+                    with contextlib.suppress(Exception):
+                        pythoncom.CoUninitialize()
+
+        threading.Thread(target=_detect_audio, daemon=True, name="raphael-audio-init").start()
+
+        # Next phase: tray, hotkeys, event bus, startup greeting
+        self.ui.update_splash(90, "Configuring system tray & hotkeys...")
+        QTimer.singleShot(300, self._init_phase3)
+
+    def _apply_audio_state(self, result: dict):
+        has_physical_spk = bool(result.get("has_physical_spk"))
+        audio_info = result.get("audio_info")
         if not has_physical_spk:
             state.audio_output_available = False
             self.ui.set_audio_output_available(False)
             logger.warning("No physical speaker detected — audio_output_available=False")
 
-        # ── Query actual system audio device state ──
-        try:
-            from modules.win32_native import get_audio_state
-            audio_info = get_audio_state()
-            if audio_info:
-                mic_vol = 100
-                spk_vol = 100
-                spk_muted = False
-                if audio_info.get("playback") and has_physical_spk:
-                    state.audio_output_available = True
-                    state.speaker_muted = audio_info["playback"].get("muted", False)
-                    state.speaker_volume = audio_info["playback"].get("volume_percent", 100)
-                    spk_muted = audio_info["playback"].get("muted", False)
-                    spk_vol = audio_info["playback"].get("volume_percent", 100)
-                else:
-                    state.audio_output_available = False
-                    self.ui.set_audio_output_available(False)
-                if audio_info.get("recording"):
-                    state.muted = audio_info["recording"].get("muted", False)
-                    state.mic_volume = audio_info["recording"].get("volume_percent", 100)
-                    mic_vol = audio_info["recording"].get("volume_percent", 100)
-                self.ui.set_audio_state(mic_vol, spk_vol, spk_muted)
-        except Exception:
-            pass
-
-        # Next phase: tray, hotkeys, event bus, startup greeting
-        self.ui.update_splash(90, "Configuring system tray & hotkeys...")
-        QTimer.singleShot(300, self._init_phase3)
+        if not audio_info:
+            return
+        mic_vol = 100
+        spk_vol = 100
+        spk_muted = False
+        if audio_info.get("playback") and has_physical_spk:
+            state.audio_output_available = True
+            state.speaker_muted = audio_info["playback"].get("muted", False)
+            state.speaker_volume = audio_info["playback"].get("volume_percent", 100)
+            spk_muted = audio_info["playback"].get("muted", False)
+            spk_vol = audio_info["playback"].get("volume_percent", 100)
+        else:
+            state.audio_output_available = False
+            self.ui.set_audio_output_available(False)
+        if audio_info.get("recording"):
+            state.muted = audio_info["recording"].get("muted", False)
+            state.mic_volume = audio_info["recording"].get("volume_percent", 100)
+            mic_vol = audio_info["recording"].get("volume_percent", 100)
+        self.ui.set_audio_state(mic_vol, spk_vol, spk_muted)
 
     def _init_phase3(self):
         """Tray icon, hotkeys, EventBus subscriptions, startup briefing."""
@@ -678,8 +705,8 @@ class RaphaelController(QObject):
 
     def _on_floating_right_click(self, pos: QPoint):
         """Right click: show context menu near the floating icon."""
-        from PyQt6.QtWidgets import QMenu
-        from PyQt6.QtGui import QAction
+        from PySide6.QtWidgets import QMenu
+        from PySide6.QtGui import QAction
 
         menu = QMenu()
         menu.setStyleSheet(
@@ -1015,10 +1042,15 @@ class RaphaelController(QObject):
                 pass
 
         # Idle memory consolidation (max once per 5 minutes)
-        if not self._consolidation_triggered and (time.time() - self._last_interaction_time > 30):
-            if state.memory_needs_consolidation:
+        if (
+            not self._consolidation_triggered
+            and time.time() - self._last_interaction_time > 30
+        ):
+            if (
+                state.memory_needs_consolidation
+                and time.monotonic() >= self._next_consolidation_retry_at
+            ):
                 self._consolidation_triggered = True
-                state.memory_needs_consolidation = False
                 self.ui.write_log("sys", "[Memory Agent] Memory optimization in progress...")
                 threading.Thread(target=self._run_idle_consolidation, daemon=True).start()
 
@@ -1163,15 +1195,39 @@ class RaphaelController(QObject):
 
     def _run_idle_consolidation(self):
         if not self.raphael:
+            self._handle_consolidation_result(False)
             return
         try:
             from orchestrator.memory_agent import consolidate_memory
             history_copy = list(self.raphael.history)
-            consolidate_memory(history_copy)
-            self._save_mechanical_session_summary(history_copy)
+            success = consolidate_memory(history_copy)
+            if success:
+                self._save_mechanical_session_summary(history_copy)
+            self._handle_consolidation_result(success)
         except Exception as e:
             logger.error("Background memory consolidation failed: %s", e)
             self.ui.write_log("err", f"[Memory Agent] Optimization failed: {e}")
+            self._handle_consolidation_result(False)
+
+    def _handle_consolidation_result(self, success: bool) -> None:
+        if success:
+            state.memory_needs_consolidation = False
+            self._consolidation_retry_count = 0
+            self._next_consolidation_retry_at = 0.0
+            self._consolidation_triggered = False
+            return
+
+        self._consolidation_retry_count += 1
+        if self._consolidation_retry_count >= 3:
+            state.memory_needs_consolidation = False
+            self._consolidation_triggered = False
+            self._next_consolidation_retry_at = 0.0
+            return
+
+        delay = min(300.0, 30.0 * (2 ** (self._consolidation_retry_count - 1)))
+        self._next_consolidation_retry_at = time.monotonic() + delay
+        state.memory_needs_consolidation = True
+        self._consolidation_triggered = False
 
     # ── Message submission ─────────────────────────────────────────
 
@@ -1185,6 +1241,8 @@ class RaphaelController(QObject):
         self._current_input_mode = input_mode
         self._last_interaction_time = time.time()
         self._consolidation_triggered = False
+        self._consolidation_retry_count = 0
+        self._next_consolidation_retry_at = 0.0
         self.proactive_engine.reset_timer()
 
         self._active_listening_timer.stop()
@@ -1621,43 +1679,58 @@ class RaphaelController(QObject):
         if not self._reload_debouncer.claim():
             logger.info("Ignoring duplicate reload request within debounce window.")
             return
+        with self._reload_lock:
+            if self._reload_in_progress:
+                logger.info("Reload already in progress; ignoring duplicate request.")
+                return
+            self._reload_in_progress = True
 
         logger.info("Reloading configuration and connections...")
-        try:
-            # 1. Reload settings from settings.toml into config
-            from _user_settings import settings_manager
-            settings_manager.apply_to_config(config)
 
-            # 2. Reset/Close existing MCP tools and processes
-            from orchestrator.tools import reset_mcp_tools, get_tool_schemas
-            reset_mcp_tools()
+        def _reload_worker():
+            try:
+                from _user_settings import settings_manager
+                settings_manager.apply_to_config(config)
 
-            # 3. Re-initialize MCP manager and schemas
-            assert self.raphael is not None
-            self.raphael.tool_schemas = get_tool_schemas()
+                from orchestrator.tools import reset_mcp_tools, get_tool_schemas
+                reset_mcp_tools()
 
-            # 4. Re-initialize LLMClient and ToolExecutor
-            from orchestrator.core import LLMClient, ToolExecutor
-            self.raphael.llm = LLMClient()
-            self.raphael.executor = ToolExecutor(confirmation_provider=self._request_confirmation)
+                from orchestrator.core import LLMClient, ToolExecutor
+                tool_schemas = get_tool_schemas()
+                llm = LLMClient()
+                executor = ToolExecutor(confirmation_provider=self._request_confirmation)
 
-            # 5. Reinitialize proactive check cooldowns/settings
-            self.proactive_engine.set_enabled(config.PROACTIVE_ENABLED)
-            self.proactive_engine._cooldown = config.PROACTIVE_COOLDOWN  # type: ignore[attr-defined]
-            self.proactive_engine._min_interval = config.PROACTIVE_MIN_INTERVAL  # type: ignore[attr-defined]
+                def _apply_reload():
+                    try:
+                        assert self.raphael is not None
+                        self.raphael.tool_schemas = tool_schemas
+                        self.raphael.llm = llm
+                        self.raphael.executor = executor
 
-            # 6. Reinitialize VAD voice detection if setting changed
-            if config.STT_ENABLED:
-                if not self.vad_detector:
-                    self._start_vad()
-            else:
-                if self.vad_detector:
-                    self.vad_detector.stop()
-                    self.vad_detector = None
+                        self.proactive_engine.set_enabled(config.PROACTIVE_ENABLED)
+                        self.proactive_engine._cooldown = config.PROACTIVE_COOLDOWN
+                        self.proactive_engine._min_interval = config.PROACTIVE_MIN_INTERVAL
 
-            logger.info("Reload complete. All servers and configurations restarted successfully.")
-        except Exception as e:
-            logger.error("System reload failed: %s", e, exc_info=True)
+                        if config.STT_ENABLED:
+                            if not self.vad_detector:
+                                self._start_vad()
+                        elif self.vad_detector:
+                            self.vad_detector.stop()
+                            self.vad_detector = None
+                        logger.info("Reload complete. All servers and configurations restarted successfully.")
+                    except Exception as e:
+                        logger.error("System reload failed: %s", e, exc_info=True)
+                    finally:
+                        with self._reload_lock:
+                            self._reload_in_progress = False
+
+                QTimer.singleShot(0, _apply_reload)
+            except Exception as e:
+                logger.error("System reload failed: %s", e, exc_info=True)
+                with self._reload_lock:
+                    self._reload_in_progress = False
+
+        threading.Thread(target=_reload_worker, daemon=True, name="raphael-reload").start()
 
     def _quit(self):
         self.ui.exit_app()

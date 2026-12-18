@@ -142,10 +142,20 @@ def save_memory(memory: dict) -> None:
     if _USE_SQLITE and _store is not None:
         try:
             _save_memory_sqlite(memory)
+            try:
+                from orchestrator.memory_agent import _invalidate_context_cache
+                _invalidate_context_cache()
+            except (ImportError, AttributeError):
+                pass
             return
         except Exception as e:
             logger.error("SQLite save failed: %s — falling back to JSON", e)
     _save_memory_json(memory)
+    try:
+        from orchestrator.memory_agent import _invalidate_context_cache
+        _invalidate_context_cache()
+    except (ImportError, AttributeError):
+        pass
 
 
 def search_memory(query: str, category: str | None = None, limit: int = 20) -> list[dict]:
@@ -188,20 +198,9 @@ def search_memory_hybrid(
 def _save_memory_sqlite(memory: dict) -> None:
     """Bulk-write all categories to SQLite — used by consolidation."""
     assert _store is not None
-    for category, items in memory.items():
-        if not isinstance(items, dict):
-            continue
-        for key, entry in items.items():
-            if isinstance(entry, dict) and "value" in entry:
-                value = str(entry["value"])
-                updated = entry.get("updated", "")
-            elif isinstance(entry, str):
-                value = entry
-                updated = ""
-            else:
-                continue
-            if value and value.strip():
-                _store.upsert(category, key, value, updated=updated or None)
+    if not isinstance(memory, dict):
+        return
+    _store.replace_categories(memory)
 
 
 # ── JSON fallback implementations ────────────────────────────────────────────
@@ -250,7 +249,27 @@ def _save_memory_json(memory: dict) -> None:
     global _cached_memory, _cached_memory_time
     if not isinstance(memory, dict):
         return
-    memory = _trim_to_limit(memory)
+    merged = _empty_memory()
+    existing: dict = {}
+    if MEMORY_PATH.exists():
+        try:
+            existing = json.loads(MEMORY_PATH.read_text(encoding="utf-8"))
+            if not isinstance(existing, dict):
+                existing = {}
+        except Exception:
+            existing = {}
+    for category in _empty_memory():
+        existing_items = existing.get(category, {})
+        if isinstance(existing_items, dict):
+            merged[category].update(existing_items)
+    for category, items in memory.items():
+        if category not in merged:
+            continue
+        if isinstance(items, dict):
+            merged[category] = dict(items)
+        elif items is None:
+            merged[category] = {}
+    memory = _trim_to_limit(merged)
     MEMORY_PATH.parent.mkdir(parents=True, exist_ok=True)
     with _lock:
         MEMORY_PATH.write_text(

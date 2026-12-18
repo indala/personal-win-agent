@@ -3,9 +3,9 @@ RaphaelSplashScreen — A custom-designed loading splash screen with a cyber HUD
 """
 
 import os
-from PyQt6.QtCore import Qt, QPropertyAnimation, QEasingCurve
-from PyQt6.QtGui import QPixmap, QColor
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QProgressBar, QGraphicsDropShadowEffect
+from PySide6.QtCore import Qt, QPropertyAnimation, QEasingCurve
+from PySide6.QtGui import QPixmap, QColor
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QProgressBar, QGraphicsDropShadowEffect
 
 
 class RaphaelSplashScreen(QWidget):
@@ -153,7 +153,7 @@ class RaphaelSplashScreen(QWidget):
 
     def _center_on_screen(self):
         """Center the frameless window on the user's primary monitor screen."""
-        from PyQt6.QtWidgets import QApplication
+        from PySide6.QtWidgets import QApplication
         primary_screen = QApplication.primaryScreen()
         if primary_screen:
             screen_geo = primary_screen.geometry()

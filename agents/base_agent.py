@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """
 Base Agent ABC — routes tasks to skills.
 
@@ -89,6 +91,24 @@ class BaseAgent(ABC):
     available_tools: ClassVar[list[str]] = []
     allow_all_tools: ClassVar[bool] = False  # Explicit opt-in for broad tool access
     max_rounds: int = 8
+
+    def __init__(self, capabilities=None) -> None:
+        if capabilities is None:
+            try:
+                from agents.factory import PERSISTENT_CAPABILITIES
+                capabilities = PERSISTENT_CAPABILITIES
+            except Exception:
+                from dataclasses import dataclass
+
+                @dataclass(frozen=True)
+                class _FallbackCapabilities:
+                    memory: bool = True
+                    evolution: bool = True
+                    persistent_context: bool = True
+                    allow_mcp_tools: bool = True
+
+                capabilities = _FallbackCapabilities()
+        self.capabilities = capabilities
 
     # Delegation tools made available to every agent automatically
     _DELEGATION_TOOLS: ClassVar[list[str]] = ["list_agents", "delegate_to_agent", "delegate_background", "delegate_parallel", "check_task"]
@@ -228,7 +248,10 @@ class BaseAgent(ABC):
         Injected into the agent's system prompt before execution
         so the agent benefits from past learnings.
         """
+        caps = getattr(self, "capabilities", None)
         if is_stateless_agent_mode():
+            return ""
+        if caps is not None and not getattr(caps, "memory", True):
             return ""
         try:
             from memory.agent_memory import get_context
@@ -240,7 +263,10 @@ class BaseAgent(ABC):
         self, query: str, tools_used: list[str], outcome: str = "completed"
     ):
         """Log this interaction to agent memory for future learning."""
+        caps = getattr(self, "capabilities", None)
         if is_stateless_agent_mode():
+            return
+        if caps is not None and not getattr(caps, "evolution", True):
             return
         try:
             from memory.agent_memory import record_interaction

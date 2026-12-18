@@ -1,4 +1,4 @@
-# Instructions 8 Results - Windows Runtime Performance
+﻿# Instructions 8 Results - Windows Runtime Performance
 
 ## Summary
 
@@ -107,7 +107,7 @@ The implementation reports:
 ## Dependency and packaging
 
 No new dependency was added. The implementation uses existing `psutil`, `pycaw`, `comtypes`,
-`pywin32`, `PyQt6`, and `onnxruntime` dependencies.
+`pywin32`, `PySide6`, and `onnxruntime` dependencies.
 
 ## Git status
 

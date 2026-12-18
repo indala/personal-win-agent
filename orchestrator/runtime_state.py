@@ -6,7 +6,7 @@ instead of on ``config`` module attributes which are not thread-safe.
 
 Reactive pattern: each property setter notifies registered callbacks on
 change, enabling decoupled UI updates.  The controller wires these
-callbacks to ``pyqtSignal``\\s for automatic cross-thread delivery.
+callbacks to ``Signal``\\s for automatic cross-thread delivery.
 """
 import threading
 from typing import Any
@@ -23,7 +23,7 @@ class RuntimeState:
         state.on_change("muted", my_callback)
 
     The callback receives ``(property_name, new_value)``.
-    Callbacks always fire on the caller's thread — use ``pyqtSignal``
+    Callbacks always fire on the caller's thread — use ``Signal``
     in the controller to marshal to the GUI thread.
     """
 

@@ -274,6 +274,75 @@ class MemoryStore:
             )
             conn.commit()
 
+    def replace_categories(self, memory: dict[str, dict]) -> None:
+        """Transactionally replace only categories explicitly present in memory."""
+        if not isinstance(memory, dict):
+            raise TypeError("memory must be a dict")
+
+        from datetime import datetime
+
+        now_str = datetime.now().strftime("%Y-%m-%d")
+        with self._write_lock:
+            conn = self._conn()
+            try:
+                conn.execute("BEGIN")
+                for raw_category, raw_items in memory.items():
+                    if not isinstance(raw_items, dict):
+                        continue
+                    category = _normalise_category(str(raw_category))
+
+                    kept: dict[str, tuple[str, str]] = {}
+                    for raw_key, entry in raw_items.items():
+                        key = str(raw_key).strip()[:255]
+                        if not key:
+                            continue
+                        if isinstance(entry, dict):
+                            value = str(entry.get("value", "")).strip()
+                            updated = str(entry.get("updated", "")).strip() or now_str
+                        elif isinstance(entry, str):
+                            value = entry.strip()
+                            updated = now_str
+                        else:
+                            continue
+                        if not value:
+                            continue
+                        kept[key] = (value[:MAX_VALUE_LENGTH], updated)
+
+                    if not kept:
+                        conn.execute(
+                            "DELETE FROM memories WHERE category=?",
+                            (category,),
+                        )
+                        continue
+
+                    placeholders = ",".join("?" for _ in kept)
+                    conn.execute(
+                        f"DELETE FROM memories WHERE category=? "
+                        f"AND key NOT IN ({placeholders})",
+                        (category, *kept.keys()),
+                    )
+
+                    conn.executemany(
+                        """
+                        INSERT INTO memories (category, key, value, updated, created)
+                        VALUES (?, ?, ?, ?, ?)
+                        ON CONFLICT(category, key) DO UPDATE SET
+                            value = excluded.value,
+                            updated = excluded.updated
+                        """,
+                        [
+                            (category, key, value, updated, updated)
+                            for key, (value, updated) in kept.items()
+                        ],
+                    )
+                conn.commit()
+            except Exception:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+                raise
+
     # ── Read API ─────────────────────────────────────────────────────────────
 
     def get(self, category: str, key: str) -> str | None:

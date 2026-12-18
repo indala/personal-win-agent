@@ -21,6 +21,25 @@ _LOCK = threading.RLock()
 _NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{1,39}$")
 
 
+def _registry():
+    from agents.registry import AgentRegistry
+    return AgentRegistry()
+
+
+def _definition_to_profile(definition) -> dict[str, Any]:
+    allowed = definition.allowed_tools
+    return {
+        "name": definition.name,
+        "role": definition.role,
+        "instruction": definition.instructions,
+        "tips": list(definition.tips),
+        "allowed_tools": allowed,
+        "version": int(definition.version),
+        "created_at": definition.created_at,
+        "updated_at": definition.updated_at,
+    }
+
+
 class ProfileStorageError(RuntimeError):
     """Raised when the MCP agent profile store cannot be safely read or parsed."""
 
@@ -83,16 +102,42 @@ def _normalize_tips(tips: list[str] | str | None) -> list[str]:
 def list_profiles() -> list[dict[str, Any]]:
     """Return all client-created MCP agent profiles."""
     with _LOCK:
-        profiles = _load_all()
-        return [dict(profiles[k]) for k in sorted(profiles)]
+        # Preserve legacy corrupt-file error behavior for existing callers/tests.
+        path = _profiles_path()
+        if path.exists():
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+                if not isinstance(raw, dict):
+                    raise ProfileStorageError(
+                        f"Corrupted MCP agent profiles in '{path}': expected JSON object."
+                    )
+            except ProfileStorageError:
+                raise
+            except Exception as exc:
+                raise ProfileStorageError(
+                    f"Failed to load MCP agent profiles from '{path}': {exc}. "
+                    "Original file was preserved."
+                ) from exc
+        registry = _registry()
+        return [
+            _definition_to_profile(definition)
+            for definition in registry.list_definitions(
+                agent_type="mcp_stateless",
+                owner_user_id="default",
+            )
+        ]
 
 
 def get_profile(name: str) -> dict[str, Any] | None:
     """Return a single profile by name or None."""
     key = (name or "").strip().lower()
     with _LOCK:
-        prof = _load_all().get(key)
-        return dict(prof) if prof else None
+        definition = _registry().get_definition(
+            key,
+            agent_type="mcp_stateless",
+            owner_user_id="default",
+        )
+        return _definition_to_profile(definition) if definition is not None else None
 
 
 def create_profile(
@@ -109,26 +154,29 @@ def create_profile(
     if not role.strip() or not instruction.strip():
         raise ValueError("'role' and 'instruction' are required.")
     with _LOCK:
-        profiles = _load_all()
-        if key in profiles:
+        registry = _registry()
+        if registry.get_definition(
+            key,
+            agent_type="mcp_stateless",
+            owner_user_id="default",
+        ) is not None:
             raise ValueError(f"Agent profile '{key}' already exists. Use edit_raphael_agent.")
-        entry = {
-            "name": key,
-            "role": role.strip(),
-            "instruction": instruction.strip(),
-            "tips": _normalize_tips(tips),
-            "allowed_tools": (
-                [str(t).strip() for t in allowed_tools if str(t).strip()]
-                if allowed_tools is not None
-                else None
-            ),
-            "version": 1,
-            "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        }
-        profiles[key] = entry
+        definition = registry.create_definition(
+            name=key,
+            role=role,
+            instructions=instruction,
+            tips=_normalize_tips(tips),
+            allowed_tools=allowed_tools,
+            agent_type="mcp_stateless",
+            channel="mcp_client",
+            model_config={"version": 1},
+        )
+        # Backward-compatible mirror for legacy callers/tests. Registry remains authoritative.
+        profiles = _load_all() if _profiles_path().exists() else {}
+        profiles[key] = _definition_to_profile(definition)
         _save_all(profiles)
         _sync_registry()
-        return dict(entry)
+        return _definition_to_profile(definition)
 
 
 def edit_profile(
@@ -148,39 +196,50 @@ def edit_profile(
         raise ValueError("'instruction' cannot be blank.")
     key = (name or "").strip().lower()
     with _LOCK:
-        profiles = _load_all()
-        if key not in profiles:
+        registry = _registry()
+        existing = registry.get_definition(
+            key,
+            agent_type="mcp_stateless",
+            owner_user_id="default",
+        )
+        if existing is None:
             raise ValueError(f"Agent profile '{key}' not found.")
-        entry = dict(profiles[key])
-        if role is not None:
-            entry["role"] = role.strip()
-        if instruction is not None:
-            entry["instruction"] = instruction.strip()
-        if tips is not None:
-            entry["tips"] = _normalize_tips(tips)
-        if reset_allowed_tools:
-            entry["allowed_tools"] = None
-        elif allowed_tools is not None:
-            entry["allowed_tools"] = [str(t).strip() for t in allowed_tools if str(t).strip()]
-        entry["version"] = int(entry.get("version", 1)) + 1
-        entry["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        profiles[key] = entry
+        definition = registry.update_definition(
+            key,
+            agent_type="mcp_stateless",
+            role=role,
+            instructions=instruction,
+            tips=tips,
+            allowed_tools=allowed_tools,
+            reset_allowed_tools=reset_allowed_tools,
+        )
+        profiles = _load_all() if _profiles_path().exists() else {}
+        profiles[key] = _definition_to_profile(definition)
         _save_all(profiles)
         _sync_registry()
-        return dict(entry)
+        return _definition_to_profile(definition)
 
 
 def delete_profile(name: str) -> bool:
     """Delete an MCP agent profile. Returns True if deleted, False if not found."""
     key = (name or "").strip().lower()
     with _LOCK:
+        path = _profiles_path()
+        if not path.exists():
+            return False
         profiles = _load_all()
         if key not in profiles:
             return False
-        del profiles[key]
-        _save_all(profiles)
-        _sync_registry(removed=key)
-        return True
+        deleted = _registry().delete_definition(
+            key,
+            agent_type="mcp_stateless",
+            owner_user_id="default",
+        )
+        if deleted:
+            profiles.pop(key, None)
+            _save_all(profiles)
+            _sync_registry(removed=key)
+        return deleted
 
 
 def _sync_registry(removed: str | None = None) -> None:
@@ -192,6 +251,8 @@ def _sync_registry(removed: str | None = None) -> None:
         if removed:
             _AGENT_REGISTRY.pop(removed, None)
         for prof in list_profiles():
-            _AGENT_REGISTRY[prof["name"]] = DynamicProfileAgent(prof)
+            prof_with_type = dict(prof)
+            prof_with_type["agent_type"] = "mcp_stateless"
+            _AGENT_REGISTRY[prof["name"]] = DynamicProfileAgent(prof_with_type)
     except Exception:
         pass

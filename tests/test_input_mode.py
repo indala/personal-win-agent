@@ -16,9 +16,8 @@ def test_prompt_builder_input_modality_voice():
         mic_ok=True,
         input_mode="voice",
     )
-    assert "=== USER INPUT MODALITY: VOICE (STT) ===" in prompt
-    assert "user provided this prompt via speech" in prompt
-    assert "suitable for text-to-speech" in prompt
+    assert "USER INPUT MODALITY" not in prompt
+    assert "SYSTEM HARDWARE STATE" not in prompt
 
 
 def test_prompt_builder_input_modality_text():
@@ -30,9 +29,28 @@ def test_prompt_builder_input_modality_text():
         mic_ok=True,
         input_mode="text",
     )
-    assert "=== USER INPUT MODALITY: TEXT (CHAT) ===" in prompt
-    assert "user typed this prompt via chat UI" in prompt
-    assert "Spoken TTS will be concise" in prompt
+    assert "USER INPUT MODALITY" not in prompt
+    assert "SYSTEM HARDWARE STATE" not in prompt
+
+
+def test_orchestrator_prompt_accepts_both_input_modes_without_banners(monkeypatch):
+    from orchestrator.core import RaphaelOrchestrator
+
+    monkeypatch.setattr(
+        "orchestrator.memory_agent.get_relevant_context",
+        lambda _query: "",
+    )
+    monkeypatch.setattr(
+        "memory.agent_memory.get_context",
+        lambda _scope, _query: "",
+    )
+
+    orchestrator = RaphaelOrchestrator.__new__(RaphaelOrchestrator)
+    for input_mode in ("voice", "text"):
+        prompt = orchestrator._get_system_prompt("test", input_mode=input_mode)
+        content = prompt["content"]
+        assert "USER INPUT MODALITY" not in content
+        assert "SYSTEM HARDWARE STATE" not in content
 
 
 def test_filter_tts_for_input_mode_voice():

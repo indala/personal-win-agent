@@ -26,6 +26,9 @@ class ToolDomain(enum.StrEnum):
     DESKTOP = "desktop"
     SYSTEM = "system"
     POWER = "power"
+    WEB = "web"
+    PERSONAL = "personal"
+    MEDIA = "media"
     MWS = "mws"
     GENERAL = "general"
 
@@ -103,6 +106,67 @@ DOMAIN_TOOL_MAP: dict[ToolDomain, tuple[str, ...]] = {
         "power_reboot",
         "show_toast",
     ),
+    ToolDomain.WEB: (
+        "web_search",
+        "web_fetch",
+        "web_fetch_multi",
+        "get_weather",
+        "browser_control",
+    ),
+    ToolDomain.PERSONAL: (
+        "list_memories",
+        "save_memory",
+        "recall_memory",
+        "learn_from_feedback",
+        "flush_memory",
+        "delete_memory_entry",
+        "create_goal",
+        "list_goals",
+        "update_goal",
+        "archive_goal",
+    ),
+    ToolDomain.MEDIA: (
+        "generate_chart",
+        "render_playground_chart",
+        "render_playground_diagram",
+        "render_playground_html",
+        "clear_playground",
+        "play_song",
+        "play_playlist",
+        "stream_song",
+        "stream_playlist",
+        "search_online",
+        "add_to_queue",
+        "clear_queue",
+        "show_queue",
+        "pause_music",
+        "resume_music",
+        "stop_music",
+        "next_song",
+        "previous_song",
+        "seek_music",
+        "set_music_volume",
+        "get_music_volume",
+        "set_repeat_mode",
+        "set_shuffle",
+        "get_current_song",
+        "get_playback_status",
+        "get_playback_progress",
+        "scan_local_library",
+        "list_local_songs",
+        "add_to_library",
+        "remove_from_library",
+        "create_playlist",
+        "add_to_playlist",
+        "delete_playlist",
+        "list_playlists",
+        "save_playlist",
+        "like_current_song",
+        "unlike_current_song",
+        "list_liked_songs",
+        "play_liked_songs",
+        "show_recently_played",
+    ),
     ToolDomain.MWS: (),
 }
 
@@ -123,9 +187,21 @@ DOMAIN_PATTERNS: dict[ToolDomain, re.Pattern] = {
         r"\b(power|shutdown|shut down|restart|reboot|sleep|hibernate|lock screen|lock workstation|toast|notification)\b",
         re.IGNORECASE,
     ),
+    ToolDomain.WEB: re.compile(
+        r"\b(web|internet|weather|forecast|browser|search the web|fetch url|url)\b",
+        re.IGNORECASE,
+    ),
+    ToolDomain.PERSONAL: re.compile(
+        r"\b(memory|memories|remember|recall|goal|goals|task|preference|feedback)\b",
+        re.IGNORECASE,
+    ),
+    ToolDomain.MEDIA: re.compile(
+        r"\b(chart|playground|music|song|playlist|play|pause|resume|queue|recently played)\b",
+        re.IGNORECASE,
+    ),
     ToolDomain.MWS: re.compile(
         r"\b(code|repository|repo|database|excel|spreadsheet|word|document|terminal|shell|ssh|"
-        r"architecture|search|web|file|folder|write|read|query|workflow|mcp|tool)\b",
+        r"architecture|file|folder|write|read|query|workflow|mcp|tool)\b",
         re.IGNORECASE,
     ),
 }
@@ -139,6 +215,13 @@ CORE_FALLBACK_TOOLS: tuple[str, ...] = (
     "tts_list_voices",
     "tts_set_voice",
     "get_raphael_ui_state",
+    "list_memories",
+    "recall_memory",
+    "create_goal",
+    "list_goals",
+    "generate_chart",
+    "render_playground_chart",
+    "play_song",
 )
 
 MWS_CORE_TOOLS: tuple[str, ...] = (

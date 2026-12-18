@@ -7,11 +7,11 @@ and status text at 60fps via QTimer.
 import math
 import random
 
-from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import (QBrush, QColor, QConicalGradient, QFont,
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QFont,
                          QPainter, QPen,
                          QRadialGradient)
-from PyQt6.QtWidgets import QWidget
+from PySide6.QtWidgets import QWidget
 import contextlib
 import config
 
@@ -63,13 +63,13 @@ class HudCanvas(QWidget):
     """Custom-painted HUD with animated state indicators."""
 
     # Thread-safe signals for cross-thread updates
-    _state_signal = pyqtSignal(str)
-    _muted_signal = pyqtSignal(bool)
-    _mic_available_signal = pyqtSignal(bool)
-    _transcription_signal = pyqtSignal(str)
+    _state_signal = Signal(str)
+    _muted_signal = Signal(bool)
+    _mic_available_signal = Signal(bool)
+    _transcription_signal = Signal(str)
 
     # Mouse interaction signal
-    mouse_clicked = pyqtSignal(str)  # "left" or "right"
+    mouse_clicked = Signal(str)  # "left" or "right"
 
     def __init__(self, parent=None):
         super().__init__(parent)

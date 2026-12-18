@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """
 Core orchestrator — the brain of Raphael.
 Manages the LLM conversation loop, tool execution, and module coordination.
@@ -1851,20 +1853,46 @@ class RaphaelOrchestrator:
         cache = get_cache_manager()
 
         # Static prompt (cached, invalidated only on tool registry change or config reload)
-        from orchestrator.tools import get_tool_registry_version
+        from orchestrator.tools import (
+            get_mcp_generation,
+            get_tool_map,
+            get_tool_registry_version,
+        )
 
-        cache.set_version("system_prompt", get_tool_registry_version())
+        mws_active = any(
+            name.startswith("mcp_mws_")
+            for name in get_tool_map()
+        )
+        mws_instructions = ""
+        if mws_active:
+            try:
+                from orchestrator.mcp.mcp_tools import get_mcp_server_instructions
+                mws_instructions = get_mcp_server_instructions()
+            except Exception:
+                mws_instructions = ""
+
+        cache.set_version(
+            "system_prompt",
+            f"{get_tool_registry_version()}:mcp:{get_mcp_generation()}:"
+            f"instructions:{len(mws_instructions)}",
+        )
         static_prompt = cache.get("system_prompt", "static")
         if static_prompt is None:
             # Build static sections (tool guide, policies, security, failure handling, etc.)
             static_prompt = (
                 SystemPromptBuilder._build_identity_section("", "")  # Will be filled in dynamic
                 + SystemPromptBuilder._build_reasoning_section()
-                + SystemPromptBuilder._build_tool_policies_section()
+                + SystemPromptBuilder._build_tool_policies_section(
+                    mws_instructions=mws_instructions
+                )
                 + SystemPromptBuilder._build_tool_guide()
                 + SystemPromptBuilder._build_security_section()
                 + SystemPromptBuilder._build_failure_section()
-                + SystemPromptBuilder._build_delegation_section()
+                + (
+                    SystemPromptBuilder._build_mws_section(mws_instructions)
+                    if mws_instructions
+                    else ""
+                )
             )
             cache.set("system_prompt", "static", static_prompt)
 
@@ -1926,8 +1954,6 @@ class RaphaelOrchestrator:
         # Build dynamic sections
         dynamic_prompt = (
             SystemPromptBuilder._build_identity_section(date_str, time_str)
-            + "\n\n"
-            + SystemPromptBuilder._build_input_modality_section(input_mode)
             + "\n\n"
             + SystemPromptBuilder._build_context_section(
                 spk_ok=spk_ok,

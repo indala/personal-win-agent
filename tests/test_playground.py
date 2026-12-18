@@ -4,7 +4,7 @@ Tests for Raphael Playground Studio window and native tools.
 
 from unittest.mock import MagicMock, patch
 import pytest
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication
 
 # Ensure QApplication instance exists
 @pytest.fixture(scope="module", autouse=True)

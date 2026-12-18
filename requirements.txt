@@ -4,7 +4,7 @@
 # =============================================================================
 
 # Desktop GUI (HUD)
-PyQt6>=6.10.0
+PySide6-Essentials>=6.10.0
 mistune>=3.3.0
 
 # LLM Backend & API Integration

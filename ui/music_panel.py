@@ -8,8 +8,8 @@ MusicPlayer singleton — this is a read-only display, not a controller.
 import logging
 from functools import partial
 
-from PyQt6.QtCore import QTimer, Qt, pyqtSignal
-from PyQt6.QtWidgets import (QHBoxLayout, QLabel, QPushButton,
+from PySide6.QtCore import QTimer, Qt, Signal
+from PySide6.QtWidgets import (QHBoxLayout, QLabel, QPushButton,
                              QSlider, QVBoxLayout, QWidget, QScrollArea)
 
 from audio.music_player import MusicPlayer, PlaybackState
@@ -78,9 +78,9 @@ class _CollapsibleSection(QWidget):
 class MusicPanel(QWidget):
     """HUD panel showing now-playing, queue, and playlists."""
 
-    _state_changed = pyqtSignal(object, object)  # old, new
+    _state_changed = Signal(object, object)  # old, new
 
-    open_music_requested = pyqtSignal()
+    open_music_requested = Signal()
 
     def __init__(self, parent=None, standalone: bool = False):
         super().__init__(parent)

@@ -3,16 +3,16 @@ requires = ["maturin>=1.7,<2.0"]
 build-backend = "maturin"
 
 [project]
-name = "raphael"
+name = "personal-win-agent"
 version = "0.1.0"
-description = "Voice-first AI Desktop Assistant for Windows"
+description = "PAI (Personal AI) — Voice-first AI Desktop Agent Runtime for Windows"
 readme = "README.md"
 requires-python = ">=3.12,<3.15"
 license = { text = "MIT" }
 authors = [
     { name = "Mohan Kumar Indala" },
 ]
-keywords = ["raphael", "mcp", "ai-assistant", "windows", "voice", "desktop-automation", "stdio"]
+keywords = ["personal-win-agent", "pai", "mcp", "ai-assistant", "windows", "voice", "desktop-automation", "stdio"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Win32 (MS Windows)",
@@ -53,7 +53,7 @@ dependencies = [
     # Voice — TTS & Audio Capture
     "sounddevice>=0.4.6",
     # Desktop GUI (HUD)
-    "PyQt6>=6.10.0",
+    "PySide6-Essentials>=6.10.0",
     "mistune>=3.3.0",
     # Browser Automation & Web Fetch
     "playwright>=1.60.0",
@@ -84,7 +84,6 @@ dev = [
     "pytest>=9.0.0",
     "ruff>=0.16.0",
     "mypy>=1.8.0",
-    "pyinstaller>=6.0.0",
     "build>=1.2.0",
     "maturin>=1.7,<2.0",
     "twine>=5.0.0",
@@ -95,8 +94,10 @@ mws = [
 
 # ── Entry points: raphael CLI & MCP commands ────────────────────────
 [project.scripts]
-raphael = "raphael.cli:main"
-raphael-mcp = "raphael.server:main"
+personal-win-agent = "personal_win_agent.cli:main"
+pai = "personal_win_agent.cli:main"
+personal-win-agent-mcp = "personal_win_agent.server:main"
+pai-mcp = "personal_win_agent.server:main"
 
 # ── Maturin: Rust (PyO3) + Python package discovery ──────────────────
 [tool.maturin]
@@ -114,9 +115,7 @@ python-packages = [
     "modules",
     "orchestrator",
     "plugins",
-    "raphael",
-    "raphael_app",
-    "skills",
+    "personal_win_agent",
     "tools_meta",
     "ui",
     "workflows",

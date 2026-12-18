@@ -1,11 +1,12 @@
 """
 Raphael — AI Desktop Assistant for Windows
-Voice-first with PyQt6 animated HUD interface.
+Voice-first with PySide6 animated HUD interface.
 """
 
 import os
 # Suppress Qt's DPI awareness warning in the pure-Python Win32 native UI layer
 os.environ["QT_LOGGING_RULES"] = "qt.qpa.window=false"
+os.environ.setdefault("QT_API", "pyside6")
 
 import atexit
 import io
@@ -150,8 +151,8 @@ def _check_single_instance():
 
     A QApplication must already exist before calling this function.
     """
-    from PyQt6.QtWidgets import QApplication
-    from PyQt6.QtNetwork import QLocalServer, QLocalSocket
+    from PySide6.QtWidgets import QApplication
+    from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
     app = QApplication.instance()
     assert app is not None, "_check_single_instance() requires a running QApplication"
@@ -191,7 +192,7 @@ def _check_single_instance():
 
 def _signal_show_window():
     """Post a custom event to the main window to bring it to front."""
-    from PyQt6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication
 
     app = QApplication.instance()
     if app is None:
@@ -204,7 +205,7 @@ def _signal_show_window():
 
 
 def main():
-    """Entry point — launches PyQt6 HUD or MCP server mode."""
+    """Entry point — launches PySide6 HUD or MCP server mode."""
     import multiprocessing
 
     multiprocessing.freeze_support()
@@ -224,7 +225,7 @@ def main():
 
     # Create the application early so _check_single_instance() and
     # RaphaelUI share the same QApplication instance.
-    from PyQt6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication(sys.argv)
     if startup_timer:
         startup_timer.mark("qt_app_created")
@@ -258,7 +259,7 @@ def main():
             sys.exit(1)
         else:
             try:
-                from PyQt6.QtWidgets import QApplication, QMessageBox
+                from PySide6.QtWidgets import QApplication, QMessageBox
                 from ui.settings_dialog import SettingsDialog
 
                 # Start temporary QApplication to show dialogs
@@ -268,7 +269,7 @@ def main():
 
                 QMessageBox.information(
                     None,
-                    "Raphael — Configuration Required",
+                    f"{getattr(config, 'AGENT_NAME', 'PAI')} — Configuration Required",
                     "No LLM endpoints are configured in your settings.\n\n"
                     "The Settings panel will now open so you can add and configure your LLM backends."
                 )
@@ -284,7 +285,7 @@ def main():
                 if not _all_eps():
                     QMessageBox.warning(
                         None,
-                        "Raphael — Configuration Incomplete",
+                        f"{getattr(config, 'AGENT_NAME', 'PAI')} — Configuration Incomplete",
                         "You must configure at least one LLM endpoint to use Raphael. Exiting."
                     )
                     sys.exit(0)
@@ -298,7 +299,7 @@ def main():
 
     # Import UI and start it first to show the splash screen immediately
     from ui.raphael_ui import RaphaelUI
-    from PyQt6.QtCore import QTimer
+    from PySide6.QtCore import QTimer
 
     ui = RaphaelUI()
     ui.update_splash(10, "Validating configuration...")
@@ -384,7 +385,7 @@ def main():
         # Check for updates in background (only in GUI mode)
         def _on_update_found(release):
             try:
-                from PyQt6.QtWidgets import QMessageBox
+                from PySide6.QtWidgets import QMessageBox
                 msg = QMessageBox(ui)
                 msg.setWindowTitle("Update Available")
                 msg.setText(
