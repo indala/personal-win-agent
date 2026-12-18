@@ -2062,10 +2062,11 @@ class ToolsTab(ScrollableTab):
         self._mws_environment_dir = config.DATA_DIR / "mws-runtime"
 
         g1 = _make_section("MWS MCP Gateway", self.container)
+        agent_name = str(getattr(config, "AGENT_NAME", "PAI") or "PAI").strip()
         desc = QLabel(
-            "Raphael provides Windows desktop controls. Use the MWS gateway for coding, files, web, "
-            "databases, documents, spreadsheets, Git, terminal, and other general capabilities. "
-            "MWS is installed separately and Raphael has no local fallback for those capabilities."
+            f"{agent_name} includes built-in Windows desktop, web, memory, and goal tools. "
+            "Connect the optional MWS gateway (mcp-win-stdio) for coding, files, databases, "
+            "documents, spreadsheets, Git, SSH, and terminal capabilities."
         )
         desc.setWordWrap(True)
         desc.setStyleSheet("color: #94a3b8; font-size: 11px;")
@@ -2085,7 +2086,6 @@ class ToolsTab(ScrollableTab):
         self._mws_enabled.setChecked(bool(getattr(config, "MWS_MCP_ENABLED", True)))
         self._mws_enabled.toggled.connect(self._on_mws_enabled_changed)
         mws_row.addWidget(self._mws_enabled)
-        self._refresh_mws_status()
         self._mws_install_btn = QPushButton("Install / Update MWS Full Suite")
         self._mws_install_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._mws_install_btn.clicked.connect(self._on_install_mws)
@@ -2094,6 +2094,7 @@ class ToolsTab(ScrollableTab):
         self._add_mws_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._add_mws_btn.clicked.connect(self._on_add_mws)
         mws_row.addWidget(self._add_mws_btn)
+        self._refresh_mws_status()
         g1.layout().addRow(mws_banner)
 
         self._mws_process_lbl = QLabel("Installer process: idle")
@@ -2117,6 +2118,9 @@ class ToolsTab(ScrollableTab):
         )
         self._mws_output.setPlaceholderText("MWS installation output appears here.")
         g1.layout().addRow(self._mws_output)
+        self._mws_process_lbl.setVisible(False)
+        self._mws_cancel_btn.setVisible(False)
+        self._mws_output.setVisible(False)
 
         self._list = QListWidget()
         self._list.setEnabled(False)
@@ -2136,12 +2140,20 @@ class ToolsTab(ScrollableTab):
     def _refresh_mws_status(self) -> None:
         if not self._mws_enabled.isChecked():
             self._mws_status.setText("MWS integration is disabled in Settings.")
+            if hasattr(self, "_mws_install_btn"):
+                self._mws_install_btn.setText("Install MWS Full Suite")
             return
         configured = self._servers.get("mws")
         if configured and configured.get("command"):
+            command = str(configured.get("command", "")).strip()
+            args = " ".join(str(a) for a in configured.get("args", []))
+            command_text = f"{command} {args}".strip()
             self._mws_status.setText(
-                "MWS gateway configured. Its installed child packages determine which capabilities are available."
+                f"MWS gateway ready ({command_text}). "
+                "Installed child packages determine available capabilities."
             )
+            if hasattr(self, "_mws_install_btn"):
+                self._mws_install_btn.setText("Update MWS")
         else:
             runtime = self._detect_mws_runtime()
             if runtime:
@@ -2153,13 +2165,18 @@ class ToolsTab(ScrollableTab):
                     "enabled": True,
                 }
                 self._mws_status.setText(
-                    "MWS gateway detected and enabled. Save settings to activate the connection."
+                    f"MWS gateway detected and enabled ({command} {' '.join(args)}). "
+                    "Save settings to activate the connection."
                 )
+                if hasattr(self, "_mws_install_btn"):
+                    self._mws_install_btn.setText("Update MWS")
             else:
                 self._mws_status.setText(
                     "MWS is not installed. Install the full suite to enable general capabilities; "
                     "those tools are intentionally unavailable locally."
                 )
+                if hasattr(self, "_mws_install_btn"):
+                    self._mws_install_btn.setText("Install MWS Full Suite")
 
     def _on_mws_enabled_changed(self, enabled: bool) -> None:
         if "mws" in self._servers:
@@ -2204,6 +2221,9 @@ class ToolsTab(ScrollableTab):
     def _on_install_mws(self) -> None:
         if self._mws_worker is not None and self._mws_worker.isRunning():
             return
+        self._mws_process_lbl.setVisible(True)
+        self._mws_cancel_btn.setVisible(True)
+        self._mws_output.setVisible(True)
         self._mws_output.clear()
         self._mws_process_lbl.setText("Installer process: starting")
         self._mws_install_btn.setEnabled(False)
@@ -2239,6 +2259,7 @@ class ToolsTab(ScrollableTab):
     def _on_mws_worker_finished(self) -> None:
         self._mws_install_btn.setEnabled(True)
         self._mws_cancel_btn.setEnabled(False)
+        self._mws_output.setVisible(True)
         self._mws_process_lbl.setText("Installer process: finished")
         self._mws_worker = None
 
@@ -2253,6 +2274,7 @@ class ToolsTab(ScrollableTab):
                 return False
         self._mws_install_btn.setEnabled(True)
         self._mws_cancel_btn.setEnabled(False)
+        self._mws_output.setVisible(True)
         return True
 
     def installation_running(self) -> bool:
