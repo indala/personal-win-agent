@@ -71,7 +71,10 @@ jobs:
       - name: Build wheel and sdist with Maturin
         run: |
           maturin build --release --out dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Get-ChildItem dist\*.whl -ErrorAction SilentlyContinue)) { throw "Maturin did not produce a wheel in dist\" }
           maturin sdist --out dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Validate distribution packages with Twine
         run: twine check dist/*
@@ -80,15 +83,23 @@ jobs:
         shell: pwsh
         run: |
           python -m venv .smoke_venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\.smoke_venv\Scripts\python.exe -m pip install --upgrade pip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $whl = Get-ChildItem dist\*.whl | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $whl) { throw "Maturin did not produce a wheel in dist\" }
           .\.smoke_venv\Scripts\python.exe -m pip install --no-deps $whl
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\.smoke_venv\Scripts\python.exe -m pip install pytest numpy
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Push-Location $env:TEMP
-          & "$env:GITHUB_WORKSPACE\.smoke_venv\Scripts\python.exe" -c "import raphael_core, _user_settings; from modules.native_core import is_rust_accelerated; assert is_rust_accelerated(), 'Expected Rust acceleration to be active'"
+          & "$env:GITHUB_WORKSPACE\.smoke_venv\Scripts\python.exe" -c "import raphael_core, _user_settings; from modules.native_core import is_rust_accelerated; assert is_rust_accelerated(), 'Expected Rust acceleration to be active'; assert raphael_core.audio_rms([0.5, -0.5]) == 0.5; assert raphael_core.cosine_similarity([1.0, 0.0], [1.0, 0.0]) == 1.0; assert raphael_core.batch_cosine_similarity([1.0, 0.0], [[1.0, 0.0]]) == [1.0]"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "$env:GITHUB_WORKSPACE\.smoke_venv\Scripts\pai.exe" --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
           .\.smoke_venv\Scripts\python.exe -m pytest tests/test_native_core.py -q
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   # The minimum-SDK compatibility check duplicates the full dependency install.
   # Keep it available for manual runs rather than every push.

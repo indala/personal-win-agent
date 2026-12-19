@@ -41,7 +41,10 @@ jobs:
       - name: Build wheel and sdist with Maturin
         run: |
           maturin build --release --out dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Get-ChildItem dist\*.whl -ErrorAction SilentlyContinue)) { throw "Maturin did not produce a wheel in dist\" }
           maturin sdist --out dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Validate distributions with Twine
         run: twine check dist/*
