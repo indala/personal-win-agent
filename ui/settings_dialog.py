@@ -3,6 +3,8 @@ Settings dialog — modern tabbed UI for editing all Raphael configuration.
 Settings are saved to settings.toml in the user data directory.
 """
 
+import logging
+
 from PySide6.QtCore import QPoint, QRect, QSize, Qt, QThread, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -1797,6 +1799,42 @@ class GeneralTab(ScrollableTab):
     def __init__(self, parent=None):
         super().__init__(parent)
 
+        # ── Desktop Assistant Identity ──
+        identity = None
+        try:
+            from agents.registry import get_desktop_identity
+            identity = get_desktop_identity()
+        except Exception as exc:
+            logging.getLogger(__name__).warning(
+                "Could not load persisted desktop identity for Settings: %s", exc
+            )
+            identity = None
+        current_name = (
+            str((identity or {}).get("agent_name") or getattr(config, "AGENT_NAME", "PAI") or "PAI").strip()
+            or "PAI"
+        )
+        current_wake = str((identity or {}).get("wake_word") or "").strip()
+
+        g_identity = _make_section("Assistant Identity", self.container)
+        self._agent_name = _make_field(current_name, "e.g. PAI, Nova, Atlas")
+        _add_row(
+            g_identity,
+            "Assistant Name",
+            self._agent_name,
+            "Name used in the desktop UI and system prompt.",
+        )
+        self._agent_wake_word = _make_field(
+            current_wake,
+            "Defaults to assistant name (lowercase)",
+        )
+        _add_row(
+            g_identity,
+            "Wake Word",
+            self._agent_wake_word,
+            "Optional wake word used for voice activation.",
+        )
+        self.container_layout.addWidget(g_identity)
+
         # ── Conversation ──
         g1 = _make_section("Context & History", self.container)
         self._max_history = QSpinBox()
@@ -1943,6 +1981,7 @@ class GeneralTab(ScrollableTab):
 
     def collect(self) -> dict:
         return {
+            "AGENT_NAME": str(self._agent_name.text().strip() or getattr(config, "AGENT_NAME", "PAI") or "PAI"),
             "MAX_HISTORY": self._max_history.value(),
             "PROACTIVE_ENABLED": self._proactive_enabled.isChecked(),
             "PROACTIVE_COOLDOWN": self._proactive_cooldown.value(),
@@ -2680,12 +2719,48 @@ class SettingsDialog(QDialog):
             settings.update(tab.collect())
 
         try:
+            agent_name = str(
+                settings.get("AGENT_NAME")
+                or getattr(config, "AGENT_NAME", "PAI")
+                or "PAI"
+            ).strip() or "PAI"
+            wake_word = str(
+                getattr(self._general_tab, "_agent_wake_word", None).text().strip()
+                if getattr(self._general_tab, "_agent_wake_word", None) is not None
+                else ""
+            )
+            from agents.registry import set_desktop_identity
+            set_desktop_identity(agent_name, wake_word or None)
+
             save(settings)
             import json
 
             config.MCP_SERVERS = json.loads(settings["MCP_SERVERS"])
             config.MWS_MCP_ENABLED = bool(settings["MWS_MCP_ENABLED"])
             config.MCP_SERVERS_JSON = ""
+            config.AGENT_NAME = agent_name
+
+            try:
+                parent_window = self.parent()
+                if parent_window is not None and hasattr(parent_window, "setWindowTitle"):
+                    parent_window.setWindowTitle(agent_name)
+            except Exception as exc:
+                logging.getLogger(__name__).warning(
+                    "Could not refresh assistant window title: %s", exc
+                )
+            try:
+                from controller.raphael_controller import get_controller_instance
+                controller = get_controller_instance()
+                tray_icon = getattr(controller, "tray_icon", None) if controller is not None else None
+                if tray_icon is not None and hasattr(tray_icon, "setToolTip"):
+                    tray_icon.setToolTip(
+                        f"{agent_name} — Voice-first AI Desktop Assistant"
+                    )
+            except Exception as exc:
+                logging.getLogger(__name__).warning(
+                    "Could not refresh assistant tray tooltip: %s", exc
+                )
+
             from orchestrator.tools import reset_mcp_tools
 
             reset_mcp_tools()

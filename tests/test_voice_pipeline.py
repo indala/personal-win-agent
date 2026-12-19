@@ -34,7 +34,7 @@ def make_detector(wake_required: bool, transcribe=None):
     d.wake_handled = True
     d._wake_words = ["hey raphael", "raphael"]
     if transcribe is not None:
-        d._transcribe = transcribe
+        d._transcribe = lambda audio, **_kwargs: transcribe(audio)
     return d
 
 

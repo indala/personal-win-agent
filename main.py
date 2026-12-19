@@ -223,6 +223,12 @@ def main():
         mcp.run()
         return
 
+    try:
+        from agents.registry import sync_desktop_identity_to_config
+        sync_desktop_identity_to_config()
+    except Exception as exc:
+        logger.warning("Could not load persisted desktop identity: %s", exc)
+
     # Create the application early so _check_single_instance() and
     # RaphaelUI share the same QApplication instance.
     from PySide6.QtWidgets import QApplication
@@ -254,7 +260,7 @@ def main():
             logger.error(
                 "No LLM endpoints are configured in settings.toml.\n"
                 "Please run the desktop application to configure your endpoints or add "
-                "[[endpoints]] sections to ~/.raphael/settings.toml."
+                "[[endpoints]] sections to ~/.pai/settings.toml."
             )
             sys.exit(1)
         else:
@@ -286,13 +292,17 @@ def main():
                     QMessageBox.warning(
                         None,
                         f"{getattr(config, 'AGENT_NAME', 'PAI')} — Configuration Incomplete",
-                        "You must configure at least one LLM endpoint to use Raphael. Exiting."
+                        f"You must configure at least one LLM endpoint to use {getattr(config, 'AGENT_NAME', 'PAI')}. Exiting."
                     )
                     sys.exit(0)
 
                 # Apply newly saved settings to config module
                 from _user_settings.settings_manager import apply_to_config as _apply_settings
                 _apply_settings(config)
+                try:
+                    sync_desktop_identity_to_config()
+                except Exception as exc:
+                    logger.warning("Could not reload persisted desktop identity: %s", exc)
             except Exception as exc:
                 logger.error("Failed to show initial settings dialog: %s", exc)
                 sys.exit(1)

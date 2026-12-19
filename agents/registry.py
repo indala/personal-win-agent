@@ -109,7 +109,7 @@ class AgentRegistry:
     def _sync_config_identity(self) -> None:
         identity = self.get_desktop_identity()
         if identity is not None:
-            agent_name = str(identity.get("agent_name") or "Raphael").strip()
+            agent_name = str(identity.get("agent_name") or "PAI").strip()
             config.AGENT_NAME = agent_name
             wake_word = str(identity.get("wake_word") or "").strip()
             self._sync_wake_words(agent_name, wake_word)
@@ -117,8 +117,6 @@ class AgentRegistry:
     def _sync_wake_words(self, agent_name: str, wake_word: str = "") -> None:
         existing = list(getattr(config, "STT_WAKE_WORDS", []) or [])
         candidates = [wake_word.strip().lower(), agent_name.strip().lower()]
-        if agent_name.strip().lower() == "raphael":
-            return
         for candidate in candidates:
             if candidate and candidate not in existing:
                 existing.append(candidate)
@@ -553,3 +551,20 @@ def get_desktop_identity() -> dict[str, str] | None:
 
 def set_desktop_identity(agent_name: str, wake_word: str | None = None) -> dict[str, str]:
     return AgentRegistry().set_desktop_identity(agent_name, wake_word)
+
+
+def sync_desktop_identity_to_config() -> dict[str, str] | None:
+    """Load persisted identity and synchronize config module state."""
+    registry = AgentRegistry()
+    identity = registry.get_desktop_identity()
+    if identity is None:
+        fallback = str(getattr(config, "AGENT_NAME", "PAI") or "PAI").strip()
+        config.AGENT_NAME = fallback or "PAI"
+        return None
+    agent_name = str(identity.get("agent_name") or "PAI").strip() or "PAI"
+    wake_word = str(identity.get("wake_word") or "").strip()
+    config.AGENT_NAME = agent_name
+    for candidate in (wake_word.lower(), agent_name.lower()):
+        if candidate and candidate not in config.STT_WAKE_WORDS:
+            config.STT_WAKE_WORDS.append(candidate)
+    return identity

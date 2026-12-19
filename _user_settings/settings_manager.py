@@ -21,6 +21,7 @@ SETTINGS_FILE = "settings.toml"
 
 
 _SECTION_MAP: dict[str, str] = {
+    "AGENT_NAME": "general",
     "LLM_FALLBACK_BACKENDS": "llm",
     "TEXT_PRIORITY": "llm",
     "VISION_PRIORITY": "llm",

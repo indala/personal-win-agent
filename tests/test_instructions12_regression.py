@@ -87,8 +87,11 @@ def test_windows_sapi_stt_pairs_com_and_transcribes_mocked_audio(monkeypatch):
 
     class FakeClient:
         handler = None
+        recognition_sent = False
 
         def Dispatch(self, name):
+            if not isinstance(name, str):
+                return name
             if name == "SAPI.SpInProcRecognizer":
                 return FakeRecognizer()
             if name == "SAPI.SpAudioFormat":
@@ -106,7 +109,12 @@ def test_windows_sapi_stt_pairs_com_and_transcribes_mocked_audio(monkeypatch):
     client = FakeClient()
 
     def pump_messages():
-        if client.handler is not None and client.handler.results.empty():
+        if (
+            client.handler is not None
+            and not client.recognition_sent
+            and client.handler.results.empty()
+        ):
+            client.recognition_sent = True
             client.handler.OnRecognition(0, 0, 0, FakeResult())
 
     pythoncom = types.ModuleType("pythoncom")

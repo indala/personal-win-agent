@@ -1,7 +1,7 @@
 """
 Raphael Agent Configuration
 
-Settings are loaded from ~/.raphael/settings.toml.
+Settings are loaded from ~/.pai/settings.toml.
 settings.toml is the ONLY source of configuration — no environment
 variable fallbacks are supported.
 """
@@ -52,7 +52,7 @@ STT_DEVICE_ID = 1
 STT_BACKEND = "sapi5"
 STT_PREFERRED_BACKENDS = ["sapi5"]
 
-AGENT_NAME = "Raphael"
+AGENT_NAME = "PAI"
 STT_WAKE_WORD_REQUIRED = True
 STT_WAKE_WORDS = [
     "hey raphael", "raphael", "hey rafael", "rafael", "hey raffael", "raffael",
