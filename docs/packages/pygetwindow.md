@@ -12,12 +12,12 @@
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
 | **Repo Imports (1)** | `modules/ui_control.py` |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `pygetwindow.getAllWindows` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/ui_control.py` |
-| `pygetwindow.getWindowsWithTitle` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/ui_control.py` |
+| `pygetwindow.getAllWindows` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/ui_control.py` |
+| `pygetwindow.getWindowsWithTitle` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/ui_control.py` |
 
 ## Public Functions, Classes & Variables
 

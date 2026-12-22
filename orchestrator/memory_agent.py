@@ -126,7 +126,7 @@ def _repair_json(text: str) -> str:
 
 
 # ── Context cache ───────────────────────────────────────────────────
-_context_cache: dict[str, tuple[str, float]] = {}
+_context_cache: dict[tuple[str, str], tuple[str, float]] = {}
 _CONTEXT_CACHE_TTL = 300.0  # seconds (5 min)
 
 # ── Credential redaction ────────────────────────────────────────────
@@ -220,8 +220,12 @@ def get_relevant_context(user_query: str) -> str:
     SQLite path: uses FTS5 BM25 ranking for relevance.
     JSON path: keyword overlap matching (original behaviour).
     """
-    # Fast path: cache hit within TTL
-    cache_key = user_query.strip().lower()[:80]
+    from memory.profile_scope import current_memory_scope
+
+    scope = current_memory_scope()
+    if not scope.memory_enabled:
+        return ""
+    cache_key = (scope.profile_id or "", user_query.strip().lower()[:80])
     now = _time.monotonic()
     if cache_key in _context_cache:
         cached_result, cached_time = _context_cache[cache_key]
@@ -291,7 +295,11 @@ def get_relevant_context(user_query: str) -> str:
     return _get_relevant_context_keyword(user_query, cache_key, now)
 
 
-def _get_relevant_context_keyword(user_query: str, cache_key: str, now: float) -> str:
+def _get_relevant_context_keyword(
+    user_query: str,
+    cache_key: tuple[str, str],
+    now: float,
+) -> str:
     """Original keyword-based context retrieval (fallback)."""
     from memory.memory_manager import load_memory
     memory = load_memory()
@@ -393,7 +401,7 @@ def run_memory_agent(user_text: str, assistant_text: str) -> None:
         client = LLMClient()
 
         system_prompt = (
-            "You are Raphael's Memory Organizer. Your job is to extract user facts, preferences, "
+            "You are Agent's Memory Organizer. Your job is to extract user facts, preferences, "
             "tasks, or settings from the latest conversation turn, and organize them.\n\n"
             f"Today's date is {datetime.now().strftime('%Y-%m-%d')}.\n\n"
             "Look for details belonging to these categories:\n"
@@ -507,7 +515,7 @@ def consolidate_memory(history: list[dict]) -> bool:
         from orchestrator.core import LLMClient
         client = LLMClient()
         system_prompt = (
-            "You are Raphael's Memory Consolidation Agent—a highly organized personal assistant.\n"
+            "You are Agent's Memory Consolidation Agent—a highly organized personal assistant.\n"
             f"Today's date is {datetime.now().strftime('%Y-%m-%d')}.\n"
             "Review and consolidate the 4 conversational categories below:\n"
             "- user_memory\n"

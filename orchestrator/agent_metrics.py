@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 # ── Constants ──
 
 _MAX_CALLS_PER_AGENT = 100  # ring buffer size
-_DEFAULT_AGENT = "raphael"
+_DEFAULT_AGENT = "agent"
 
 
 # ── Data Structures ──

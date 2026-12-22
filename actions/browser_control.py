@@ -1,5 +1,5 @@
 """
-Raphael Browser Control — Playwright multi-browser automation.
+Agent Browser Control — Playwright multi-browser automation.
 
 Supported browsers (auto-detected on Windows):
   Chrome, Edge, Firefox, Opera, Brave, Vivaldi, Chromium
@@ -29,11 +29,11 @@ logger = logging.getLogger(__name__)
 def _profiles_dir() -> Path:
     """Get or create the profiles directory for persistent browser contexts."""
     if _OS == "Windows":
-        base = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".raphael"))
+        base = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".agent"))
     elif _OS == "Darwin":
-        base = Path.home() / "Library" / "Application Support" / "raphael"
+        base = Path.home() / "Library" / "Application Support" / "agent"
     else:
-        base = Path.home() / ".config" / "raphael"
+        base = Path.home() / ".config" / "agent"
     profiles = base / "browser_profiles"
     profiles.mkdir(parents=True, exist_ok=True)
     return profiles
@@ -299,7 +299,7 @@ class _BrowserSession:
         # 2. Download handling
         def handle_download(download):
             import tempfile
-            download_dir = Path(tempfile.gettempdir()) / "Raphael" / "downloads"
+            download_dir = Path(tempfile.gettempdir()) / "Agent" / "downloads"
             download_dir.mkdir(exist_ok=True, parents=True)
             dest = download_dir / download.suggested_filename
             download.save_as(dest)
@@ -320,7 +320,7 @@ class _BrowserSession:
         if "PLAYWRIGHT_BROWSERS_PATH" not in os.environ:
             _default_browsers_dir = (
                 Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
-                / ".raphael"
+                / ".agent"
                 / "ms-playwright"
             )
             os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(_default_browsers_dir)
@@ -361,8 +361,8 @@ class _BrowserSession:
                         raise RuntimeError(
                             "Playwright Chromium browser is not installed.\n\n"
                             "Run the following command to install it:\n"
-                            "    Raphael.exe --install-playwright\n\n"
-                            "Or re-run the Raphael installer and make sure the\n"
+                            "    Agent.exe --install-playwright\n\n"
+                            "Or re-run the Agent installer and make sure the\n"
                             "'Install Playwright browser' step completes."
                         )
 
@@ -453,7 +453,7 @@ class _BrowserSession:
     def screenshot(self, path: str | None = None, full_page: bool = False) -> str:
         """Take a screenshot of the current page."""
         if not path:
-            path = os.path.join(tempfile.gettempdir(), f"raphael_screenshot_{int(time.time())}.png")
+            path = os.path.join(tempfile.gettempdir(), f"agent_screenshot_{int(time.time())}.png")
         else:
             # Ensure destination folder exists
             Path(path).parent.mkdir(parents=True, exist_ok=True)

@@ -1,5 +1,5 @@
 """
-Audio playback utilities for Raphael TTS backends.
+Audio playback utilities for Agent TTS backends.
 
 Used by audio playback utilities for interrupt-safe sounddevice playback.
 """

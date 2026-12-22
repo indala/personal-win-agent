@@ -21,7 +21,7 @@ updates:
 
   # Rust dependencies
   - package-ecosystem: "cargo"
-    directory: "/crates/raphael_core"
+    directory: "/crates/agent_core"
     schedule:
       interval: "weekly"
       day: "monday"

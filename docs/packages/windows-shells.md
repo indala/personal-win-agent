@@ -8,7 +8,7 @@
 | :--- | :--- |
 | **Category** | External CLI & Binary |
 | **Install / Prerequisite** | `Built-in Windows / Python toolchain` |
-| **Used By (`raphael`)** | `config.py`, `modules/notifications.py`, `orchestrator/tools/native/desktop.py`, `orchestrator/tools/native/dev_tools.py`, `orchestrator/tools/native/system.py` |
+| **Used By (`agent`)** | `config.py`, `modules/notifications.py`, `orchestrator/tools/native/desktop.py`, `orchestrator/tools/native/dev_tools.py`, `orchestrator/tools/native/system.py` |
 
 ## Subcommands, Flags & Environment Variables
 

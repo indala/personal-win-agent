@@ -12,11 +12,11 @@
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
 | **Repo Imports (1)** | `cron/jobs.py` |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `croniter.croniter` | `symbol` · Used directly in `raphael`.<br>**Used in:** `cron/jobs.py` |
+| `croniter.croniter` | `symbol` · Used directly in `agent`.<br>**Used in:** `cron/jobs.py` |
 
 ## Public Functions, Classes & Variables
 

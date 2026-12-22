@@ -12,16 +12,16 @@
 | **Declared / Referenced In** | `pyproject.toml (dev)` |
 | **Repo Imports (14)** | `tests/conftest.py`; `tests/test_cron_scheduler.py`; `tests/test_input_mode.py`; `tests/test_log_utils.py`; `tests/test_marketplace.py` *(+9 more)* |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `pytest.approx` | `symbol` · Used directly in `raphael`.<br>**Used in:** `tests/test_marketplace.py` |
-| `pytest.fixture` | `symbol` · Used directly in `raphael`.<br>**Used in:** `tests/conftest.py`, `tests/test_cron_scheduler.py`, `tests/test_log_utils.py`, `tests/test_marketplace.py` *(+5 more)* |
-| `pytest.main` | `symbol` · Used directly in `raphael`.<br>**Used in:** `tests/test_cron_scheduler.py`, `tests/test_marketplace.py`, `tests/test_performance_plan.py`, `tests/test_proactive_engine.py` |
-| `pytest.mark` | `symbol` · Used directly in `raphael`.<br>**Used in:** `tests/test_voice_pipeline.py` |
-| `pytest.raises` | `symbol` · Used directly in `raphael`.<br>**Used in:** `tests/test_cron_scheduler.py`, `tests/test_log_utils.py`, `tests/test_processing_lanes.py` |
-| `pytest.skip` | `symbol` · Used directly in `raphael`.<br>**Used in:** `tests/test_modules.py`, `tests/test_window_manager.py` |
+| `pytest.approx` | `symbol` · Used directly in `agent`.<br>**Used in:** `tests/test_marketplace.py` |
+| `pytest.fixture` | `symbol` · Used directly in `agent`.<br>**Used in:** `tests/conftest.py`, `tests/test_cron_scheduler.py`, `tests/test_log_utils.py`, `tests/test_marketplace.py` *(+5 more)* |
+| `pytest.main` | `symbol` · Used directly in `agent`.<br>**Used in:** `tests/test_cron_scheduler.py`, `tests/test_marketplace.py`, `tests/test_performance_plan.py`, `tests/test_proactive_engine.py` |
+| `pytest.mark` | `symbol` · Used directly in `agent`.<br>**Used in:** `tests/test_voice_pipeline.py` |
+| `pytest.raises` | `symbol` · Used directly in `agent`.<br>**Used in:** `tests/test_cron_scheduler.py`, `tests/test_log_utils.py`, `tests/test_processing_lanes.py` |
+| `pytest.skip` | `symbol` · Used directly in `agent`.<br>**Used in:** `tests/test_modules.py`, `tests/test_window_manager.py` |
 
 ## Public Functions, Classes & Variables
 

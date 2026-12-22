@@ -454,6 +454,12 @@ class MainWindow(QMainWindow):
         right_layout.setContentsMargins(12, 12, 12, 12)
         right_layout.setSpacing(8)
 
+        self.agent_header_label = QLabel(str(getattr(config, "AGENT_NAME", "PAI")).upper())
+        self.agent_header_label.setStyleSheet(
+            "color: #14b8a6; font-size: 15px; font-family: Consolas; font-weight: bold;"
+        )
+        right_layout.addWidget(self.agent_header_label)
+
         act_label = QLabel("ACTIVITY")
         act_label.setStyleSheet("""
             color: #00d4ff; font-size: 10px; font-family: Consolas; font-weight: bold;
@@ -593,6 +599,10 @@ class MainWindow(QMainWindow):
         """Open the settings dialog in-place."""
         dlg = SettingsDialog(self)
         dlg.exec()
+
+    def set_agent_name(self, name: str) -> None:
+        self.setWindowTitle(name)
+        self.agent_header_label.setText(name.upper())
 
     def _on_metrics(self, cpu, mem, net, gpu, temp):
         self.cpu_bar.set_value(cpu)

@@ -1,5 +1,5 @@
 """
-RaphaelUI — public API facade for the PySide6 HUD.
+AgentUI — public API facade for the PySide6 HUD.
 Wraps MainWindow, QApplication, and provides thread-safe state/log access.
 """
 
@@ -8,12 +8,12 @@ import sys
 from PySide6.QtWidgets import QApplication
 
 from .main_window import MainWindow
-from .splash_screen import RaphaelSplashScreen
+from .splash_screen import AgentSplashScreen
 import contextlib
 
 
-class RaphaelUI:
-    """Public API for the Raphael HUD interface."""
+class AgentUI:
+    """Public API for the Agent HUD interface."""
 
     def __init__(self):
         # Type hint for static analyzer - QApplication.instance() returns QCoreApplication | None
@@ -23,11 +23,12 @@ class RaphaelUI:
         self._app.setQuitOnLastWindowClosed(False)
 
         # Show splash screen first
-        self._splash = RaphaelSplashScreen()
+        self._splash = AgentSplashScreen()
         self._splash.show()
         self._app.processEvents()
 
         self._window = MainWindow()
+        self._window._splash = self._splash
 
         self._log_tag_colors = {
             "ai":   "#00ff88",

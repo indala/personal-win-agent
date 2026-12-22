@@ -1,10 +1,10 @@
 """Regression tests for request-scoped orchestration guards."""
 
-from orchestrator.core import RaphaelOrchestrator
+from orchestrator.core import AgentOrchestrator
 
 
 def test_failure_loop_detector_resets_between_requests():
-    orchestrator = RaphaelOrchestrator.__new__(RaphaelOrchestrator)
+    orchestrator = AgentOrchestrator.__new__(AgentOrchestrator)
 
     orchestrator._reset_tool_loop_cache()
     assert orchestrator._check_tool_loop(

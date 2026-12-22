@@ -1,5 +1,5 @@
 """
-Verification Evidence Ledger — Proof-based completion tracking for Raphael.
+Verification Evidence Ledger — Proof-based completion tracking for Agent.
 
 Inspired by Hermes Agent: tracks ground-truth evidence (command executions, exit codes,
 test suite runs, linter passes, and modified file scopes) to prevent autonomous subagents

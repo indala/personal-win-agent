@@ -1,7 +1,7 @@
 """
 Startup Briefing Composer — rich first-session context assembly.
 
-Pattern from Mark-XLVII startup pattern + Raphael's existing pop_last_session().
+Pattern from Mark-XLVII startup pattern + Agent's existing pop_last_session().
 
 Composes a structured briefing from multiple sources, then feeds it to the
 LLM as a single rich system prompt so the startup greeting is contextually
@@ -203,7 +203,7 @@ def compose_briefing_prompt(ctx: BriefingContext | None = None) -> str:
 def build_briefing_system_prompt() -> str:
     """Return the system message for the startup briefing LLM call."""
     return (
-        "You are Raphael, an advanced AI personal assistant on Windows. "
+        "You are Agent, an advanced AI personal assistant on Windows. "
         "You are greeting the user at the start of a new session. "
         "Be warm, brief, and natural — like a knowledgeable companion, not a robot reading a report."
     )

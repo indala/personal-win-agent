@@ -119,7 +119,7 @@ def _handle_date(text: str, controller: Any = None) -> str:
 
 def _handle_help(text: str, controller: Any = None) -> str:
     return (
-        "I'm Raphael, your AI assistant. I can help with:\n"
+        "I'm Agent, your AI assistant. I can help with:\n"
         "• Search the web for information\n"
         "• Control your desktop and applications\n"
         "• Manage files and documents\n"
@@ -192,7 +192,7 @@ def _handle_tool_inventory(text: str, controller: Any = None) -> str:
     if not tools:
         return "No tools are currently registered."
 
-    lines = ["Currently registered tools (from Raphael's loaded tool cache):"]
+    lines = ["Currently registered tools (from Agent's loaded tool cache):"]
     for name in sorted(tools):
         description = tools[name]
         lines.append(f"- {name}: {description}" if description else f"- {name}")
@@ -235,7 +235,7 @@ INTENT_MATCHERS: list[tuple[re.Pattern, str, Callable[[str, Any], str]]] = [
     (re.compile(r"^\s*(volume up|volume down|set volume|mute audio|unmute audio|volume)\s*$", re.IGNORECASE), "volume", _handle_volume),
     (re.compile(r"^\s*(take screenshot|screenshot|capture screen)\s*$", re.IGNORECASE), "screenshot", _handle_screenshot),
     (re.compile(r"^\s*(open settings|show settings|settings)\s*$", re.IGNORECASE), "settings", _handle_settings),
-    (re.compile(r"^\s*(hide|hide window|minimize|hide ui|hide raphael)\s*$", re.IGNORECASE), "hide", _handle_hide),
+    (re.compile(r"^\s*(hide|hide window|minimize|hide ui|hide agent)\s*$", re.IGNORECASE), "hide", _handle_hide),
     (re.compile(r"^\s*(play music|pause music|toggle playback|play|pause)\s*$", re.IGNORECASE), "play/pause", _handle_play_pause),
     (re.compile(r"^\s*(what time is it|current time|tell me the time|time)\s*$", re.IGNORECASE), "time", _handle_time),
     (re.compile(r"^\s*(what.*date|today's date|current date|today|date)\s*$", re.IGNORECASE), "date", _handle_date),
@@ -262,7 +262,20 @@ INTENT_MATCHERS: list[tuple[re.Pattern, str, Callable[[str, Any], str]]] = [
 ]
 
 
-def try_match_intent(text: str, controller: Any = None) -> tuple[str, str] | None:
+def classify_intent(text: str) -> str | None:
+    """Classify a deterministic intent without invoking its action handler."""
+    cleaned_text = text.strip() if text else ""
+    for pattern, intent_name, _handler_fn in INTENT_MATCHERS:
+        if pattern.match(cleaned_text):
+            return intent_name
+    return None
+
+
+def try_match_intent(
+    text: str,
+    controller: Any = None,
+    intent_name: str | None = None,
+) -> tuple[str, str] | None:
     """Check text against local intent patterns.
 
     If matched, runs the intent handler and returns (intent_name, result_message).
@@ -272,13 +285,15 @@ def try_match_intent(text: str, controller: Any = None) -> tuple[str, str] | Non
         return None
 
     cleaned_text = text.strip()
-    for pattern, intent_name, handler_fn in INTENT_MATCHERS:
+    for pattern, matched_name, handler_fn in INTENT_MATCHERS:
+        if intent_name is not None and matched_name != intent_name:
+            continue
         if pattern.match(cleaned_text):
-            logger.info("Local intent fast path matched: '%s' -> %s", cleaned_text, intent_name)
+            logger.info("Local intent fast path matched: '%s' -> %s", cleaned_text, matched_name)
             try:
                 result = handler_fn(cleaned_text, controller)
-                return (intent_name, result)
+                return (matched_name, result)
             except Exception as e:
-                logger.error("Intent handler '%s' failed: %s", intent_name, e)
-                return (intent_name, f"Error executing local intent '{intent_name}': {e}")
+                logger.error("Intent handler '%s' failed: %s", matched_name, e)
+                return (matched_name, f"Error executing local intent '{matched_name}': {e}")
     return None

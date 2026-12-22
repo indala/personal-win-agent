@@ -1,9 +1,9 @@
-# Popular-Projects Comparison — Feature Extract for Raphael (2026-08-05)
+# Popular-Projects Comparison — Feature Extract for Agent (2026-08-05)
 
 Deep code-level dive (not README-only) of the four substantive sibling projects in the workspace.
 obs-studio and win32 are references only (screen recording / WinRT SDK docs) — no features lifted.
 
-## Raphael's existing state (baseline — avoid recommending duplicates)
+## Agent's existing state (baseline — avoid recommending duplicates)
 STT (winrt / whisper_local / groq) + silero VAD + wake word · TTS (edge-tts) · proactive engine ·
 routine engine (time/interval/event, `workflows/routines.py`) · memory (`memory/memory_manager.py`,
 `agent_memory.py`) · background task pool (`orchestrator/background.py`) · delegation/subagents ·
@@ -15,13 +15,13 @@ system metrics (`ui/system_metrics.py`) · skills (`skills/tool_manager.py`).
 
 ## 1. hermes-agent (Nous) — memory crown jewel
 - **FTS5 cross-session recall** — external-content `messages_fts` virtual table (unicode61) + INSERT/UPDATE/DELETE
-  triggers over `messages`; queries use `snippet()`, `bm25`, `MATCH`. **Genuinely absent in Raphael.**
+  triggers over `messages`; queries use `snippet()`, `bm25`, `MATCH`. **Genuinely absent in Agent.**
   Note: current impl is pure recall — no LLM summarization in the search path.
 - **MEMORY.md / USER.md frozen-snapshot** — agent notes vs user knowledge, loaded as a snapshot at session
   start; mid-session edits durable on disk but NEVER touch the system prompt (preserves prefix cache).
   Single `memory` tool with `add/replace/remove` + delimiter (`§`) + unique substring match.
 - **Background forked review** — after each response, a daemon agent replays the warm-cached turn and
-  proposes memory/skill updates, non-blocking. Fits Raphael's background pool.
+  proposes memory/skill updates, non-blocking. Fits Agent's background pool.
 - **Memory nudge** on a turn-count threshold (`_memory_nudge_interval`).
 - **Curator lifecycle** — usage telemetry → auto-archive (never delete), `created_by:"agent"` guard.
 - **execute_code RPC** — auto-generated Python stubs wrap `handle_function_call()` so scripts call tools
@@ -40,7 +40,7 @@ system metrics (`ui/system_metrics.py`) · skills (`skills/tool_manager.py`).
 
 ## 3. Mark-XLVII (MARK L) — proactive / continuity
 - **Proactive engine 2.0** — rotates 3 focus areas (projects→welfare→facts), gates on
-  `min_silence_secs` + cooldown, injects last 8 session turns. **Superior to Raphael's proactive engine.**
+  `min_silence_secs` + cooldown, injects last 8 session turns. **Superior to Agent's proactive engine.**
 - **Consumed session summaries** — `save_session_summary` (caps 3) + `pop_last_session` (returns AND deletes
   newest) so briefings never repeat it.
 - **Topic monitor** — MD5-hash dedup, crypto/finance hard blocklist, 1 DDG news check/day/topic.
@@ -58,11 +58,11 @@ system metrics (`ui/system_metrics.py`) · skills (`skills/tool_manager.py`).
 - **Hooks decision pipeline** — pre/post tool hooks, `approve/block` + `systemMessage`, `UserPromptSubmit`.
 - **MCP client** — stdio/SSE/streamable-http transports, server allow/deny, AJV JSON-schema validation.
 - **Token/cost accounting** — per-model tokens, cache read/write, USD cost.
-- Skill discovery, plan mode, multi-agent/statusline. Push-to-talk `services/voice.ts` mirrors Raphael's audio.
+- Skill discovery, plan mode, multi-agent/statusline. Push-to-talk `services/voice.ts` mirrors Agent's audio.
 
 ---
 
-## Ranked extract for Raphael (value ÷ effort ÷ fit; personal / no over-engineering)
+## Ranked extract for Agent (value ÷ effort ÷ fit; personal / no over-engineering)
 
 ### Tier 1 — next single improvements (one at a time)
 1. **Consumed morning summaries** (Mark-XLVII) — smallest; plugs into existing routine engine + memory manager.
@@ -73,7 +73,7 @@ system metrics (`ui/system_metrics.py`) · skills (`skills/tool_manager.py`).
    **→ round-2 #5 (if LoopGuard is #6).**
 
 ### Tier 2 — good follow-ups
-4. **Proactive rotation 2.0** (Mark-XLVII) — direct upgrade to Raphael's existing proactive engine.
+4. **Proactive rotation 2.0** (Mark-XLVII) — direct upgrade to Agent's existing proactive engine.
 5. **MEMORY.md frozen-snapshot + background consolidation** (hermes) — upgrades existing memory_manager;
    snapshot-at-start + durable-mid-session-writes pattern preserves prefix cache.
 6. **Parallel first-wins search** (Mark-XLVII) — tiny wiring on the existing background pool.

@@ -12,26 +12,26 @@
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
 | **Repo Imports (2)** | `market_profile_analyzer.py`; `modules/chart_gen.py` |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `matplotlib.pyplot.axis` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/chart_gen.py` |
-| `matplotlib.pyplot.bar` | `symbol` · Used directly in `raphael`.<br>**Used in:** `market_profile_analyzer.py`, `modules/chart_gen.py` |
-| `matplotlib.pyplot.close` | `symbol` · Used directly in `raphael`.<br>**Used in:** `market_profile_analyzer.py`, `modules/chart_gen.py` |
-| `matplotlib.pyplot.figure` | `symbol` · Used directly in `raphael`.<br>**Used in:** `market_profile_analyzer.py`, `modules/chart_gen.py` |
-| `matplotlib.pyplot.grid` | `symbol` · Used directly in `raphael`.<br>**Used in:** `market_profile_analyzer.py` |
-| `matplotlib.pyplot.pie` | `symbol` · Used directly in `raphael`.<br>**Used in:** `market_profile_analyzer.py`, `modules/chart_gen.py` |
-| `matplotlib.pyplot.plot` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/chart_gen.py` |
-| `matplotlib.pyplot.savefig` | `symbol` · Used directly in `raphael`.<br>**Used in:** `market_profile_analyzer.py`, `modules/chart_gen.py` |
-| `matplotlib.pyplot.scatter` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/chart_gen.py` |
-| `matplotlib.pyplot.style` | `symbol` · Used directly in `raphael`.<br>**Used in:** `market_profile_analyzer.py` |
-| `matplotlib.pyplot.text` | `symbol` · Used directly in `raphael`.<br>**Used in:** `market_profile_analyzer.py` |
-| `matplotlib.pyplot.tight_layout` | `symbol` · Used directly in `raphael`.<br>**Used in:** `market_profile_analyzer.py`, `modules/chart_gen.py` |
-| `matplotlib.pyplot.title` | `symbol` · Used directly in `raphael`.<br>**Used in:** `market_profile_analyzer.py`, `modules/chart_gen.py` |
-| `matplotlib.pyplot.xticks` | `symbol` · Used directly in `raphael`.<br>**Used in:** `market_profile_analyzer.py`, `modules/chart_gen.py` |
-| `matplotlib.pyplot.ylabel` | `symbol` · Used directly in `raphael`.<br>**Used in:** `market_profile_analyzer.py` |
-| `matplotlib.use` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/chart_gen.py` |
+| `matplotlib.pyplot.axis` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/chart_gen.py` |
+| `matplotlib.pyplot.bar` | `symbol` · Used directly in `agent`.<br>**Used in:** `market_profile_analyzer.py`, `modules/chart_gen.py` |
+| `matplotlib.pyplot.close` | `symbol` · Used directly in `agent`.<br>**Used in:** `market_profile_analyzer.py`, `modules/chart_gen.py` |
+| `matplotlib.pyplot.figure` | `symbol` · Used directly in `agent`.<br>**Used in:** `market_profile_analyzer.py`, `modules/chart_gen.py` |
+| `matplotlib.pyplot.grid` | `symbol` · Used directly in `agent`.<br>**Used in:** `market_profile_analyzer.py` |
+| `matplotlib.pyplot.pie` | `symbol` · Used directly in `agent`.<br>**Used in:** `market_profile_analyzer.py`, `modules/chart_gen.py` |
+| `matplotlib.pyplot.plot` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/chart_gen.py` |
+| `matplotlib.pyplot.savefig` | `symbol` · Used directly in `agent`.<br>**Used in:** `market_profile_analyzer.py`, `modules/chart_gen.py` |
+| `matplotlib.pyplot.scatter` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/chart_gen.py` |
+| `matplotlib.pyplot.style` | `symbol` · Used directly in `agent`.<br>**Used in:** `market_profile_analyzer.py` |
+| `matplotlib.pyplot.text` | `symbol` · Used directly in `agent`.<br>**Used in:** `market_profile_analyzer.py` |
+| `matplotlib.pyplot.tight_layout` | `symbol` · Used directly in `agent`.<br>**Used in:** `market_profile_analyzer.py`, `modules/chart_gen.py` |
+| `matplotlib.pyplot.title` | `symbol` · Used directly in `agent`.<br>**Used in:** `market_profile_analyzer.py`, `modules/chart_gen.py` |
+| `matplotlib.pyplot.xticks` | `symbol` · Used directly in `agent`.<br>**Used in:** `market_profile_analyzer.py`, `modules/chart_gen.py` |
+| `matplotlib.pyplot.ylabel` | `symbol` · Used directly in `agent`.<br>**Used in:** `market_profile_analyzer.py` |
+| `matplotlib.use` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/chart_gen.py` |
 
 ## Public Functions, Classes & Variables
 

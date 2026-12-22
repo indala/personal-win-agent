@@ -4,11 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Raphael is a **Windows voice-first AI desktop assistant** (formerly CEIL). Python 3.11+/3.14, PySide6 HUD, multi-LLM backend routing, specialized agents, tools, pure-Python Win32 native controls (`modules/win32_native.py`), distributed as a pure PyPI package. Only runs on Windows.
+Agent is a **Windows voice-first AI desktop assistant** (formerly CEIL). Python 3.11+/3.14, PySide6 HUD, multi-LLM backend routing, specialized agents, tools, pure-Python Win32 native controls (`modules/win32_native.py`), distributed as a pure PyPI package. Only runs on Windows.
 
 ## Common commands
 
-All commands run from the repo root (`D:\lab 3\raphael`):
+All commands run from the repo root (`D:\lab 3\agent`):
 
 ```bash
 # Run the assistant (PySide6 HUD)
@@ -54,7 +54,7 @@ twine check dist/*
 - `orchestrator/agent_orchestrator.py` routes tasks to **specialized agents** in `agents/` (manager, researcher, coding, browser, desktop, tool-manager, executor, ...).
 - Single-purpose capabilities live in `modules/` (STT see below, TTS, clipboard, screen, weather, chart_gen, file/process/UI control). Autonomy/loop-guard/proactivity live in `orchestrator/proactive_engine.py`, `loop_guard.py`, `health_monitor.py`.
 - Tools are dual-registered: the executable layer in `tools_meta/` (`registry.json`, `manager.py`, `marketplace.py`) plus orchestration in `orchestrator/tool_orchestrator.py`. `orchestrator/tool_audit.py` verifies every registered tool is ALSO exposed to the LLM in a domain map / core fallback / the prompt tool guide — a warning like `UNREACHABLE TOOL` means it is registered but the model can never call it.
-- `controller/raphael_controller` ties the chat loop, voice pipeline, memory, and orchestrator together; chat-only mode engages when no mic is present.
+- `controller/agent_controller` ties the chat loop, voice pipeline, memory, and orchestrator together; chat-only mode engages when no mic is present.
 
 ### Voice pipeline (`modules/voice_pipeline.py`, `stt.py`, `tts.py`)
 

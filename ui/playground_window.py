@@ -1,7 +1,7 @@
 """
-PlaygroundWindow — Standalone AI Interactive Studio Canvas for Raphael.
+PlaygroundWindow — Standalone AI Interactive Studio Canvas for Agent.
 
-Provides a rich canvas workspace where Raphael can dynamically render:
+Provides a rich canvas workspace where Agent can dynamically render:
 - Interactive Vector Charts (SVG: Line, Bar, Donut, Area)
 - Architecture & Sequence Diagrams (Formatted diagrams with styled node boxes)
 - KPI & Metrics Dashboard cards
@@ -196,7 +196,7 @@ class PlaygroundWindow(QWidget):
         tb_layout.setContentsMargins(14, 0, 10, 0)
         tb_layout.setSpacing(10)
 
-        self._title_label = QLabel("✨ Raphael Playground Studio")
+        self._title_label = QLabel("✨ Agent Playground Studio")
         self._title_label.setStyleSheet(
             "color: #38bdf8; font-weight: bold; font-size: 13px; font-family: 'Segoe UI', sans-serif;"
         )
@@ -278,10 +278,10 @@ class PlaygroundWindow(QWidget):
         welcome_html = """
         <div class="card">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                <h2 style="margin: 0; color: #38bdf8;">✨ Raphael Interactive Playground Studio</h2>
+                <h2 style="margin: 0; color: #38bdf8;">✨ Agent Interactive Playground Studio</h2>
                 <span class="badge badge-success">ACTIVE & READY</span>
             </div>
-            <p style="color: #94a3b8; font-size: 14px;">Welcome to your dynamic visual workspace. Raphael renders rich interactive content here in real time:</p>
+            <p style="color: #94a3b8; font-size: 14px;">Welcome to your dynamic visual workspace. Agent renders rich interactive content here in real time:</p>
             
             <div style="display: flex; gap: 12px; margin: 18px 0;">
                 <div class="metric-card">
@@ -309,7 +309,7 @@ class PlaygroundWindow(QWidget):
         """
         self.render_html(welcome_html)
 
-    # ── Public API for Raphael AI ───────────────────────────────────────────────
+    # ── Public API for Agent AI ───────────────────────────────────────────────
 
     def render_html(self, html_code: str, element_id: str = ""):
         """Render raw HTML or update content inside the Playground."""
@@ -430,7 +430,7 @@ class PlaygroundWindow(QWidget):
     def _export_html(self):
         """Export current playground canvas to HTML file."""
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export Playground HTML", "raphael_playground.html", "HTML Files (*.html)"
+            self, "Export Playground HTML", "agent_playground.html", "HTML Files (*.html)"
         )
         if path:
             try:

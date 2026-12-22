@@ -13,7 +13,7 @@ import sys
 logger = logging.getLogger(__name__)
 
 
-def send_notification(title: str, message: str, app_id: str = "Raphael AI") -> bool:
+def send_notification(title: str, message: str, app_id: str = "Agent AI") -> bool:
     """Send a native Windows desktop Toast notification.
 
     Args:

@@ -47,7 +47,7 @@ To check system states or list active tasks:
 
 ### List running processes matching a name
 ```powershell
-Get-Process | Where-Object { $_.Name -like "*raphael*" }
+Get-Process | Where-Object { $_.Name -like "*agent*" }
 ```
 
 ### List services and their status

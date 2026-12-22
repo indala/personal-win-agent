@@ -11,7 +11,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "recall_memory",
-                "description": "Recall everything Raphael knows about the user from long-term memory. Returns all stored information across all categories.",
+                "description": "Recall everything Agent knows about the user from long-term memory. Returns all stored information across all categories.",
                 "parameters": {"type": "object", "properties": {}},
             },
         },
@@ -44,7 +44,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "learn_from_feedback",
-                "description": "Save a behavioral rule or preference Raphael learned from the user (e.g. 'dont open browser for simple lookups', 'use bullet points for lists'). Call this when the user corrects your behavior or gives you a rule to follow. It persists across conversations.",
+                "description": "Save a behavioral rule or preference Agent learned from the user (e.g. 'dont open browser for simple lookups', 'use bullet points for lists'). Call this when the user corrects your behavior or gives you a rule to follow. It persists across conversations.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -94,7 +94,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "list_memories",
-                "description": "Search long-term memory using natural language. Returns the most relevant stored facts matching the query. Use this to check what Raphael knows about a specific topic before asking the user.",
+                "description": "Search long-term memory using natural language. Returns the most relevant stored facts matching the query. Use this to check what Agent knows about a specific topic before asking the user.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -133,7 +133,7 @@ def save_memory(category: str, key: str, value: str) -> str:
 
 
 def recall_memory() -> str:
-    """Retrieve everything Raphael knows from long-term memory."""
+    """Retrieve everything Agent knows from long-term memory."""
     from memory.memory_manager import format_memory_for_prompt, load_memory
     memory = load_memory()
     formatted = format_memory_for_prompt(memory)
@@ -142,13 +142,13 @@ def recall_memory() -> str:
 
 def learn_from_feedback(rule: str, condition: str) -> str:
     """
-    Save a behavioral rule for Raphael based on user feedback.
-    This ensures Raphael remembers the rule across conversations.
+    Save a behavioral rule for Agent based on user feedback.
+    This ensures Agent remembers the rule across conversations.
     """
     try:
         from memory.agent_memory import process_correction
-        # Save as a correction for Raphael's evolution memory
-        process_correction("raphael", condition, rule)
+        # Save as a correction for Agent's evolution memory
+        process_correction("agent", condition, rule)
         return f"Learned: when '{condition}' -> {rule}"
     except Exception as e:
         import logging

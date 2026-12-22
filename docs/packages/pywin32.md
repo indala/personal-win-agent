@@ -10,37 +10,37 @@
 | **Version Constraint** | `>=306 (Windows only)` |
 | **Installed Version** | `312` |
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
-| **Repo Imports (4)** | `controller/raphael_controller.py`; `modules/clipboard.py`; `modules/hotkeys.py`; `modules/tts_backends/sapi5_backend.py` |
+| **Repo Imports (4)** | `controller/agent_controller.py`; `modules/clipboard.py`; `modules/hotkeys.py`; `modules/tts_backends/sapi5_backend.py` |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `pythoncom.CoInitialize` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/tts_backends/sapi5_backend.py` |
-| `pythoncom.CoUninitialize` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/tts_backends/sapi5_backend.py` |
-| `win32api.GetModuleHandle` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/hotkeys.py` |
-| `win32clipboard.CF_DIB` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/clipboard.py` |
-| `win32clipboard.CloseClipboard` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/clipboard.py` |
-| `win32clipboard.EmptyClipboard` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/clipboard.py` |
-| `win32clipboard.OpenClipboard` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/clipboard.py` |
-| `win32clipboard.SetClipboardData` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/clipboard.py` |
-| `win32com.client.client` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/tts_backends/sapi5_backend.py` |
-| `win32con.MOD_ALT` | `symbol` · Used directly in `raphael`.<br>**Used in:** `controller/raphael_controller.py` |
-| `win32con.MOD_CONTROL` | `symbol` · Used directly in `raphael`.<br>**Used in:** `controller/raphael_controller.py`, `modules/hotkeys.py` |
-| `win32con.MOD_SHIFT` | `symbol` · Used directly in `raphael`.<br>**Used in:** `controller/raphael_controller.py`, `modules/hotkeys.py` |
-| `win32con.MOD_WIN` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/hotkeys.py` |
-| `win32con.WM_CLOSE` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/hotkeys.py` |
-| `win32con.WM_DESTROY` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/hotkeys.py` |
-| `win32con.WM_HOTKEY` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/hotkeys.py` |
-| `win32gui.CreateWindow` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/hotkeys.py` |
-| `win32gui.DefWindowProc` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/hotkeys.py` |
-| `win32gui.PostMessage` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/hotkeys.py` |
-| `win32gui.PostQuitMessage` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/hotkeys.py` |
-| `win32gui.PumpMessages` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/hotkeys.py` |
-| `win32gui.RegisterClass` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/hotkeys.py` |
-| `win32gui.RegisterHotKey` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/hotkeys.py` |
-| `win32gui.UnregisterHotKey` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/hotkeys.py` |
-| `win32gui.WNDCLASS` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/hotkeys.py` |
+| `pythoncom.CoInitialize` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/tts_backends/sapi5_backend.py` |
+| `pythoncom.CoUninitialize` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/tts_backends/sapi5_backend.py` |
+| `win32api.GetModuleHandle` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/hotkeys.py` |
+| `win32clipboard.CF_DIB` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/clipboard.py` |
+| `win32clipboard.CloseClipboard` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/clipboard.py` |
+| `win32clipboard.EmptyClipboard` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/clipboard.py` |
+| `win32clipboard.OpenClipboard` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/clipboard.py` |
+| `win32clipboard.SetClipboardData` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/clipboard.py` |
+| `win32com.client.client` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/tts_backends/sapi5_backend.py` |
+| `win32con.MOD_ALT` | `symbol` · Used directly in `agent`.<br>**Used in:** `controller/agent_controller.py` |
+| `win32con.MOD_CONTROL` | `symbol` · Used directly in `agent`.<br>**Used in:** `controller/agent_controller.py`, `modules/hotkeys.py` |
+| `win32con.MOD_SHIFT` | `symbol` · Used directly in `agent`.<br>**Used in:** `controller/agent_controller.py`, `modules/hotkeys.py` |
+| `win32con.MOD_WIN` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/hotkeys.py` |
+| `win32con.WM_CLOSE` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/hotkeys.py` |
+| `win32con.WM_DESTROY` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/hotkeys.py` |
+| `win32con.WM_HOTKEY` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/hotkeys.py` |
+| `win32gui.CreateWindow` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/hotkeys.py` |
+| `win32gui.DefWindowProc` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/hotkeys.py` |
+| `win32gui.PostMessage` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/hotkeys.py` |
+| `win32gui.PostQuitMessage` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/hotkeys.py` |
+| `win32gui.PumpMessages` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/hotkeys.py` |
+| `win32gui.RegisterClass` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/hotkeys.py` |
+| `win32gui.RegisterHotKey` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/hotkeys.py` |
+| `win32gui.UnregisterHotKey` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/hotkeys.py` |
+| `win32gui.WNDCLASS` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/hotkeys.py` |
 
 ## Public Functions, Classes & Variables
 

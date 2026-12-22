@@ -2,7 +2,7 @@
 Single-emitter adapter for the streaming event path.
 
 Wraps the ``StreamEvent`` generator produced by
-:meth:`RaphaelOrchestrator.process_message_events` so that each yielded
+:meth:`AgentOrchestrator.process_message_events` so that each yielded
 event is ALSO published as a typed ``EventBus`` payload — making the stream
 the *single emitter* for request-path outcomes.
 

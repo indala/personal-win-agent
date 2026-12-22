@@ -21,7 +21,7 @@ class HotkeyDialog(QDialog):
     """Modern dark-themed keyboard shortcuts reference dialog."""
 
     SHORTCUTS = [
-        ("Global", "Win + Shift + R", "Toggle Raphael Main HUD Window"),
+        ("Global", "Win + Shift + R", "Toggle Agent Main HUD Window"),
         ("Global", "Alt + Shift + C", "Mute / Unmute Microphone"),
         ("Global", "Alt + Shift + B", "Toggle Voice Sleep / Active Mode"),
         ("Global", "Alt + Shift + M", "Open Spotify Music Player Window"),

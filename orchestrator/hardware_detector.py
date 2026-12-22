@@ -353,7 +353,7 @@ def recommend_first_run() -> dict:
         f"Recommended engine: {engine}\n"
         f"Recommended model:  {model}\n"
         f"Endpoint URL:       {base_url}\n\n"
-        f"To use this, add to ~/.raphael/settings.toml:\n\n"
+        f"To use this, add to ~/.agent/settings.toml:\n\n"
         f"[[endpoints]]\n"
         f'name       = "{engine}-local"\n'
         f'base_url   = "{base_url}"\n'

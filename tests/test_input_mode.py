@@ -34,7 +34,7 @@ def test_prompt_builder_input_modality_text():
 
 
 def test_orchestrator_prompt_accepts_both_input_modes_without_banners(monkeypatch):
-    from orchestrator.core import RaphaelOrchestrator
+    from orchestrator.core import AgentOrchestrator
 
     monkeypatch.setattr(
         "orchestrator.memory_agent.get_relevant_context",
@@ -45,7 +45,7 @@ def test_orchestrator_prompt_accepts_both_input_modes_without_banners(monkeypatc
         lambda _scope, _query: "",
     )
 
-    orchestrator = RaphaelOrchestrator.__new__(RaphaelOrchestrator)
+    orchestrator = AgentOrchestrator.__new__(AgentOrchestrator)
     for input_mode in ("voice", "text"):
         prompt = orchestrator._get_system_prompt("test", input_mode=input_mode)
         content = prompt["content"]
@@ -54,10 +54,10 @@ def test_orchestrator_prompt_accepts_both_input_modes_without_banners(monkeypatc
 
 
 def test_filter_tts_for_input_mode_voice():
-    from controller.raphael_controller import RaphaelController
+    from controller.agent_controller import AgentController
 
-    controller = MagicMock(spec=RaphaelController)
-    filter_fn = RaphaelController._filter_tts_for_input_mode.__get__(controller, RaphaelController)
+    controller = MagicMock(spec=AgentController)
+    filter_fn = AgentController._filter_tts_for_input_mode.__get__(controller, AgentController)
 
     long_response = (
         "Here is the detailed solution to your question.\n\n"
@@ -72,10 +72,10 @@ def test_filter_tts_for_input_mode_voice():
 
 
 def test_filter_tts_for_input_mode_text_short():
-    from controller.raphael_controller import RaphaelController
+    from controller.agent_controller import AgentController
 
-    controller = MagicMock(spec=RaphaelController)
-    filter_fn = RaphaelController._filter_tts_for_input_mode.__get__(controller, RaphaelController)
+    controller = MagicMock(spec=AgentController)
+    filter_fn = AgentController._filter_tts_for_input_mode.__get__(controller, AgentController)
 
     short_response = "Sure, I have updated the file for you."
     res = filter_fn(short_response, input_mode="text")
@@ -83,10 +83,10 @@ def test_filter_tts_for_input_mode_text_short():
 
 
 def test_filter_tts_for_input_mode_text_headings_and_recommendations():
-    from controller.raphael_controller import RaphaelController
+    from controller.agent_controller import AgentController
 
-    controller = MagicMock(spec=RaphaelController)
-    filter_fn = RaphaelController._filter_tts_for_input_mode.__get__(controller, RaphaelController)
+    controller = MagicMock(spec=AgentController)
+    filter_fn = AgentController._filter_tts_for_input_mode.__get__(controller, AgentController)
 
     long_formatted_response = (
         "Here is a comprehensive breakdown of the options:\n\n"

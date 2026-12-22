@@ -134,7 +134,7 @@ fn top_k_indices(scores: Vec<f32>, k: usize) -> PyResult<Vec<usize>> {
 }
 
 #[pymodule]
-fn raphael_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
+fn agent_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(perceptual_diff, m)?)?;
     m.add_function(wrap_pyfunction!(cosine_similarity, m)?)?;
     m.add_function(wrap_pyfunction!(fast_token_estimate, m)?)?;

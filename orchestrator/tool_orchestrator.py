@@ -1,6 +1,6 @@
 """
 ToolOrchestrator — Intelligent tool routing, domain categorization, schema filtering,
-and health tracking for Raphael.
+and health tracking for Agent.
 
 Prevents prompt bloat and LLM confusion by injecting only relevant tool schemas
 for a given user query while maintaining a fallback core set.
@@ -51,9 +51,9 @@ DOMAIN_TOOL_MAP: dict[ToolDomain, tuple[str, ...]] = {
         "desktop_system_info",
         "desktop_network",
         "desktop_environment",
-        "get_raphael_ui_state",
-        "show_raphael_window",
-        "hide_raphael_window",
+        "get_agent_ui_state",
+        "show_agent_window",
+        "hide_agent_window",
         "capture_screen",
         "read_clipboard",
         "copy_to_clipboard",
@@ -214,7 +214,7 @@ CORE_FALLBACK_TOOLS: tuple[str, ...] = (
     "open_url",
     "tts_list_voices",
     "tts_set_voice",
-    "get_raphael_ui_state",
+    "get_agent_ui_state",
     "list_memories",
     "recall_memory",
     "create_goal",
@@ -235,7 +235,7 @@ MWS_CORE_TOOLS: tuple[str, ...] = (
 UNIVERSAL_CONTROL_TOOLS: tuple[str, ...] = (
     "set_system_volume",
     "get_system_volume",
-    "get_raphael_ui_state",
+    "get_agent_ui_state",
 )
 
 
@@ -319,8 +319,8 @@ def select_tool_schemas(
         return [
             schema
             for schema in selected
-            if str(schema.get("function", {}).get("name", "")) != "mcp_mws_run_raphael_agent"
-            and not str(schema.get("function", {}).get("name", "")).startswith("mcp_mws_raphael_")
+            if str(schema.get("function", {}).get("name", "")) != "mcp_mws_run_agent_agent"
+            and not str(schema.get("function", {}).get("name", "")).startswith("mcp_mws_agent_")
             and (
                 not str(schema.get("function", {}).get("name", "")).startswith("mcp_")
                 or str(schema.get("function", {}).get("name", "")).startswith("mcp_mws_")
@@ -405,8 +405,8 @@ def select_tool_schemas(
     return [
         schema
         for schema in selected
-        if str(schema.get("function", {}).get("name", "")) != "mcp_mws_run_raphael_agent"
-        and not str(schema.get("function", {}).get("name", "")).startswith("mcp_mws_raphael_")
+        if str(schema.get("function", {}).get("name", "")) != "mcp_mws_run_agent_agent"
+        and not str(schema.get("function", {}).get("name", "")).startswith("mcp_mws_agent_")
     ]
 
 

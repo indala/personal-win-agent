@@ -1,5 +1,5 @@
 """
-Animated HUD canvas for Raphael.
+Animated HUD canvas for Agent.
 Draws pulsing state indicators, spinning rings, particle effects,
 and status text at 60fps via QTimer.
 """

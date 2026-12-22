@@ -12,12 +12,12 @@
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
 | **Repo Imports (1)** | `modules/clipboard.py` |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `pyperclip.copy` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/clipboard.py` |
-| `pyperclip.paste` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/clipboard.py` |
+| `pyperclip.copy` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/clipboard.py` |
+| `pyperclip.paste` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/clipboard.py` |
 
 ## Public Functions, Classes & Variables
 

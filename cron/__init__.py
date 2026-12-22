@@ -1,5 +1,5 @@
 """
-Cron Scheduler Package for Raphael
+Cron Scheduler Package for Agent
 
 Provides background job scheduling with:
 - Multiple schedule formats (interval, cron, once, timestamp)

@@ -58,11 +58,11 @@ def test_registry_maps_every_event():
 
 def test_tool_executed_roundtrip():
     payload = ToolExecutedPayload(
-        agent="raphael", tool="get_weather", args={"city": "Paris"},
+        agent="agent", tool="get_weather", args={"city": "Paris"},
         result="sunny", round=3,
     )
     data = payload.to_dict()
-    assert data["agent"] == "raphael"
+    assert data["agent"] == "agent"
     assert data["round"] == 3
     rebuilt = ToolExecutedPayload.from_dict(data)
     assert rebuilt == payload
@@ -109,9 +109,9 @@ def test_task_completed_union_shapes():
     core = TaskCompletedPayload(user_input="hi", response="hello")
     assert core.to_dict() == {"user_input": "hi", "response": "hello"}
     # delegation shape
-    delegation = TaskCompletedPayload(from_agent="raphael", agent="coder", query="q", result="r")
+    delegation = TaskCompletedPayload(from_agent="agent", agent="coder", query="q", result="r")
     assert delegation.to_dict() == {
-        "from_agent": "raphael", "agent": "coder", "query": "q", "result": "r",
+        "from_agent": "agent", "agent": "coder", "query": "q", "result": "r",
     }
     # workflow shape
     workflow = TaskCompletedPayload(workflow="wf", steps=2, results=[{"a": 1}])
@@ -119,7 +119,7 @@ def test_task_completed_union_shapes():
 
 
 def test_agent_delegated_and_memory_updated():
-    d = AgentDelegatedPayload(from_agent="raphael", to_agent="researcher", query="q", depth=1)
+    d = AgentDelegatedPayload(from_agent="agent", to_agent="researcher", query="q", depth=1)
     assert AgentDelegatedPayload.from_dict(d.to_dict()) == d
     m = MemoryUpdatedPayload(source="organizer", updates=["note"])
     assert MemoryUpdatedPayload.from_dict(m.to_dict()) == m
@@ -139,13 +139,13 @@ def test_publish_typed_dispatches_correct_keys():
     bus.subscribe(TOOL_EXECUTED, handler)
     bus.publish_typed(
         TOOL_EXECUTED,
-        ToolExecutedPayload(agent="raphael", tool="get_weather", args={}, result="sunny", round=1),
+        ToolExecutedPayload(agent="agent", tool="get_weather", args={}, result="sunny", round=1),
     )
     assert len(received) == 1
     event, data = received[0]
     assert event == TOOL_EXECUTED
     assert data == {
-        "agent": "raphael", "tool": "get_weather", "args": {},
+        "agent": "agent", "tool": "get_weather", "args": {},
         "result": "sunny", "round": 1,
     }
 
@@ -176,6 +176,6 @@ def test_publish_typed_warns_on_type_mismatch():
     # TOOL_CREATED expects ToolRegistryChangedPayload, not ToolExecutedPayload
     bus.publish_typed(
         TOOL_CREATED,
-        ToolExecutedPayload(agent="raphael", tool="x", args={}, result="", round=0),
+        ToolExecutedPayload(agent="agent", tool="x", args={}, result="", round=0),
     )
     assert received == []

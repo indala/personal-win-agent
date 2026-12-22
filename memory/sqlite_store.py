@@ -47,6 +47,7 @@ from pathlib import Path
 from typing import cast
 
 import config
+from memory.profile_scope import DEFAULT_MEMORY_SCOPE, resolve_profile_id, use_memory_scope
 from modules.native_core import batch_cosine_similarity, top_k_indices
 
 logger = logging.getLogger(__name__)
@@ -79,16 +80,17 @@ _SENSITIVE_PATTERNS = re.compile(
 _BASE_SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS memories (
     id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id TEXT NOT NULL DEFAULT 'default',
     category  TEXT NOT NULL,
     key       TEXT NOT NULL,
     value     TEXT NOT NULL DEFAULT '',
     updated   TEXT NOT NULL DEFAULT '',
     created   TEXT NOT NULL DEFAULT '',
-    UNIQUE(category, key)
+    UNIQUE(profile_id, category, key)
 );
 
-CREATE INDEX IF NOT EXISTS idx_category ON memories(category);
-CREATE INDEX IF NOT EXISTS idx_updated  ON memories(updated DESC);
+CREATE INDEX IF NOT EXISTS idx_profile_category ON memories(profile_id, category);
+CREATE INDEX IF NOT EXISTS idx_profile_updated ON memories(profile_id, updated DESC);
 """
 
 _FTS_SCHEMA_SQL = """
@@ -169,14 +171,77 @@ class MemoryStore:
         return cast(sqlite3.Connection, self._local.conn)
 
     def _init_db(self) -> None:
-        """Create tables and FTS index on first use."""
+        """Create schema and transactionally assign legacy rows to the default profile."""
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._write_lock:
             conn = self._conn()
-            conn.executescript(_BASE_SCHEMA_SQL)
-            conn.commit()
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                table = conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='memories'"
+                ).fetchone()
+                if table is None:
+                    conn.execute(
+                        """
+                        CREATE TABLE memories (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            profile_id TEXT NOT NULL DEFAULT 'default',
+                            category TEXT NOT NULL,
+                            key TEXT NOT NULL,
+                            value TEXT NOT NULL DEFAULT '',
+                            updated TEXT NOT NULL DEFAULT '',
+                            created TEXT NOT NULL DEFAULT '',
+                            UNIQUE(profile_id, category, key)
+                        )
+                        """
+                    )
+                else:
+                    columns = {
+                        row["name"]
+                        for row in conn.execute("PRAGMA table_info(memories)").fetchall()
+                    }
+                    if "profile_id" not in columns:
+                        conn.execute("DROP TRIGGER IF EXISTS memories_ai")
+                        conn.execute("DROP TRIGGER IF EXISTS memories_au")
+                        conn.execute("DROP TRIGGER IF EXISTS memories_ad")
+                        conn.execute("DROP TABLE IF EXISTS memories_fts")
+                        conn.execute("ALTER TABLE memories RENAME TO memories_legacy_profile")
+                        conn.execute(
+                            """
+                            CREATE TABLE memories (
+                                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                                profile_id TEXT NOT NULL DEFAULT 'default',
+                                category TEXT NOT NULL,
+                                key TEXT NOT NULL,
+                                value TEXT NOT NULL DEFAULT '',
+                                updated TEXT NOT NULL DEFAULT '',
+                                created TEXT NOT NULL DEFAULT '',
+                                UNIQUE(profile_id, category, key)
+                            )
+                            """
+                        )
+                        conn.execute(
+                            """
+                            INSERT INTO memories (id, profile_id, category, key, value, updated, created)
+                            SELECT id, 'default', category, key, value, updated, created
+                            FROM memories_legacy_profile
+                            """
+                        )
+                        conn.execute("DROP TABLE memories_legacy_profile")
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_profile_category ON memories(profile_id, category)"
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_profile_updated ON memories(profile_id, updated DESC)"
+                )
+                conn.execute("PRAGMA user_version=2")
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
             try:
                 conn.executescript(_FTS_SCHEMA_SQL)
+                conn.execute("INSERT INTO memories_fts(memories_fts) VALUES('rebuild')")
                 conn.commit()
                 self._fts_available = True
             except sqlite3.OperationalError as e:
@@ -200,6 +265,7 @@ class MemoryStore:
         key: str,
         value: str,
         updated: str | None = None,
+        profile_id: str | None = None,
     ) -> None:
         """Insert or replace a memory entry.
 
@@ -210,6 +276,7 @@ class MemoryStore:
             updated:  ISO date string; defaults to today.
         """
         category = _normalise_category(category)
+        profile_id = resolve_profile_id(profile_id)
         key = key.strip()[:255]
         value = value.strip()[:MAX_VALUE_LENGTH]
         if not key or not value:
@@ -220,65 +287,85 @@ class MemoryStore:
             conn = self._conn()
             conn.execute(
                 """
-                INSERT INTO memories (category, key, value, updated, created)
-                VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT(category, key) DO UPDATE SET
+                INSERT INTO memories (profile_id, category, key, value, updated, created)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(profile_id, category, key) DO UPDATE SET
                     value   = excluded.value,
                     updated = excluded.updated
                 """,
-                (category, key, value, now_str, now_str),
+                (profile_id, category, key, value, now_str, now_str),
             )
             conn.commit()
 
-    def delete(self, category: str, key: str) -> bool:
+    def delete(self, category: str, key: str, profile_id: str | None = None) -> bool:
         """Delete a memory entry. Returns True if something was deleted."""
         category = _normalise_category(category)
+        profile_id = resolve_profile_id(profile_id)
         with self._write_lock:
             conn = self._conn()
             cur = conn.execute(
-                "DELETE FROM memories WHERE category=? AND key=?",
-                (category, key),
+                "DELETE FROM memories WHERE profile_id=? AND category=? AND key=?",
+                (profile_id, category, key),
             )
             conn.commit()
             return cur.rowcount > 0
 
-    def delete_category(self, category: str) -> int:
+    def delete_category(self, category: str, profile_id: str | None = None) -> int:
         """Delete all entries in a category. Returns count deleted."""
         category = _normalise_category(category)
+        profile_id = resolve_profile_id(profile_id)
         with self._write_lock:
             conn = self._conn()
             cur = conn.execute(
-                "DELETE FROM memories WHERE category=?", (category,)
+                "DELETE FROM memories WHERE profile_id=? AND category=?",
+                (profile_id, category),
             )
             conn.commit()
             return cur.rowcount
 
-    def upsert_many(self, entries: list[tuple[str, str, str]]) -> None:
+    def upsert_many(
+        self,
+        entries: list[tuple[str, str, str]],
+        profile_id: str | None = None,
+    ) -> None:
         """Bulk upsert. Each entry is (category, key, value)."""
+        profile_id = resolve_profile_id(profile_id)
         now_str = datetime.now().strftime("%Y-%m-%d")
         with self._write_lock:
             conn = self._conn()
             conn.executemany(
                 """
-                INSERT INTO memories (category, key, value, updated, created)
-                VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT(category, key) DO UPDATE SET
+                INSERT INTO memories (profile_id, category, key, value, updated, created)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(profile_id, category, key) DO UPDATE SET
                     value   = excluded.value,
                     updated = excluded.updated
                 """,
                 [
-                    (_normalise_category(c), k.strip()[:255], v.strip()[:MAX_VALUE_LENGTH], now_str, now_str)
+                    (
+                        profile_id,
+                        _normalise_category(c),
+                        k.strip()[:255],
+                        v.strip()[:MAX_VALUE_LENGTH],
+                        now_str,
+                        now_str,
+                    )
                     for c, k, v in entries
                     if k and v
                 ],
             )
             conn.commit()
 
-    def replace_categories(self, memory: dict[str, dict]) -> None:
+    def replace_categories(
+        self,
+        memory: dict[str, dict],
+        profile_id: str | None = None,
+    ) -> None:
         """Transactionally replace only categories explicitly present in memory."""
         if not isinstance(memory, dict):
             raise TypeError("memory must be a dict")
 
+        profile_id = resolve_profile_id(profile_id)
         from datetime import datetime
 
         now_str = datetime.now().strftime("%Y-%m-%d")
@@ -310,28 +397,28 @@ class MemoryStore:
 
                     if not kept:
                         conn.execute(
-                            "DELETE FROM memories WHERE category=?",
-                            (category,),
+                            "DELETE FROM memories WHERE profile_id=? AND category=?",
+                            (profile_id, category),
                         )
                         continue
 
                     placeholders = ",".join("?" for _ in kept)
                     conn.execute(
                         f"DELETE FROM memories WHERE category=? "
-                        f"AND key NOT IN ({placeholders})",
-                        (category, *kept.keys()),
+                        f"AND profile_id=? AND key NOT IN ({placeholders})",
+                        (category, profile_id, *kept.keys()),
                     )
 
                     conn.executemany(
                         """
-                        INSERT INTO memories (category, key, value, updated, created)
-                        VALUES (?, ?, ?, ?, ?)
-                        ON CONFLICT(category, key) DO UPDATE SET
+                        INSERT INTO memories (profile_id, category, key, value, updated, created)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(profile_id, category, key) DO UPDATE SET
                             value = excluded.value,
                             updated = excluded.updated
                         """,
                         [
-                            (category, key, value, updated, updated)
+                            (profile_id, category, key, value, updated, updated)
                             for key, (value, updated) in kept.items()
                         ],
                     )
@@ -343,40 +430,68 @@ class MemoryStore:
                     pass
                 raise
 
+    def delete_profile(self, profile_id: str) -> int:
+        """Permanently remove every SQLite memory row belonging to a profile."""
+        profile_id = resolve_profile_id(profile_id)
+        with self._write_lock:
+            conn = self._conn()
+            cursor = conn.execute("DELETE FROM memories WHERE profile_id=?", (profile_id,))
+            conn.commit()
+            return cursor.rowcount
+
     # ── Read API ─────────────────────────────────────────────────────────────
 
-    def get(self, category: str, key: str) -> str | None:
+    def get(
+        self,
+        category: str,
+        key: str,
+        profile_id: str | None = None,
+    ) -> str | None:
         """Exact key lookup. Returns value string or None."""
         category = _normalise_category(category)
+        profile_id = resolve_profile_id(profile_id)
         conn = self._conn()
         row = conn.execute(
-            "SELECT value FROM memories WHERE category=? AND key=?",
-            (category, key),
+            "SELECT value FROM memories WHERE profile_id=? AND category=? AND key=?",
+            (profile_id, category, key),
         ).fetchone()
         return row["value"] if row else None
 
-    def get_category(self, category: str) -> dict[str, dict]:
+    def get_category(
+        self,
+        category: str,
+        profile_id: str | None = None,
+    ) -> dict[str, dict]:
         """Return all entries in a category as {key: {value, updated}} dict."""
         category = _normalise_category(category)
+        profile_id = resolve_profile_id(profile_id)
         conn = self._conn()
         rows = conn.execute(
-            "SELECT key, value, updated FROM memories WHERE category=? ORDER BY updated DESC",
-            (category,),
+            """
+            SELECT key, value, updated FROM memories
+            WHERE profile_id=? AND category=? ORDER BY updated DESC
+            """,
+            (profile_id, category),
         ).fetchall()
         return {
             row["key"]: {"value": row["value"], "updated": row["updated"]}
             for row in rows
         }
 
-    def load_all(self) -> dict[str, dict[str, dict]]:
+    def load_all(self, profile_id: str | None = None) -> dict[str, dict[str, dict]]:
         """Load the full memory as a nested dict matching the old JSON format.
 
         Returns:
             {category: {key: {value: str, updated: str}}}
         """
+        profile_id = resolve_profile_id(profile_id)
         conn = self._conn()
         rows = conn.execute(
-            "SELECT category, key, value, updated FROM memories ORDER BY category, updated DESC"
+            """
+            SELECT category, key, value, updated FROM memories
+            WHERE profile_id=? ORDER BY category, updated DESC
+            """,
+            (profile_id,),
         ).fetchall()
 
         result: dict[str, dict[str, dict]] = {cat: {} for cat in VALID_CATEGORIES}
@@ -397,6 +512,7 @@ class MemoryStore:
         query: str,
         category: str | None = None,
         limit: int = DEFAULT_SEARCH_LIMIT,
+        profile_id: str | None = None,
     ) -> list[dict[str, str | float]]:
         """Full-text search across all memory entries using FTS5.
 
@@ -415,8 +531,9 @@ class MemoryStore:
         if not query or not query.strip():
             return []
 
+        profile_id = resolve_profile_id(profile_id)
         if not self._fts_available:
-            return self._like_search(query, category, limit)
+            return self._like_search(query, category, limit, profile_id)
 
         fts_query = _build_fts_query(query)
         if not fts_query:
@@ -434,10 +551,11 @@ class MemoryStore:
                     JOIN memories m ON memories_fts.rowid = m.id
                     WHERE memories_fts MATCH ?
                       AND m.category = ?
+                      AND m.profile_id = ?
                     ORDER BY score
                     LIMIT ?
                     """,
-                    (fts_query, category, limit),
+                    (fts_query, category, profile_id, limit),
                 ).fetchall()
             else:
                 rows = conn.execute(
@@ -447,10 +565,11 @@ class MemoryStore:
                     FROM memories_fts
                     JOIN memories m ON memories_fts.rowid = m.id
                     WHERE memories_fts MATCH ?
+                      AND m.profile_id = ?
                     ORDER BY score
                     LIMIT ?
                     """,
-                    (fts_query, limit),
+                    (fts_query, profile_id, limit),
                 ).fetchall()
 
             results = []
@@ -471,10 +590,14 @@ class MemoryStore:
         except sqlite3.OperationalError as e:
             # FTS syntax error — fall back to LIKE search
             logger.debug("FTS search failed ('%s'): %s — falling back to LIKE", fts_query, e)
-            return self._like_search(query, category, limit)
+            return self._like_search(query, category, limit, profile_id)
 
     def _like_search(
-        self, query: str, category: str | None, limit: int
+        self,
+        query: str,
+        category: str | None,
+        limit: int,
+        profile_id: str,
     ) -> list[dict[str, str | float]]:
         """Fallback LIKE-based search when FTS5 query fails."""
         conn = self._conn()
@@ -482,16 +605,16 @@ class MemoryStore:
         if category:
             rows = conn.execute(
                 """SELECT category, key, value, updated FROM memories
-                   WHERE category=? AND (key LIKE ? OR value LIKE ?)
+                   WHERE profile_id=? AND category=? AND (key LIKE ? OR value LIKE ?)
                    ORDER BY updated DESC LIMIT ?""",
-                (category, pattern, pattern, limit),
+                (profile_id, category, pattern, pattern, limit),
             ).fetchall()
         else:
             rows = conn.execute(
                 """SELECT category, key, value, updated FROM memories
-                   WHERE key LIKE ? OR value LIKE ?
+                   WHERE profile_id=? AND (key LIKE ? OR value LIKE ?)
                    ORDER BY updated DESC LIMIT ?""",
-                (pattern, pattern, limit),
+                (profile_id, pattern, pattern, limit),
             ).fetchall()
         return [
             {"category": r["category"], "key": r["key"],
@@ -505,6 +628,7 @@ class MemoryStore:
         category: str | None = None,
         limit: int = DEFAULT_SEARCH_LIMIT,
         rrf_k: int = 60,
+        profile_id: str | None = None,
     ) -> list[dict[str, str | float]]:
         """Hybrid search combining BM25/FTS5 keyword ranking with SIMD vector matching via RRF.
 
@@ -514,17 +638,23 @@ class MemoryStore:
         if not query or not query.strip():
             return []
 
+        profile_id = resolve_profile_id(profile_id)
         # 1. Exact/BM25 keyword search results
-        keyword_results = self.search(query, category=category, limit=limit * 2)
+        keyword_results = self.search(
+            query,
+            category=category,
+            limit=limit * 2,
+            profile_id=profile_id,
+        )
 
         # 2. Native SIMD vector search over candidate entries
         all_entries: list[tuple[str, str, str, str]] = []
         if category:
-            cat_dict = self.get_category(category)
+            cat_dict = self.get_category(category, profile_id=profile_id)
             for k, data in cat_dict.items():
                 all_entries.append((category, k, data["value"], data["updated"]))
         else:
-            full = self.load_all()
+            full = self.load_all(profile_id=profile_id)
             for cat, kvs in full.items():
                 for k, data in kvs.items():
                     all_entries.append((cat, k, data["value"], data["updated"]))
@@ -585,16 +715,24 @@ class MemoryStore:
 
     # ── Helpers ──────────────────────────────────────────────────────────────
 
-    def entry_count(self, category: str | None = None) -> int:
+    def entry_count(
+        self,
+        category: str | None = None,
+        profile_id: str | None = None,
+    ) -> int:
         """Return total number of stored entries (optionally filtered by category)."""
+        profile_id = resolve_profile_id(profile_id)
         conn = self._conn()
         if category:
             row = conn.execute(
-                "SELECT COUNT(*) AS n FROM memories WHERE category=?",
-                (_normalise_category(category),),
+                "SELECT COUNT(*) AS n FROM memories WHERE profile_id=? AND category=?",
+                (profile_id, _normalise_category(category)),
             ).fetchone()
         else:
-            row = conn.execute("SELECT COUNT(*) AS n FROM memories").fetchone()
+            row = conn.execute(
+                "SELECT COUNT(*) AS n FROM memories WHERE profile_id=?",
+                (profile_id,),
+            ).fetchone()
         return row["n"] if row else 0
 
     def close(self) -> None:
@@ -645,7 +783,8 @@ class MemoryStore:
                     entries.append((category, key, value))
 
         if entries:
-            self.upsert_many(entries)
+            with use_memory_scope(DEFAULT_MEMORY_SCOPE):
+                self.upsert_many(entries)
             logger.info(
                 "Migration: imported %d entries from %s → %s",
                 len(entries), json_path.name, self._db_path.name,
@@ -709,11 +848,12 @@ def get_store() -> MemoryStore:
                 _store = MemoryStore()
                 # Auto-migrate from JSON on first use if JSON exists and DB is empty
                 json_path = config.ROAMING_DIR / "memory" / "long_term.json"
-                if json_path.exists() and _store.entry_count() == 0:
-                    count = _store.migrate_from_json(json_path)
-                    if count:
-                        logger.info(
-                            "MemoryStore: auto-migrated %d entries from JSON → SQLite",
-                            count,
-                        )
+                with use_memory_scope(DEFAULT_MEMORY_SCOPE):
+                    if json_path.exists() and _store.entry_count() == 0:
+                        count = _store.migrate_from_json(json_path)
+                        if count:
+                            logger.info(
+                                "MemoryStore: auto-migrated %d entries from JSON → SQLite",
+                                count,
+                            )
     return _store

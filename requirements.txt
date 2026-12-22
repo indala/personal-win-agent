@@ -1,5 +1,5 @@
 # =============================================================================
-# Raphael — Voice-first AI Desktop Assistant for Windows
+# Agent — Voice-first AI Desktop Assistant for Windows
 # Production & Runtime Dependencies
 # =============================================================================
 

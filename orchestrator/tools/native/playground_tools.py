@@ -1,5 +1,5 @@
 """
-Playground tools — Native schemas and handlers for Raphael Playground Studio.
+Playground tools — Native schemas and handlers for Agent Playground Studio.
 """
 
 import logging
@@ -15,7 +15,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "render_playground_chart",
-                "description": "Render a live visual chart card in the Raphael Playground Studio canvas.",
+                "description": "Render a live visual chart card in the Agent Playground Studio canvas.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -47,7 +47,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "render_playground_diagram",
-                "description": "Render a system architecture or sequence diagram in the Raphael Playground Studio canvas.",
+                "description": "Render a system architecture or sequence diagram in the Agent Playground Studio canvas.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -68,7 +68,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "render_playground_html",
-                "description": "Render interactive custom HTML/CSS/JS components in the Raphael Playground Studio canvas.",
+                "description": "Render interactive custom HTML/CSS/JS components in the Agent Playground Studio canvas.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -85,7 +85,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "clear_playground",
-                "description": "Clear and reset all rendered contents from the Raphael Playground Studio interactive canvas workspace.",
+                "description": "Clear and reset all rendered contents from the Agent Playground Studio interactive canvas workspace.",
                 "parameters": {
                     "type": "object",
                     "properties": {},
@@ -96,7 +96,7 @@ def get_schemas() -> list[dict]:
 
 
 def _get_controller():
-    from controller.raphael_controller import get_controller_instance
+    from controller.agent_controller import get_controller_instance
     return get_controller_instance()
 
 
@@ -125,7 +125,7 @@ def _run_on_main_thread(fn):
 
 
 def render_playground_chart(chart_type: str, title: str, labels: list[str], values: list[float]) -> str:
-    """Render a visual chart in the Raphael Playground window."""
+    """Render a visual chart in the Agent Playground window."""
     def _do():
         ctrl = _get_controller()
         if ctrl and hasattr(ctrl, "_window_manager"):
@@ -137,12 +137,12 @@ def render_playground_chart(chart_type: str, title: str, labels: list[str], valu
 
     success = _run_on_main_thread(_do)
     if success:
-        return f"Rendered '{title}' ({chart_type} chart) in Raphael Playground Studio."
+        return f"Rendered '{title}' ({chart_type} chart) in Agent Playground Studio."
     return "Playground window manager unavailable."
 
 
 def render_playground_diagram(mermaid_code: str, title: str = "Architecture Diagram") -> str:
-    """Render a diagram in the Raphael Playground window."""
+    """Render a diagram in the Agent Playground window."""
     def _do():
         ctrl = _get_controller()
         if ctrl and hasattr(ctrl, "_window_manager"):
@@ -153,12 +153,12 @@ def render_playground_diagram(mermaid_code: str, title: str = "Architecture Diag
 
     success = _run_on_main_thread(_do)
     if success:
-        return f"Rendered diagram '{title}' in Raphael Playground Studio."
+        return f"Rendered diagram '{title}' in Agent Playground Studio."
     return "Playground window manager unavailable."
 
 
 def render_playground_html(html_code: str) -> str:
-    """Render interactive HTML components in the Raphael Playground window."""
+    """Render interactive HTML components in the Agent Playground window."""
     def _do():
         ctrl = _get_controller()
         if ctrl and hasattr(ctrl, "_window_manager"):
@@ -169,12 +169,12 @@ def render_playground_html(html_code: str) -> str:
 
     success = _run_on_main_thread(_do)
     if success:
-        return "Rendered custom HTML canvas in Raphael Playground Studio."
+        return "Rendered custom HTML canvas in Agent Playground Studio."
     return "Playground window manager unavailable."
 
 
 def clear_playground() -> str:
-    """Reset the Raphael Playground window canvas."""
+    """Reset the Agent Playground window canvas."""
     def _do():
         ctrl = _get_controller()
         if ctrl and hasattr(ctrl, "_window_manager"):
@@ -185,5 +185,5 @@ def clear_playground() -> str:
 
     success = _run_on_main_thread(_do)
     if success:
-        return "Cleared Raphael Playground Studio canvas."
+        return "Cleared Agent Playground Studio canvas."
     return "Playground window manager unavailable."

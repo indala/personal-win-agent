@@ -12,12 +12,12 @@
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
 | **Repo Imports (2)** | `ui/log_widget.py`; `ui/window_manager.py` |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `mistune.create_markdown` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/log_widget.py` |
-| `mistune.html` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/window_manager.py` |
+| `mistune.create_markdown` | `symbol` · Used directly in `agent`.<br>**Used in:** `ui/log_widget.py` |
+| `mistune.html` | `symbol` · Used directly in `agent`.<br>**Used in:** `ui/window_manager.py` |
 
 ## Public Functions, Classes & Variables
 

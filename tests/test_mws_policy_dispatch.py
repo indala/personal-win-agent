@@ -147,7 +147,7 @@ def test_static_meta_tool_mode_is_stable_across_queries(monkeypatch):
     import orchestrator.tool_orchestrator as module
 
     schemas = [
-        {"function": {"name": "get_raphael_ui_state"}},
+        {"function": {"name": "get_agent_ui_state"}},
         {"function": {"name": "desktop_snapshot_v2"}},
         {"function": {"name": "mcp_mws_search_tools"}},
         {"function": {"name": "mcp_mws_describe_tool"}},

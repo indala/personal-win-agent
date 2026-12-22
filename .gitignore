@@ -26,7 +26,7 @@ installer/
 # Rust target artifacts
 target/
 crates/**/target/
-crates/raphael_core/target/
+crates/agent_core/target/
 
 # Private signing keys
 *.pfx

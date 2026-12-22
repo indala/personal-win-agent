@@ -1,7 +1,7 @@
 """Persistent music library management — playlists, recently played tracking.
 
 Design:
-  - Temporary playlists are stored in ``%TEMP%/Raphael/playlists/`` by default.
+  - Temporary playlists are stored in ``%TEMP%/Agent/playlists/`` by default.
     These are created when the user says "play some X" — quick, ephemeral.
   - When the user says "save this playlist as 'Name'", the playlist JSON is
     copied to ``DATA_DIR/music/playlists.json`` AND all songs are downloaded
@@ -17,7 +17,7 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-TEMP_PLAYLISTS_DIR = Path(tempfile.gettempdir()) / "Raphael" / "playlists"
+TEMP_PLAYLISTS_DIR = Path(tempfile.gettempdir()) / "Agent" / "playlists"
 
 
 def _config_data_dir() -> Path:
@@ -65,7 +65,7 @@ def _ytdlp_cmd() -> list[str]:
 class PlaylistManager:
     """JSON-based playlist storage — temporary by default, persist on demand.
 
-    Temporary playlists live in ``%TEMP%/Raphael/playlists/playlists.json``.
+    Temporary playlists live in ``%TEMP%/Agent/playlists/playlists.json``.
     Use ``save_to_disk()`` to permanently persist a playlist + download all songs.
     """
 
@@ -162,7 +162,7 @@ class PlaylistManager:
     def save_to_disk(name: str) -> str:
         """Permanently save a temp playlist: copy JSON + download all songs.
 
-        This moves the playlist from ``%TEMP%/Raphael/playlists/`` to
+        This moves the playlist from ``%TEMP%/Agent/playlists/`` to
         ``DATA_DIR/music/playlists.json``, and downloads every song in the
         playlist to ``DATA_DIR/music/<name>/`` for offline playback.
         """

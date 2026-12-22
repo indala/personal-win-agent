@@ -10,7 +10,7 @@ def test_agent_memory_get_context_is_local_and_zero_llm(monkeypatch):
     import memory.agent_memory as agent_memory
 
     memory = {
-        "raphael": {
+        "agent": {
             "rules": [
                 {"text": "Prefer read-only terminal commands", "active": True},
                 {"text": "Keep answers concise", "active": True},
@@ -25,8 +25,8 @@ def test_agent_memory_get_context_is_local_and_zero_llm(monkeypatch):
     llm = MagicMock(return_value="LLM should not run")
     monkeypatch.setattr(agent_memory, "_call_llm", llm)
 
-    queried = agent_memory.get_context("raphael", "terminal tests status")
-    proactive = agent_memory.get_context("raphael", "")
+    queried = agent_memory.get_context("agent", "terminal tests status")
+    proactive = agent_memory.get_context("agent", "")
 
     assert "terminal" in queried.lower() or "tests" in queried.lower()
     assert proactive
@@ -34,7 +34,7 @@ def test_agent_memory_get_context_is_local_and_zero_llm(monkeypatch):
 
 
 def test_get_system_prompt_times_out_without_waiting_on_hung_futures(monkeypatch):
-    from orchestrator.core import RaphaelOrchestrator
+    from orchestrator.core import AgentOrchestrator
 
     class _HungFuture:
         def result(self, timeout=None):
@@ -59,7 +59,7 @@ def test_get_system_prompt_times_out_without_waiting_on_hung_futures(monkeypatch
 
     monkeypatch.setattr(concurrent.futures, "ThreadPoolExecutor", _factory)
 
-    orch = object.__new__(RaphaelOrchestrator)
+    orch = object.__new__(AgentOrchestrator)
     started = time.monotonic()
     prompt = orch._get_system_prompt("hello")
     elapsed = time.monotonic() - started
@@ -71,14 +71,14 @@ def test_get_system_prompt_times_out_without_waiting_on_hung_futures(monkeypatch
 
 
 def test_process_fetches_memory_once_across_tool_rounds(monkeypatch):
-    from orchestrator.core import RaphaelOrchestrator
+    from orchestrator.core import AgentOrchestrator
     import orchestrator.memory_agent as memory_agent
     import memory.agent_memory as agent_memory
 
     user_fetch = MagicMock(return_value="")
-    raphael_fetch = MagicMock(return_value="")
+    agent_fetch = MagicMock(return_value="")
     monkeypatch.setattr(memory_agent, "get_relevant_context", user_fetch)
-    monkeypatch.setattr(agent_memory, "get_context", raphael_fetch)
+    monkeypatch.setattr(agent_memory, "get_context", agent_fetch)
 
     tool_response = SimpleNamespace(
         content=None,
@@ -96,25 +96,25 @@ def test_process_fetches_memory_once_across_tool_rounds(monkeypatch):
     mock_llm.chat.side_effect = [tool_response, text_response]
 
     with patch("orchestrator.core.LLMClient", return_value=mock_llm):
-        orch = RaphaelOrchestrator()
+        orch = AgentOrchestrator()
     orch.llm = mock_llm
 
     result = orch.process_message("read my clipboard")
 
     assert result == "done"
     assert user_fetch.call_count == 1
-    assert raphael_fetch.call_count == 1
+    assert agent_fetch.call_count == 1
 
 
 def test_process_stream_fetches_memory_once_across_tool_rounds(monkeypatch):
-    from orchestrator.core import RaphaelOrchestrator
+    from orchestrator.core import AgentOrchestrator
     import orchestrator.memory_agent as memory_agent
     import memory.agent_memory as agent_memory
 
     user_fetch = MagicMock(return_value="")
-    raphael_fetch = MagicMock(return_value="")
+    agent_fetch = MagicMock(return_value="")
     monkeypatch.setattr(memory_agent, "get_relevant_context", user_fetch)
-    monkeypatch.setattr(agent_memory, "get_context", raphael_fetch)
+    monkeypatch.setattr(agent_memory, "get_context", agent_fetch)
 
     tool_response = SimpleNamespace(
         content=None,
@@ -133,14 +133,14 @@ def test_process_stream_fetches_memory_once_across_tool_rounds(monkeypatch):
     mock_llm.chat.return_value = text_response
 
     with patch("orchestrator.core.LLMClient", return_value=mock_llm):
-        orch = RaphaelOrchestrator()
+        orch = AgentOrchestrator()
     orch.llm = mock_llm
 
     events = list(orch.process_message_events("read my clipboard"))
 
     assert events
     assert user_fetch.call_count == 1
-    assert raphael_fetch.call_count == 1
+    assert agent_fetch.call_count == 1
 
 
 def test_request_budget_reads_config(monkeypatch):

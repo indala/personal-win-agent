@@ -12,25 +12,25 @@
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
 | **Repo Imports (6)** | `modules/process_control.py`; `modules/ui_control.py`; `orchestrator/hardware_detector.py`; `orchestrator/local_intents.py`; `orchestrator/tools/native/desktop.py` *(+1 more)* |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `psutil.AccessDenied` | `symbol` · Used directly in `raphael`.<br>**Used in:** `orchestrator/tools/native/desktop.py` |
-| `psutil.NoSuchProcess` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/process_control.py`, `modules/ui_control.py`, `orchestrator/tools/native/desktop.py` |
-| `psutil.Process` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/process_control.py`, `modules/ui_control.py` |
-| `psutil._common` | `symbol` · Used directly in `raphael`.<br>**Used in:** `orchestrator/tools/native/desktop.py` |
-| `psutil.boot_time` | `symbol` · Used directly in `raphael`.<br>**Used in:** `orchestrator/local_intents.py`, `orchestrator/tools/native/desktop.py` |
-| `psutil.cpu_count` | `symbol` · Used directly in `raphael`.<br>**Used in:** `orchestrator/hardware_detector.py`, `orchestrator/tools/native/desktop.py` |
-| `psutil.cpu_percent` | `symbol` · Used directly in `raphael`.<br>**Used in:** `orchestrator/local_intents.py`, `ui/system_metrics.py` |
-| `psutil.disk_partitions` | `symbol` · Used directly in `raphael`.<br>**Used in:** `orchestrator/tools/native/desktop.py` |
-| `psutil.disk_usage` | `symbol` · Used directly in `raphael`.<br>**Used in:** `orchestrator/local_intents.py`, `orchestrator/tools/native/desktop.py` |
-| `psutil.net_if_addrs` | `symbol` · Used directly in `raphael`.<br>**Used in:** `orchestrator/tools/native/desktop.py` |
-| `psutil.net_if_stats` | `symbol` · Used directly in `raphael`.<br>**Used in:** `orchestrator/local_intents.py`, `orchestrator/tools/native/desktop.py` |
-| `psutil.net_io_counters` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/system_metrics.py` |
-| `psutil.process_iter` | `symbol` · Used directly in `raphael`.<br>**Used in:** `orchestrator/tools/native/desktop.py` |
-| `psutil.sensors_battery` | `symbol` · Used directly in `raphael`.<br>**Used in:** `orchestrator/local_intents.py` |
-| `psutil.virtual_memory` | `symbol` · Used directly in `raphael`.<br>**Used in:** `orchestrator/hardware_detector.py`, `orchestrator/local_intents.py`, `orchestrator/tools/native/desktop.py`, `ui/system_metrics.py` |
+| `psutil.AccessDenied` | `symbol` · Used directly in `agent`.<br>**Used in:** `orchestrator/tools/native/desktop.py` |
+| `psutil.NoSuchProcess` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/process_control.py`, `modules/ui_control.py`, `orchestrator/tools/native/desktop.py` |
+| `psutil.Process` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/process_control.py`, `modules/ui_control.py` |
+| `psutil._common` | `symbol` · Used directly in `agent`.<br>**Used in:** `orchestrator/tools/native/desktop.py` |
+| `psutil.boot_time` | `symbol` · Used directly in `agent`.<br>**Used in:** `orchestrator/local_intents.py`, `orchestrator/tools/native/desktop.py` |
+| `psutil.cpu_count` | `symbol` · Used directly in `agent`.<br>**Used in:** `orchestrator/hardware_detector.py`, `orchestrator/tools/native/desktop.py` |
+| `psutil.cpu_percent` | `symbol` · Used directly in `agent`.<br>**Used in:** `orchestrator/local_intents.py`, `ui/system_metrics.py` |
+| `psutil.disk_partitions` | `symbol` · Used directly in `agent`.<br>**Used in:** `orchestrator/tools/native/desktop.py` |
+| `psutil.disk_usage` | `symbol` · Used directly in `agent`.<br>**Used in:** `orchestrator/local_intents.py`, `orchestrator/tools/native/desktop.py` |
+| `psutil.net_if_addrs` | `symbol` · Used directly in `agent`.<br>**Used in:** `orchestrator/tools/native/desktop.py` |
+| `psutil.net_if_stats` | `symbol` · Used directly in `agent`.<br>**Used in:** `orchestrator/local_intents.py`, `orchestrator/tools/native/desktop.py` |
+| `psutil.net_io_counters` | `symbol` · Used directly in `agent`.<br>**Used in:** `ui/system_metrics.py` |
+| `psutil.process_iter` | `symbol` · Used directly in `agent`.<br>**Used in:** `orchestrator/tools/native/desktop.py` |
+| `psutil.sensors_battery` | `symbol` · Used directly in `agent`.<br>**Used in:** `orchestrator/local_intents.py` |
+| `psutil.virtual_memory` | `symbol` · Used directly in `agent`.<br>**Used in:** `orchestrator/hardware_detector.py`, `orchestrator/local_intents.py`, `orchestrator/tools/native/desktop.py`, `ui/system_metrics.py` |
 
 ## Public Functions, Classes & Variables
 

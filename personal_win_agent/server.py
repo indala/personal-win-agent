@@ -6,7 +6,8 @@ import argparse
 import logging
 import os
 
-from raphael_mcp_server import RaphaelToolsMCP, mcp
+import config
+from agent_mcp_server import AgentToolsMCP, mcp
 
 logger = logging.getLogger("personal_win_agent.server")
 
@@ -26,17 +27,27 @@ def main(argv: list[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
 
+    mode_is_set = any(
+        name in os.environ
+        for name in ("AGENT_MCP_PERMISSION_MODE", "RAPHAEL_MCP_PERMISSION_MODE")
+    )
     if args.read_only:
-        os.environ["RAPHAEL_MCP_PERMISSION_MODE"] = "read_only"
-    elif args.read_write or "RAPHAEL_MCP_PERMISSION_MODE" not in os.environ:
-        os.environ["RAPHAEL_MCP_PERMISSION_MODE"] = "read_write"
+        os.environ["AGENT_MCP_PERMISSION_MODE"] = "read_only"
+    elif args.read_write or not mode_is_set:
+        os.environ["AGENT_MCP_PERMISSION_MODE"] = "read_write"
     if args.profile:
-        os.environ["RAPHAEL_MCP_EXPORT_PROFILE"] = args.profile
+        os.environ["AGENT_MCP_EXPORT_PROFILE"] = args.profile
 
-    server = RaphaelToolsMCP(
-        "PAI",
-        export_profile=os.environ.get("RAPHAEL_MCP_EXPORT_PROFILE", "gateway"),
-        permission_mode=os.environ.get("RAPHAEL_MCP_PERMISSION_MODE", "read_write"),
+    server = AgentToolsMCP(
+        config.AGENT_NAME,
+        export_profile=(
+            os.environ.get("AGENT_MCP_EXPORT_PROFILE")
+            or os.environ.get("RAPHAEL_MCP_EXPORT_PROFILE", "gateway")
+        ),
+        permission_mode=(
+            os.environ.get("AGENT_MCP_PERMISSION_MODE")
+            or os.environ.get("RAPHAEL_MCP_PERMISSION_MODE", "read_write")
+        ),
     )
     logger.info(
         "Starting PAI MCP Gateway Server (profile=%s, permission_mode=%s)...",
@@ -50,5 +61,5 @@ if __name__ == "__main__":
     main()
 
 
-__all__ = ["RaphaelToolsMCP", "main", "mcp"]
+__all__ = ["AgentToolsMCP", "main", "mcp"]
 

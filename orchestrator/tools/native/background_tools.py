@@ -1,7 +1,7 @@
 """
 LLM-callable tools for background task management.
 
-These tools let Raphael dispatch long-running work to the background thread pool
+These tools let Agent dispatch long-running work to the background thread pool
 and check on results later, so the main voice loop stays responsive.
 """
 
@@ -23,7 +23,7 @@ def run_in_background(tool_name: str, args: str | dict, label: str = "") -> str:
     Run a tool asynchronously in a background worker thread.
 
     Use this when a task will take more than a few seconds (e.g. web search,
-    file processing, browser automation) so Raphael stays responsive.
+    file processing, browser automation) so Agent stays responsive.
 
     Args:
         tool_name: The name of the tool to execute (e.g. "web_search").
@@ -190,10 +190,10 @@ def get_schemas() -> list[dict]:
             "function": {
                 "name": "run_in_background",
                 "description": (
-                    "Run a tool asynchronously in a background worker so Raphael stays responsive. "
+                    "Run a tool asynchronously in a background worker so Agent stays responsive. "
                     "Use for slow tasks: web searches, file processing, browser automation, "
                     "anything that takes more than a few seconds. "
-                    "Returns a task_id immediately. Raphael will speak a notification when done."
+                    "Returns a task_id immediately. Agent will speak a notification when done."
                 ),
                 "parameters": {
                     "type": "object",

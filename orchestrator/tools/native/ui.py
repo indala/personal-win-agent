@@ -244,7 +244,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "ui_enum_windows",
-                "description": "List all visible windows with handle, title, PID, process name, screen rect, and whether the window is protected (belongs to Raphael's own process chain). Use this to discover what windows exist before acting on them.",
+                "description": "List all visible windows with handle, title, PID, process name, screen rect, and whether the window is protected (belongs to Agent's own process chain). Use this to discover what windows exist before acting on them.",
                 "parameters": {
                     "type": "object",
                     "properties": {},
@@ -255,7 +255,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "ui_close_window",
-                "description": "Safely close a window by title. Refuses to close protected windows (Raphael's own host, terminal, IDE, etc.). Uses WM_CLOSE for clean shutdown — NOT Alt+F4.",
+                "description": "Safely close a window by title. Refuses to close protected windows (Agent's own host, terminal, IDE, etc.). Uses WM_CLOSE for clean shutdown — NOT Alt+F4.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -305,8 +305,8 @@ def get_schemas() -> list[dict]:
         {
             "type": "function",
             "function": {
-                "name": "get_raphael_ui_state",
-                "description": "Check Raphael's current UI presentation state — returns 'window' (main HUD window visible) or 'floating_icon' (minimized to floating minion icon).",
+                "name": "get_agent_ui_state",
+                "description": "Check Agent's current UI presentation state — returns 'window' (main HUD window visible) or 'floating_icon' (minimized to floating minion icon).",
                 "parameters": {
                     "type": "object",
                     "properties": {},
@@ -316,8 +316,8 @@ def get_schemas() -> list[dict]:
         {
             "type": "function",
             "function": {
-                "name": "show_raphael_window",
-                "description": "Show Raphael's main HUD window and switch UI presentation state to 'window'.",
+                "name": "show_agent_window",
+                "description": "Show Agent's main HUD window and switch UI presentation state to 'window'.",
                 "parameters": {
                     "type": "object",
                     "properties": {},
@@ -327,8 +327,8 @@ def get_schemas() -> list[dict]:
         {
             "type": "function",
             "function": {
-                "name": "hide_raphael_window",
-                "description": "Hide Raphael's main HUD window to floating minion icon mode and switch UI presentation state to 'floating_icon'.",
+                "name": "hide_agent_window",
+                "description": "Hide Agent's main HUD window to floating minion icon mode and switch UI presentation state to 'floating_icon'.",
                 "parameters": {
                     "type": "object",
                     "properties": {},
@@ -764,7 +764,7 @@ def ui_close_window(title: str) -> str:
     from modules.ui_control import close_window as _close_window
     from modules.ui_control import is_protected_window as _is_protected
     if _is_protected(title):
-        return f"Error: Refusing to close '{title}' — it is a protected window (part of Raphael's process chain)."
+        return f"Error: Refusing to close '{title}' — it is a protected window (part of Agent's process chain)."
     if _close_window(title):
         return f"Closed window '{title}'."
     return f"Failed to close window '{title}'."
@@ -935,31 +935,31 @@ def set_brightness(level: int) -> str:
     return f"Brightness set to {level}%."
 
 
-def get_raphael_ui_state() -> str:
-    """Check Raphael's current UI presentation state ('window' or 'floating_icon')."""
-    from controller.raphael_controller import get_controller_instance
+def get_agent_ui_state() -> str:
+    """Check Agent's current UI presentation state ('window' or 'floating_icon')."""
+    from controller.agent_controller import get_controller_instance
     ctrl = get_controller_instance()
     if ctrl is not None:
         state_mode = ctrl.get_ui_state()
-        return f"Raphael UI is currently in '{state_mode}' state."
-    return "Raphael UI is in 'window' state."
+        return f"Agent UI is currently in '{state_mode}' state."
+    return "Agent UI is in 'window' state."
 
 
-def show_raphael_window() -> str:
-    """Show Raphael's main HUD window."""
-    from controller.raphael_controller import get_controller_instance
+def show_agent_window() -> str:
+    """Show Agent's main HUD window."""
+    from controller.agent_controller import get_controller_instance
     ctrl = get_controller_instance()
     if ctrl is not None:
         ctrl.show_main_window()
-        return "Raphael main HUD window is now visible (WINDOW state)."
-    return "Raphael controller not running."
+        return "Agent main HUD window is now visible (WINDOW state)."
+    return "Agent controller not running."
 
 
-def hide_raphael_window() -> str:
-    """Hide Raphael's main HUD window to floating minion icon mode."""
-    from controller.raphael_controller import get_controller_instance
+def hide_agent_window() -> str:
+    """Hide Agent's main HUD window to floating minion icon mode."""
+    from controller.agent_controller import get_controller_instance
     ctrl = get_controller_instance()
     if ctrl is not None:
         ctrl.hide_main_window()
-        return "Raphael main HUD window hidden (FLOATING_ICON state)."
-    return "Raphael controller not running."
+        return "Agent main HUD window hidden (FLOATING_ICON state)."
+    return "Agent controller not running."

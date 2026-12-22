@@ -1,5 +1,5 @@
 """
-Raphael Universal File Processor.
+Agent Universal File Processor.
 
 Supported types and actions (non-AI operations only — AI analysis is handled by the LLM):
 

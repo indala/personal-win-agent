@@ -8,7 +8,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-_ALIAS = "raphael_audio"
+_ALIAS = "agent_audio"
 
 
 def _mci(cmd: str) -> int:

@@ -1,4 +1,4 @@
-"""Tool registry for Raphael's Windows desktop tools and configured MCP servers."""
+"""Tool registry for Agent's Windows desktop tools and configured MCP servers."""
 
 import contextlib
 import importlib
@@ -137,8 +137,11 @@ def _ensure_tools_loaded():
     _tools_initialized = len(_failed_modules) == 0
 
 
-# Check environment variable escape hatch
-_EAGER_ENV = os.environ.get("RAPHAEL_EAGER_TOOLS", "").strip().lower()
+# Check environment variable escape hatch. The old name remains a compatibility alias.
+_EAGER_ENV = (
+    os.environ.get("AGENT_EAGER_TOOLS")
+    or os.environ.get("RAPHAEL_EAGER_TOOLS", "")
+).strip().lower()
 if _EAGER_ENV in ("1", "true", "yes", "on"):
     _ensure_tools_loaded()
 
@@ -219,7 +222,7 @@ PARALLEL_SAFE_TOOLS: set[str] = {
     "desktop_network",
     "desktop_environment",
     "get_active_window_info",
-    "get_raphael_ui_state",
+    "get_agent_ui_state",
     "ui_enum_windows",
     "ui_get_explorer_selection",
     "ui_get_monitors",

@@ -1,14 +1,14 @@
-﻿# Raphael Voice Identity & Offline STT Engineering Plan
+﻿# Agent Voice Identity & Offline STT Engineering Plan
 
 > **Status:** Exploratory / Benchmarking in progress (`2026-12-17`)  
-> **Source:** Extracted and structured from [conversion.md](file:///e:/mohan/raphael/docs/conversion.md)  
+> **Source:** Extracted and structured from [conversion.md](file:///e:/mohan/agent/docs/conversion.md)  
 > **Goal:** Find the best local/offline engineering design for **Speaker Recognition (Voice Biometrics)** and **Indian-Accented English + Telugu/Hindi Code-Switched Speech-to-Text (STT)** on Windows laptops (4–8+ GB RAM, CPU-first, no GPU required).
 
 ---
 
 ## 1. High-Level Separation of Concerns
 
-Keep **Voice Identity (who is speaking)** and **Speech Recognition (what was said)** decoupled from **Raphael's Agent Orchestration** (`RaphaelController → RaphaelOrchestrator → LLM → ToolOrchestrator → ToolExecutor`):
+Keep **Voice Identity (who is speaking)** and **Speech Recognition (what was said)** decoupled from **Agent's Agent Orchestration** (`AgentController → AgentOrchestrator → LLM → ToolOrchestrator → ToolExecutor`):
 
 ```text
 Microphone Audio (16 kHz mono)
@@ -17,7 +17,7 @@ Microphone Audio (16 kHz mono)
   │       │       └──► SpeakerIdentity (known user / unknown guest)
   │       └──► STT Engine Interface (SraVaani / Faster-Whisper / Future)
   │               └──► Raw Transcript ──► Transcript Normalization
-  └──► ContextResolver + PermissionManager ──► RaphaelOrchestrator
+  └──► ContextResolver + PermissionManager ──► AgentOrchestrator
 ```
 
 ### Core Architectural Rules
@@ -28,7 +28,7 @@ Microphone Audio (16 kHz mono)
 5. **Isolate speaker contexts:**
    - **Speaker context:** personal preferences & history (never leaked across users).
    - **Conversation context:** current session (shared only when explicitly in a shared session).
-   - **Global context:** shared Raphael settings.
+   - **Global context:** shared Agent settings.
    - **Unknown speakers:** never force-match to the closest known profile; route to an isolated temporary guest context with calibrated FAR/FRR thresholds.
 
 ---
@@ -102,13 +102,13 @@ Tested on **Windows 11 Pro (build 26300)** using `mws` MCP:
   - **Confidence:** `0.20`–`0.36`.
   - **Speed:** `57s` for `659s` of audio (~11.5× faster than real time).
   - **Failure causes:** Legacy acoustic model failed on Indian accents, MP3 compression, and India-specific terms (`"lakh"` → `"lockerbie"`/`"lock up"`, `"PMSBY"` → `"pianist levi"`, `"Sukanya Samriddhi"` garbled).
-- **Conclusion:** Built-in legacy Windows Speech Recognition (`MS-1033-80-DESK`) is **not viable** for Raphael STT.
+- **Conclusion:** Built-in legacy Windows Speech Recognition (`MS-1033-80-DESK`) is **not viable** for Agent STT.
 
 ---
 
 ## 5. Next Engineering Steps (Benchmark Harness First)
 
-Before wiring any STT or Speaker ID engine into Raphael:
+Before wiring any STT or Speaker ID engine into Agent:
 1. **Build an independent Python benchmark harness** using identical 16 kHz mono WAV preprocessing and VAD across all candidate models.
 2. **Assemble a representative evaluation dataset** (30–50+ recordings with verified reference transcripts):
    - Pure Indian-accented English (including technical/programming terms and numbers),
@@ -119,4 +119,4 @@ Before wiring any STT or Speaker ID engine into Raphael:
    - Cold-start load time, warm transcription latency & RTF,
    - Peak RSS / RAM and CPU utilization,
    - WER, CER, code-switch accuracy, and technical-term accuracy.
-4. **Select the winning STT engine** (`SraVaani 1.0` vs. `faster-whisper` `small` `int8` vs. `IndicConformer`) and then design Raphael's decoupled background worker integration.
+4. **Select the winning STT engine** (`SraVaani 1.0` vs. `faster-whisper` `small` `int8` vs. `IndicConformer`) and then design Agent's decoupled background worker integration.

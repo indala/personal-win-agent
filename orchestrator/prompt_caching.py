@@ -11,7 +11,7 @@ reducing cost by up to 90% on long sessions.
 
 Where breakpoints are placed:
   1. The system message (always, if present) — highest-value cache point since
-     Raphael's system prompt is large and constant across turns.
+     Agent's system prompt is large and constant across turns.
   2. After the oldest N tool-result messages when the history is long — caches
      the "completed work" portion of a long agentic task.
 
@@ -163,7 +163,7 @@ def build_prompt_cache_plan(
     """Inject cache_control breakpoints into messages for Anthropic caching.
 
     Strategy:
-      1. System message — always the first breakpoint. Raphael's system prompt
+      1. System message — always the first breakpoint. Agent's system prompt
          is large (~4k chars) and constant, making it the highest-value cache.
       2. Stable history tail boundary — place a breakpoint at
          ``len(messages) - PROTECT_TAIL - 1`` to cache completed work in long

@@ -1,4 +1,4 @@
-"""Client-managed stateless agent profiles for Raphael MCP.
+"""Client-managed stateless agent profiles for Agent MCP.
 
 Profiles store (name, role, instruction, tips, allowed_tools) in
 DATA_DIR/mcp_agent_profiles.json — completely isolated from user memory/.
@@ -160,7 +160,7 @@ def create_profile(
             agent_type="mcp_stateless",
             owner_user_id="default",
         ) is not None:
-            raise ValueError(f"Agent profile '{key}' already exists. Use edit_raphael_agent.")
+            raise ValueError(f"Agent profile '{key}' already exists. Use edit_agent_agent.")
         definition = registry.create_definition(
             name=key,
             role=role,

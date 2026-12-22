@@ -6,7 +6,7 @@ from orchestrator.endpoint_registry import Endpoint
 
 def _messages():
     return [
-        {"role": "system", "content": "You are Raphael."},
+        {"role": "system", "content": "You are Agent."},
         {"role": "user", "content": "Task 1"},
         {"role": "assistant", "content": "Working"},
         {"role": "tool", "tool_call_id": "call-1", "content": "Tool result"},

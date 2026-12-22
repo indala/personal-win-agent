@@ -22,6 +22,7 @@ SETTINGS_FILE = "settings.toml"
 
 _SECTION_MAP: dict[str, str] = {
     "AGENT_NAME": "general",
+    "AGENT_WAKE_WORD": "general",
     "LLM_FALLBACK_BACKENDS": "llm",
     "TEXT_PRIORITY": "llm",
     "VISION_PRIORITY": "llm",
@@ -185,6 +186,10 @@ def apply_to_config(config_module):
     """Merge loaded settings into a config module's namespace."""
     settings = load()
     for key, val in settings.items():
+        if key == "STT_WAKE_WORDS":
+            if isinstance(val, list):
+                config_module.STT_WAKE_WORD_ALIASES = val
+            continue
         if not hasattr(config_module, key):
             continue
         existing = getattr(config_module, key)
@@ -220,3 +225,6 @@ def apply_to_config(config_module):
                 setattr(config_module, key, normalized)
             else:
                 logger.warning("Ignoring non-list JSON for list setting %s", key)
+    refresh = getattr(config_module, "refresh_agent_voice_settings", None)
+    if callable(refresh):
+        refresh()

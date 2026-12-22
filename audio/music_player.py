@@ -1,5 +1,5 @@
 """
-MusicPlayer — in-app music playback engine for Raphael.
+MusicPlayer — in-app music playback engine for Agent.
 
 Singleton class managing a song queue, background playback thread, streaming via
 yt-dlp, chunked sounddevice playback, volume, seek, shuffle, repeat modes, and
@@ -9,7 +9,7 @@ Thread safety:
   - All queue/state mutations: ``self._lock`` (RLock)
   - All ``sd.play()``/``sd.stop()`` calls: ``_AUDIO_LOCK`` (shared with TTS)
   - Stop/skip signalling: ``self._music_interrupted`` (Event) for music actions,
-    ``_interrupted`` (from modules.tts) for global "stop Raphael"
+    ``_interrupted`` (from modules.tts) for global "stop Agent"
 """
 
 import logging
@@ -40,7 +40,7 @@ STREAM_BUFFER_SECONDS = 3      # seconds of initial audio pre-buffer for streami
 MIN_PREBUF_SECONDS = 2         # minimum pre-buffer even on fast networks
 MAX_PREBUF_SECONDS = 12        # maximum pre-buffer on very slow networks
 BITRATE_FALLBACK_FACTOR = 0.5  # fallback to download if throughput < 50% of required
-TEMP_DIR = Path(tempfile.gettempdir()) / "Raphael" / "temp_music"
+TEMP_DIR = Path(tempfile.gettempdir()) / "Agent" / "temp_music"
 
 
 # ── Network Monitor ────────────────────────────────────────────────────────
@@ -148,7 +148,7 @@ class NetworkMonitor:
 def cleanup_temp_files(max_age_days: int = 7) -> int:
     """Delete temp-downloaded music files older than *max_age_days* days.
 
-    Temp downloads accumulate in ``%TEMP%/Raphael/temp_music/`` and nothing
+    Temp downloads accumulate in ``%TEMP%/Agent/temp_music/`` and nothing
     else removes them; anything older than a week is considered stale.
     Returns the number of files deleted.
     """
@@ -841,7 +841,7 @@ class MusicPlayer:
                 # Play the decoded song
                 self._play_entry(entry)
 
-                # 🛑 Check global interrupt (stop Raphael) — don't advance
+                # 🛑 Check global interrupt (stop Agent) — don't advance
                 if _interrupted.is_set():
                     with self._lock:
                         old = self._state

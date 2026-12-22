@@ -1,8 +1,8 @@
 """
-Raphael Tools-Only MCP Server.
+Agent Tools-Only MCP Server.
 
-Exposes Raphael's registered native and generated tools directly over MCP stdio
-without routing through Raphael's LLM/agent orchestrator.
+Exposes Agent's registered native and generated tools directly over MCP stdio
+without routing through Agent's LLM/agent orchestrator.
 """
 
 import asyncio
@@ -21,6 +21,11 @@ from mcp import types
 from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
 
+import config
+from _user_settings.settings_manager import apply_to_config
+
+apply_to_config(config)
+
 # Add project root to path
 project_root = Path(__file__).resolve().parent
 if str(project_root) not in sys.path:
@@ -35,7 +40,7 @@ logging.basicConfig(
     stream=sys.stderr,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
-logger = logging.getLogger("raphael_mcp_server")
+logger = logging.getLogger("agent_mcp_server")
 
 from agents.base_agent import is_stateless_tool_blocked  # noqa: E402
 from orchestrator.policy import (  # noqa: E402
@@ -69,6 +74,11 @@ EXPORT_PROFILES: dict[str, set[str] | None] = {
 }
 
 
+def _environment_value(name: str, legacy_name: str, default: str = "") -> str:
+    """Prefer the agent-prefixed setting while accepting its documented legacy alias."""
+    return os.environ.get(name) or os.environ.get(legacy_name) or default
+
+
 def _is_gateway_allowed_tool(name: str) -> bool:
     reg = get_tool_registrations().get(name)
     src = str(getattr(reg, "source", "") or "") if reg is not None else ""
@@ -84,7 +94,7 @@ def _resolve_export_schemas(
         return select_tool_schemas(allowlist=sorted(export_allowlist), include_mcp=False)
     if export_profile not in EXPORT_PROFILES:
         raise ValueError(
-            f"Unknown Raphael MCP export profile '{export_profile}'. "
+            f"Unknown Agent MCP export profile '{export_profile}'. "
             f"Valid profiles: {sorted(EXPORT_PROFILES)}"
         )
     profile_allowlist = EXPORT_PROFILES[export_profile]
@@ -97,7 +107,7 @@ def _build_mcp_tools(
     export_profile: str = "all",
     export_allowlist: list[str] | set[str] | None = None,
 ) -> list[types.Tool]:
-    """Convert Raphael's OpenAI-style tool schemas into MCP Tool definitions."""
+    """Convert Agent's OpenAI-style tool schemas into MCP Tool definitions."""
     tools: list[types.Tool] = []
     seen: set[str] = set()
     for entry in _resolve_export_schemas(export_profile, export_allowlist):
@@ -117,7 +127,7 @@ def _build_mcp_tools(
         tools.append(
             types.Tool(
                 name=name,
-                description=str(func_schema.get("description") or f"Raphael tool: {name}"),
+                description=str(func_schema.get("description") or f"Agent tool: {name}"),
                 inputSchema=parameters,
             )
         )
@@ -142,8 +152,8 @@ def _build_gateway_tools() -> list[types.Tool]:
     """Return mws-style compact discovery + stateless agent tools."""
     return [
         types.Tool(
-            name="search_raphael_tools",
-            description="Search Raphael's stateless native tools by keyword (name or description).",
+            name="search_agent_tools",
+            description="Search Agent's stateless native tools by keyword (name or description).",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -153,36 +163,36 @@ def _build_gateway_tools() -> list[types.Tool]:
             },
         ),
         types.Tool(
-            name="describe_raphael_tool",
-            description="Get the full description and JSON input schema for a Raphael tool.",
+            name="describe_agent_tool",
+            description="Get the full description and JSON input schema for a Agent tool.",
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "name": {"type": "string", "description": "Exact Raphael tool name."},
+                    "name": {"type": "string", "description": "Exact Agent tool name."},
                 },
                 "required": ["name"],
             },
         ),
         types.Tool(
-            name="call_raphael_tool",
-            description="Execute a stateless Raphael native tool by name with JSON arguments.",
+            name="call_agent_tool",
+            description="Execute a stateless Agent native tool by name with JSON arguments.",
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "name": {"type": "string", "description": "Exact Raphael tool name."},
+                    "name": {"type": "string", "description": "Exact Agent tool name."},
                     "arguments": {"type": "object", "description": "Arguments dict for the tool."},
                 },
                 "required": ["name"],
             },
         ),
         types.Tool(
-            name="list_raphael_agents",
-            description="List client-created Raphael agent profiles.",
+            name="list_agent_agents",
+            description="List client-created Agent agent profiles.",
             inputSchema={"type": "object", "properties": {}},
         ),
         types.Tool(
-            name="create_raphael_agent",
-            description="Create a custom stateless Raphael agent profile (role, instruction, tips). Isolated from user memory.",
+            name="create_agent_agent",
+            description="Create a custom stateless Agent agent profile (role, instruction, tips). Isolated from user memory.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -197,15 +207,15 @@ def _build_gateway_tools() -> list[types.Tool]:
                     "allowed_tools": {
                         "type": "array",
                         "items": {"type": "string"},
-                        "description": "Optional list of Raphael tool names this profile may use.",
+                        "description": "Optional list of Agent tool names this profile may use.",
                     },
                 },
                 "required": ["name", "role", "instruction"],
             },
         ),
         types.Tool(
-            name="edit_raphael_agent",
-            description="Edit an existing custom Raphael agent profile (role, instruction, tips, allowed_tools).",
+            name="edit_agent_agent",
+            description="Edit an existing custom Agent agent profile (role, instruction, tips, allowed_tools).",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -231,8 +241,8 @@ def _build_gateway_tools() -> list[types.Tool]:
             },
         ),
         types.Tool(
-            name="delete_raphael_agent",
-            description="Delete a custom Raphael agent profile by name.",
+            name="delete_agent_agent",
+            description="Delete a custom Agent agent profile by name.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -242,15 +252,15 @@ def _build_gateway_tools() -> list[types.Tool]:
             },
         ),
         types.Tool(
-            name="run_raphael_agent",
+            name="run_agent_agent",
             description=(
-                "Run a stateless Raphael custom-profiled agent. "
+                "Run a stateless Agent custom-profiled agent. "
                 "Isolated from user memory, cannot call MCP tools, and caching is opt-in (use_cache=false by default)."
             ),
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "agent": {"type": "string", "description": "Profile name from list_raphael_agents."},
+                    "agent": {"type": "string", "description": "Profile name from list_agent_agents."},
                     "task": {"type": "string", "description": "Clear task description for the agent."},
                     "timeout_s": {"type": "integer", "description": "Timeout in seconds (default 60, max 300)."},
                     "use_cache": {"type": "boolean", "description": "Opt-in cache for pure/idempotent tasks. Default false."},
@@ -261,12 +271,12 @@ def _build_gateway_tools() -> list[types.Tool]:
     ]
 
 
-class RaphaelToolsMCP:
-    """MCP server exposing Raphael's tools and stateless agents."""
+class AgentToolsMCP:
+    """MCP server exposing Agent's tools and stateless agents."""
 
     def __init__(
         self,
-        name: str = "Raphael",
+        name: str = "Agent",
         export_profile: str | None = None,
         export_allowlist: list[str] | set[str] | None = None,
         confirmation_provider: Callable[[ConfirmationRequest], bool] | None = None,
@@ -276,18 +286,29 @@ class RaphaelToolsMCP:
         self.confirmation_provider = confirmation_provider
         raw_mode = (
             permission_mode
-            or os.environ.get("RAPHAEL_MCP_PERMISSION_MODE", "read_write")
+            or _environment_value(
+                "AGENT_MCP_PERMISSION_MODE",
+                "RAPHAEL_MCP_PERMISSION_MODE",
+                "read_write",
+            )
         ).strip().lower()
         self.permission_mode = raw_mode if raw_mode in ("read_only", "read_write") else "read_write"
         self.export_profile = (
             export_profile
-            or os.environ.get("RAPHAEL_MCP_EXPORT_PROFILE", "gateway").strip().lower()
+            or _environment_value(
+                "AGENT_MCP_EXPORT_PROFILE",
+                "RAPHAEL_MCP_EXPORT_PROFILE",
+                "gateway",
+            ).strip().lower()
             or "gateway"
         )
         if export_allowlist is not None:
             self.export_allowlist: list[str] | set[str] | None = export_allowlist
         else:
-            env_tools = os.environ.get("RAPHAEL_MCP_EXPORT_TOOLS", "").strip()
+            env_tools = _environment_value(
+                "AGENT_MCP_EXPORT_TOOLS",
+                "RAPHAEL_MCP_EXPORT_TOOLS",
+            ).strip()
             self.export_allowlist = (
                 [t.strip() for t in env_tools.split(",") if t.strip()] if env_tools else None
             )
@@ -336,7 +357,7 @@ class RaphaelToolsMCP:
                 provider_kind = resolve_provider_kind(tool_name, reg_kind=tool_kind)
                 record_tool_usage(
                     tool_name,
-                    caller_surface="raphael_mcp_server",
+                    caller_surface="agent_mcp_server",
                     provider_kind=provider_kind,
                     outcome=OUTCOME_DENIED,
                     duration_ms=0.0,
@@ -363,7 +384,7 @@ class RaphaelToolsMCP:
             executor.execute,
             tool_name,
             args,
-            caller_surface="raphael_mcp_server",
+            caller_surface="agent_mcp_server",
         )
         is_error = (
             formatted.startswith("Error:")
@@ -379,7 +400,7 @@ class RaphaelToolsMCP:
     async def _handle_gateway_call(self, name: str, args: dict[str, Any]) -> types.CallToolResult:
         """Dispatch the 5 mws-style gateway meta-tools."""
         assert self._catalog_tools is not None
-        if name == "search_raphael_tools":
+        if name == "search_agent_tools":
             q = str(args.get("query") or "").strip().lower()
             limit = max(1, min(50, int(args.get("limit") or 20)))
             matches = [
@@ -391,12 +412,12 @@ class RaphaelToolsMCP:
                 content=[types.TextContent(type="text", text=_format_result(matches))]
             )
 
-        if name == "describe_raphael_tool":
+        if name == "describe_agent_tool":
             tname = str(args.get("name") or "").strip()
             tool = self._catalog_tools.get(tname)
             if tool is None:
                 return types.CallToolResult(
-                    content=[types.TextContent(type="text", text=f"Error: Unknown Raphael tool '{tname}'")],
+                    content=[types.TextContent(type="text", text=f"Error: Unknown Agent tool '{tname}'")],
                     is_error=True,
                 )
             payload = {
@@ -408,20 +429,20 @@ class RaphaelToolsMCP:
                 content=[types.TextContent(type="text", text=_format_result(payload))]
             )
 
-        if name == "call_raphael_tool":
+        if name == "call_agent_tool":
             tname = str(args.get("name") or "").strip()
             targs = args.get("arguments")
             return await self._execute_registered_tool(
                 tname, targs if isinstance(targs, dict) else {}
             )
 
-        if name == "list_raphael_agents":
+        if name == "list_agent_agents":
             from orchestrator.agent_orchestrator import list_stateless_agents
             return types.CallToolResult(
                 content=[types.TextContent(type="text", text=_format_result(list_stateless_agents()))]
             )
 
-        if name == "create_raphael_agent":
+        if name == "create_agent_agent":
             from orchestrator.mcp_agent_profiles import create_profile
             try:
                 prof = create_profile(
@@ -440,7 +461,7 @@ class RaphaelToolsMCP:
                     is_error=True,
                 )
 
-        if name == "edit_raphael_agent":
+        if name == "edit_agent_agent":
             from orchestrator.mcp_agent_profiles import edit_profile
             try:
                 prof = edit_profile(
@@ -460,7 +481,7 @@ class RaphaelToolsMCP:
                     is_error=True,
                 )
 
-        if name == "delete_raphael_agent":
+        if name == "delete_agent_agent":
             from orchestrator.mcp_agent_profiles import delete_profile
             pname = str(args.get("name") or "").strip()
             deleted = delete_profile(pname)
@@ -473,7 +494,7 @@ class RaphaelToolsMCP:
                 content=[types.TextContent(type="text", text=f"Deleted agent profile '{pname}'.")]
             )
 
-        if name == "run_raphael_agent":
+        if name == "run_agent_agent":
             from orchestrator.agent_orchestrator import run_agent_stateless
             agent_name = str(args.get("agent") or "").strip()
             task = str(args.get("task") or "").strip()
@@ -554,8 +575,8 @@ class RaphaelToolsMCP:
         asyncio.run(self._serve())
 
 
-mcp = RaphaelToolsMCP("Raphael")
+mcp = AgentToolsMCP(config.AGENT_NAME)
 
 if __name__ == "__main__":
-    logger.info("Starting Raphael Tools-Only MCP Server...")
+    logger.info("Starting Agent Tools-Only MCP Server...")
     mcp.run()

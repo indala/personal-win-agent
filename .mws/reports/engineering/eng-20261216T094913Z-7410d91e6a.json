@@ -2,8 +2,8 @@
   "schema_version": 1,
   "report_id": "eng-20261216T094913Z-7410d91e6a",
   "created_at": "2026-12-16T09:49:13Z",
-  "project_path": "E:\\mohan\\raphael",
-  "task": "Audit the current Raphael project and determine the first architectural change",
+  "project_path": "E:\\mohan\\agent",
+  "task": "Audit the current Agent project and determine the first architectural change",
   "intent": "engineering_audit",
   "plan_id": "plan-882e6c70eaf9",
   "planned_stage_ids": [
@@ -56,7 +56,7 @@
       "title": "Core orchestration responsibilities remain concentrated",
       "severity": "medium",
       "status": "suspected",
-      "description": "orchestrator/core.py combines LLM routing, tool execution, and RaphaelOrchestrator turn management in a 128 KB module. Direct imports from agents, skills, cron, memory, and controllers make it a high-coupling hub.",
+      "description": "orchestrator/core.py combines LLM routing, tool execution, and AgentOrchestrator turn management in a 128 KB module. Direct imports from agents, skills, cron, memory, and controllers make it a high-coupling hub.",
       "evidence_ids": [
         "E001",
         "E003"

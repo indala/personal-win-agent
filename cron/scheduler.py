@@ -40,7 +40,7 @@ def run_job(job: dict[str, Any], orchestrator: Any | None = None) -> tuple[bool,
     
     Args:
         job: Job dict from cron.jobs
-        orchestrator: RaphaelOrchestrator instance (obtained dynamically if None)
+        orchestrator: AgentOrchestrator instance (obtained dynamically if None)
     
     Returns:
         (success: bool, output_doc: str, error_message: Optional[str])
@@ -54,8 +54,8 @@ def run_job(job: dict[str, Any], orchestrator: Any | None = None) -> tuple[bool,
     # Get orchestrator if not provided
     if orchestrator is None:
         try:
-            from orchestrator.core import RaphaelOrchestrator
-            orchestrator = RaphaelOrchestrator()
+            from orchestrator.core import AgentOrchestrator
+            orchestrator = AgentOrchestrator()
         except Exception as e:
             logger.error("Failed to initialize orchestrator for job %s: %s", job_id, e)
             return False, "", f"Orchestrator init failed: {e}"

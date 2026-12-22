@@ -22,10 +22,12 @@ import re
 import threading
 import time as _time
 from datetime import datetime
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
 import config
+from memory.profile_scope import resolve_profile_id
 
 AGENT_MEMORY_PATH = config.ROAMING_DIR / "memory" / "agent_evolution.json"
 
@@ -35,7 +37,7 @@ _CONSOLIDATION_COOLDOWN_SECONDS = 600.0  # minimum 10 minutes between consolidat
 _consolidation_lock = threading.Lock()
 _last_consolidation_time: float = 0.0
 _io_lock = threading.RLock()
-_context_cache: dict[tuple[str, str, int], tuple[float, str]] = {}
+_context_cache: dict[tuple[str, str, str, int], tuple[float, str]] = {}
 _CONTEXT_CACHE_TTL_SECONDS = 30.0
 _STOPWORDS = {
     "a", "an", "and", "are", "as", "at", "be", "but", "by", "can", "did", "do",
@@ -46,6 +48,16 @@ _STOPWORDS = {
 }
 
 
+def _memory_path(profile_id: str | None = None) -> Path:
+    scope_id = resolve_profile_id(profile_id)
+    if scope_id == "default":
+        return AGENT_MEMORY_PATH
+    import hashlib
+
+    suffix = hashlib.sha256(scope_id.encode("utf-8")).hexdigest()[:24]
+    return AGENT_MEMORY_PATH.parent / "agent_evolution" / f"{suffix}.json"
+
+
 # ──────────────────────────────────────────────
 #  Internal helpers
 # ──────────────────────────────────────────────
@@ -53,11 +65,12 @@ _STOPWORDS = {
 
 def _load() -> dict:
     """Load agent memory from disk. Returns empty dict on error."""
+    path = _memory_path()
     with _io_lock:
-        if not AGENT_MEMORY_PATH.exists():
+        if not path.exists():
             return {}
         try:
-            text = AGENT_MEMORY_PATH.read_text(encoding="utf-8").strip()
+            text = path.read_text(encoding="utf-8").strip()
             if not text:
                 return {}
             return json.loads(text)  # type: ignore[no-any-return]
@@ -68,16 +81,17 @@ def _load() -> dict:
 
 def _save(data: dict):
     """Atomically save agent memory to disk."""
+    path = _memory_path()
     with _io_lock:
         global _context_cache
         _context_cache = {}
-        AGENT_MEMORY_PATH.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path = AGENT_MEMORY_PATH.with_suffix(".tmp")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = path.with_suffix(".tmp")
         tmp_path.write_text(
             json.dumps(data, indent=2, ensure_ascii=False),
             encoding="utf-8",
         )
-        tmp_path.replace(AGENT_MEMORY_PATH)
+        tmp_path.replace(path)
 
 
 def _ensure_agent(memory: dict, agent_name: str) -> dict:
@@ -134,16 +148,18 @@ def _extract_json(text: str):
 
 def get_context(agent_name: str, query: str) -> str:
     """Select relevant evolved context locally without an LLM call."""
+    scope_id = resolve_profile_id()
+    path = _memory_path(scope_id)
     now = _time.monotonic()
     mtime = (
-        AGENT_MEMORY_PATH.stat().st_mtime_ns
-        if AGENT_MEMORY_PATH.exists()
+        path.stat().st_mtime_ns
+        if path.exists()
         else 0
     )
     normalized_query = " ".join(
         re.findall(r"[a-z0-9]+", str(query or "").lower())
     )
-    cache_key = (agent_name, normalized_query, mtime)
+    cache_key = (scope_id, agent_name, normalized_query, mtime)
     cached = _context_cache.get(cache_key)
     if cached and cached[0] > now:
         return cached[1]
@@ -496,3 +512,14 @@ def get_interaction_summary(agent_name: str) -> str:
         f"{len(corrections)} corrections, "
         f"{len(rules)} active rules"
     )
+
+
+def delete_profile_evolution(profile_id: str) -> None:
+    """Delete evolution state and cached context for an enrolled profile."""
+    global _context_cache
+    path = _memory_path(profile_id)
+    with _io_lock:
+        path.unlink(missing_ok=True)
+        _context_cache = {
+            key: value for key, value in _context_cache.items() if key[0] != profile_id
+        }

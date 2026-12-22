@@ -55,13 +55,13 @@ def test_find_installer_asset():
     from orchestrator.updater import ReleaseInfo, find_installer_asset
 
     assets = [
-        {"name": "Raphael_Setup.exe", "url": "https://example.com/setup.exe", "size": 50000000},
+        {"name": "Agent_Setup.exe", "url": "https://example.com/setup.exe", "size": 50000000},
         {"name": "source.zip", "url": "https://example.com/source.zip", "size": 1000},
     ]
     release = ReleaseInfo(tag_name="v0.2.0", html_url="", body="", assets=assets)
     found = find_installer_asset(release)
     assert found is not None
-    assert found["name"] == "Raphael_Setup.exe"
+    assert found["name"] == "Agent_Setup.exe"
 
 
 def test_find_installer_asset_no_match():

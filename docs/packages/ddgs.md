@@ -12,11 +12,11 @@
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
 | **Repo Imports (2)** | `actions/web_search.py`; `orchestrator/proactive_engine.py` |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `ddgs.DDGS` | `symbol` · Used directly in `raphael`.<br>**Used in:** `actions/web_search.py`, `orchestrator/proactive_engine.py` |
+| `ddgs.DDGS` | `symbol` · Used directly in `agent`.<br>**Used in:** `actions/web_search.py`, `orchestrator/proactive_engine.py` |
 
 ## Public Functions, Classes & Variables
 

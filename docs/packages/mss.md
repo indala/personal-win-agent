@@ -12,12 +12,12 @@
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
 | **Repo Imports (1)** | `modules/screen.py` |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `mss.MSS` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/screen.py` |
-| `mss.mss` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/screen.py` |
+| `mss.MSS` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/screen.py` |
+| `mss.mss` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/screen.py` |
 
 ## Public Functions, Classes & Variables
 

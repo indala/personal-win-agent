@@ -10,22 +10,22 @@
 | **Version Constraint** | `>=20260921 (Windows only)` |
 | **Installed Version** | `20260927` |
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
-| **Repo Imports (4)** | `controller/raphael_controller.py`; `hybrid/bridge.py`; `orchestrator/tools/native/system.py`; `ui/system_metrics.py` |
+| **Repo Imports (4)** | `controller/agent_controller.py`; `hybrid/bridge.py`; `orchestrator/tools/native/system.py`; `ui/system_metrics.py` |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `pycaw.constants.DEVICE_STATE` | `symbol` · Used directly in `raphael`.<br>**Used in:** `controller/raphael_controller.py` |
-| `pycaw.constants.DEVICE_STATE.ACTIVE` | `symbol` · Used directly in `raphael`.<br>**Used in:** `controller/raphael_controller.py` |
-| `pycaw.constants.EDataFlow` | `symbol` · Used directly in `raphael`.<br>**Used in:** `controller/raphael_controller.py` |
-| `pycaw.constants.EDataFlow.eRender` | `symbol` · Used directly in `raphael`.<br>**Used in:** `controller/raphael_controller.py` |
-| `pycaw.pycaw.AudioUtilities` | `symbol` · Used directly in `raphael`.<br>**Used in:** `controller/raphael_controller.py`, `hybrid/bridge.py`, `orchestrator/tools/native/system.py`, `ui/system_metrics.py` |
-| `pycaw.pycaw.AudioUtilities.GetAllDevices` | `symbol` · Used directly in `raphael`.<br>**Used in:** `controller/raphael_controller.py` |
-| `pycaw.pycaw.AudioUtilities.GetMicrophone` | `symbol` · Used directly in `raphael`.<br>**Used in:** `hybrid/bridge.py` |
-| `pycaw.pycaw.AudioUtilities.GetSpeakers` | `symbol` · Used directly in `raphael`.<br>**Used in:** `hybrid/bridge.py`, `orchestrator/tools/native/system.py`, `ui/system_metrics.py` |
-| `pycaw.pycaw.IAudioEndpointVolume` | `symbol` · Used directly in `raphael`.<br>**Used in:** `hybrid/bridge.py` |
-| `pycaw.pycaw.IAudioEndpointVolume._iid_` | `symbol` · Used directly in `raphael`.<br>**Used in:** `hybrid/bridge.py` |
+| `pycaw.constants.DEVICE_STATE` | `symbol` · Used directly in `agent`.<br>**Used in:** `controller/agent_controller.py` |
+| `pycaw.constants.DEVICE_STATE.ACTIVE` | `symbol` · Used directly in `agent`.<br>**Used in:** `controller/agent_controller.py` |
+| `pycaw.constants.EDataFlow` | `symbol` · Used directly in `agent`.<br>**Used in:** `controller/agent_controller.py` |
+| `pycaw.constants.EDataFlow.eRender` | `symbol` · Used directly in `agent`.<br>**Used in:** `controller/agent_controller.py` |
+| `pycaw.pycaw.AudioUtilities` | `symbol` · Used directly in `agent`.<br>**Used in:** `controller/agent_controller.py`, `hybrid/bridge.py`, `orchestrator/tools/native/system.py`, `ui/system_metrics.py` |
+| `pycaw.pycaw.AudioUtilities.GetAllDevices` | `symbol` · Used directly in `agent`.<br>**Used in:** `controller/agent_controller.py` |
+| `pycaw.pycaw.AudioUtilities.GetMicrophone` | `symbol` · Used directly in `agent`.<br>**Used in:** `hybrid/bridge.py` |
+| `pycaw.pycaw.AudioUtilities.GetSpeakers` | `symbol` · Used directly in `agent`.<br>**Used in:** `hybrid/bridge.py`, `orchestrator/tools/native/system.py`, `ui/system_metrics.py` |
+| `pycaw.pycaw.IAudioEndpointVolume` | `symbol` · Used directly in `agent`.<br>**Used in:** `hybrid/bridge.py` |
+| `pycaw.pycaw.IAudioEndpointVolume._iid_` | `symbol` · Used directly in `agent`.<br>**Used in:** `hybrid/bridge.py` |
 
 ## Public Functions, Classes & Variables
 

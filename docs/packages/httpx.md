@@ -12,13 +12,13 @@
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
 | **Repo Imports (3)** | `actions/web_fetch.py`; `orchestrator/core.py`; `orchestrator/endpoint_registry.py` |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `httpx.Client` | `symbol` · Used directly in `raphael`.<br>**Used in:** `actions/web_fetch.py`, `orchestrator/core.py`, `orchestrator/endpoint_registry.py` |
-| `httpx.Limits` | `symbol` · Used directly in `raphael`.<br>**Used in:** `orchestrator/core.py` |
-| `httpx.Timeout` | `symbol` · Used directly in `raphael`.<br>**Used in:** `orchestrator/core.py`, `orchestrator/endpoint_registry.py` |
+| `httpx.Client` | `symbol` · Used directly in `agent`.<br>**Used in:** `actions/web_fetch.py`, `orchestrator/core.py`, `orchestrator/endpoint_registry.py` |
+| `httpx.Limits` | `symbol` · Used directly in `agent`.<br>**Used in:** `orchestrator/core.py` |
+| `httpx.Timeout` | `symbol` · Used directly in `agent`.<br>**Used in:** `orchestrator/core.py`, `orchestrator/endpoint_registry.py` |
 
 ## Public Functions, Classes & Variables
 

@@ -12,14 +12,14 @@
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
 | **Repo Imports (4)** | `actions/web_fetch.py`; `market_profile_analyzer.py`; `modules/stt_backends/cloud.py`; `test_stt.py` |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `requests.HTTPError` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/stt_backends/cloud.py` |
-| `requests.Session` | `symbol` · Used directly in `raphael`.<br>**Used in:** `market_profile_analyzer.py` |
-| `requests.get` | `symbol` · Used directly in `raphael`.<br>**Used in:** `actions/web_fetch.py` |
-| `requests.post` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/stt_backends/cloud.py`, `test_stt.py` |
+| `requests.HTTPError` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/stt_backends/cloud.py` |
+| `requests.Session` | `symbol` · Used directly in `agent`.<br>**Used in:** `market_profile_analyzer.py` |
+| `requests.get` | `symbol` · Used directly in `agent`.<br>**Used in:** `actions/web_fetch.py` |
+| `requests.post` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/stt_backends/cloud.py`, `test_stt.py` |
 
 ## Public Functions, Classes & Variables
 

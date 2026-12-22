@@ -1,2 +1,2 @@
-"""Raphael Action modules — web search, file processing, browser control."""
+"""Agent Action modules — web search, file processing, browser control."""
 

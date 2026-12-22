@@ -213,7 +213,7 @@ def run_agent_stateless(
     read_only: bool = False,
     cancel_event: threading.Event | None = None,
 ) -> str:
-    """Run a client-profiled Raphael agent in stateless, memory-free mode."""
+    """Run a client-profiled Agent agent in stateless, memory-free mode."""
     ensure_discovered()
     name = (agent_name or "").strip().lower()
 
@@ -243,7 +243,7 @@ def run_agent_stateless(
     else:
         raise ValueError(
             f"Agent '{agent_name}' is not a created agent profile. "
-            "Create it with create_raphael_agent first."
+            "Create it with create_agent_agent first."
         )
 
     from orchestrator.cache_manager import get_cache_manager

@@ -51,32 +51,32 @@ def test_paths_defaults_pai_and_honors_environment(monkeypatch, tmp_path):
     assert paths.get_roaming_dir() == (tmp_path / "appdata" / "PAI").resolve()
 
     pai_config = tmp_path / "pai-config"
-    raphael_config = tmp_path / "raphael-config"
+    agent_config = tmp_path / "agent-config"
     pai_data = tmp_path / "pai-data"
-    raphael_data = tmp_path / "raphael-data"
+    agent_data = tmp_path / "agent-data"
     pai_roaming = tmp_path / "pai-roaming"
-    raphael_roaming = tmp_path / "raphael-roaming"
+    agent_roaming = tmp_path / "agent-roaming"
 
     monkeypatch.setenv("PAI_CONFIG_DIR", str(pai_config))
-    monkeypatch.setenv("RAPHAEL_CONFIG_DIR", str(raphael_config))
+    monkeypatch.setenv("RAPHAEL_CONFIG_DIR", str(agent_config))
     assert paths.get_config_dir() == pai_config.resolve()
 
     monkeypatch.setenv("PAI_DATA_DIR", str(pai_data))
-    monkeypatch.setenv("RAPHAEL_DATA_DIR", str(raphael_data))
+    monkeypatch.setenv("RAPHAEL_DATA_DIR", str(agent_data))
     assert paths.get_data_dir() == pai_data.resolve()
 
     monkeypatch.setenv("PAI_ROAMING_DIR", str(pai_roaming))
-    monkeypatch.setenv("RAPHAEL_ROAMING_DIR", str(raphael_roaming))
+    monkeypatch.setenv("RAPHAEL_ROAMING_DIR", str(agent_roaming))
     assert paths.get_roaming_dir() == pai_roaming.resolve()
 
     monkeypatch.delenv("PAI_CONFIG_DIR")
-    assert paths.get_config_dir() == raphael_config.resolve()
+    assert paths.get_config_dir() == agent_config.resolve()
 
     monkeypatch.delenv("PAI_DATA_DIR")
-    assert paths.get_data_dir() == raphael_data.resolve()
+    assert paths.get_data_dir() == agent_data.resolve()
 
     monkeypatch.delenv("PAI_ROAMING_DIR")
-    assert paths.get_roaming_dir() == raphael_roaming.resolve()
+    assert paths.get_roaming_dir() == agent_roaming.resolve()
 
 
 def test_legacy_settings_are_copied_without_overwrite(monkeypatch, tmp_path):
@@ -91,7 +91,7 @@ def test_legacy_settings_are_copied_without_overwrite(monkeypatch, tmp_path):
         monkeypatch.delenv(name, raising=False)
 
     home = tmp_path / "home"
-    legacy_config = home / ".raphael"
+    legacy_config = home / ".agent"
     legacy_config.mkdir(parents=True)
     (legacy_config / "settings.toml").write_text("legacy=true\n", encoding="utf-8")
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))

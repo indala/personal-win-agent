@@ -16,5 +16,5 @@
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
 | `setuptools.build_meta` | `build backend` · PEP 517 build backend declared in `pyproject.toml`. |
-| `[tool.setuptools]` | `config` · `packages = { find = {} }`, `py-modules = ["config", "main", "raphael_mcp_server"]`. |
-| `pip install -e .` | `CLI command` · Editable install exposing the `raphael` console script. |
+| `[tool.setuptools]` | `config` · `packages = { find = {} }`, `py-modules = ["config", "main", "agent_mcp_server"]`. |
+| `pip install -e .` | `CLI command` · Editable install exposing the `agent` console script. |

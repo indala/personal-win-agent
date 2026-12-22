@@ -1,4 +1,4 @@
-"""Compatibility module for Raphael's shared tool executor."""
+"""Compatibility module for Agent's shared tool executor."""
 
 from typing import TYPE_CHECKING
 

@@ -1,7 +1,7 @@
 """
 MCP client connector for the optional MWS gateway.
 
-Foreign MCP servers are configured inside MWS. Raphael itself does not spawn
+Foreign MCP servers are configured inside MWS. Agent itself does not spawn
 additional inbound MCP child processes.
 """
 

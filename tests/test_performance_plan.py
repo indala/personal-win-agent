@@ -1,5 +1,5 @@
 """
-Integration, stress, and race condition tests for Raphael performance plan (Task 18).
+Integration, stress, and race condition tests for Agent performance plan (Task 18).
 
 Tests cover:
   - CacheManager (thread safety, versioning, TTL)

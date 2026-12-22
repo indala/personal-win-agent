@@ -1,5 +1,5 @@
 """
-System metrics monitor for the Raphael HUD.
+System metrics monitor for the Agent HUD.
 
 Sampling is asynchronous and never uses repeated command-line process polling.
 GPU and temperature values are explicit ``None`` when unavailable.

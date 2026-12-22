@@ -1,5 +1,5 @@
 """
-System Tray Icon — Background system tray integration for Raphael.
+System Tray Icon — Background system tray integration for Agent.
 
 Provides a notification area icon with a dark-teal context menu for quick controls:
 Show/Hide HUD, Mute Mic, Toggle TTS, Take Screenshot, Settings, and Exit.
@@ -39,8 +39,8 @@ def _create_default_tray_icon() -> QIcon:
     return QIcon(QPixmap.fromImage(img))
 
 
-class RaphaelTrayIcon(QSystemTrayIcon):
-    """System tray icon for background Raphael management."""
+class AgentTrayIcon(QSystemTrayIcon):
+    """System tray icon for background Agent management."""
 
     # Signals for main UI interaction
     toggle_hud_requested = Signal()

@@ -1,6 +1,6 @@
-# Raphael
+# Agent
 
-**Raphael** is a Windows voice-first AI desktop assistant built with Python 3.11+/3.14, a PySide6 HUD, multi-LLM backend routing, user-created agents, pure-Python Win32 native controls, and bidirectional MCP support.
+**Agent** is a Windows voice-first AI desktop assistant built with Python 3.11+/3.14, a PySide6 HUD, multi-LLM backend routing, user-created agents, pure-Python Win32 native controls, and bidirectional MCP support.
 
 ## Quick Start
 
@@ -24,12 +24,12 @@ ruff check .
 
 ## MCP Ecosystem & Boundaries
 
-Raphael supports two distinct execution modes:
+Agent supports two distinct execution modes:
 
 | Mode | User Memory (`memory/` / `knowledge/` / `goals/`) | External MCP (`mws`, etc.) | Notes |
 | :--- | :--- | :--- | :--- |
-| **Normal Desktop Agents** | Enabled | Enabled (filtered by domain; `mws`→Raphael loops & native duplicates stripped) | Interactive confirmation policy |
-| **Raphael MCP Gateway** (`raphael_mcp_server.py`, `gateway` profile) | **Blocked** | **Blocked** (prevents `mws`↔Raphael recursion) | Exposes `search_raphael_tools`, `describe_raphael_tool`, `call_raphael_tool`, and CRUD/run for stateless agent profiles (`list_raphael_agents`, `create_raphael_agent`, `edit_raphael_agent`, `delete_raphael_agent`, `run_raphael_agent`) |
+| **Normal Desktop Agents** | Enabled | Enabled (filtered by domain; `mws`→Agent loops & native duplicates stripped) | Interactive confirmation policy |
+| **Agent MCP Gateway** (`agent_mcp_server.py`, `gateway` profile) | **Blocked** | **Blocked** (prevents `mws`↔Agent recursion) | Exposes `search_agent_tools`, `describe_agent_tool`, `call_agent_tool`, and CRUD/run for stateless agent profiles (`list_agent_agents`, `create_agent_agent`, `edit_agent_agent`, `delete_agent_agent`, `run_agent_agent`) |
 
 External MCP servers (such as `mws` / `mcp-win-stdio`) are configured via **Settings → MCP Servers** and persisted in `settings.toml`.
 

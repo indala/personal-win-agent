@@ -19,7 +19,7 @@ class TestStartupTimer(unittest.TestCase):
         self.assertEqual(durations[1][0], "ui_init")
 
         report = timer.report()
-        self.assertIn("RAPHAEL STARTUP PROFILING", report)
+        self.assertIn("AGENT STARTUP PROFILING", report)
         self.assertIn("config_load", report)
         self.assertIn("ui_init", report)
         self.assertIn("TOTAL STARTUP TIME", report)

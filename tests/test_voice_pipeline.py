@@ -32,7 +32,7 @@ def make_detector(wake_required: bool, transcribe=None):
     d._wake_required = wake_required
     d._armed = not wake_required
     d.wake_handled = True
-    d._wake_words = ["hey raphael", "raphael"]
+    d._wake_words = ["hey agent", "agent"]
     if transcribe is not None:
         d._transcribe = lambda audio, **_kwargs: transcribe(audio)
     return d
@@ -117,7 +117,7 @@ def test_always_listen_transcribes_utterance():
 
 
 def test_wake_mode_arms_then_transcribes_command():
-    texts = iter(["hey raphael", "open notepad", "bye"])
+    texts = iter(["hey agent", "open notepad", "bye"])
     d = make_detector(wake_required=True, transcribe=lambda a: next(texts))
 
     # Wake probe utterance — matches, so the detector arms but pushes nothing
@@ -146,7 +146,7 @@ def test_wake_probe_non_wake_discarded():
 
 
 def test_wake_plus_command_in_single_utterance():
-    d = make_detector(wake_required=True, transcribe=lambda a: "hey raphael open notepad")
+    d = make_detector(wake_required=True, transcribe=lambda a: "hey agent open notepad")
 
     feed_utterance(d, 15)
 
@@ -157,7 +157,7 @@ def test_wake_plus_command_in_single_utterance():
 def test_state_goes_listening_during_wake_probe_stt():
     # The HUD must flip SLEEPING → LISTENING while the wake probe is being
     # transcribed (i.e. during the STT call), not only after it matches.
-    d = make_detector(wake_required=True, transcribe=lambda a: "hey raphael")
+    d = make_detector(wake_required=True, transcribe=lambda a: "hey agent")
     states = []
     d.set_state_callback(states.append)
 
@@ -182,7 +182,7 @@ def test_state_returns_to_sleep_when_probe_is_not_wake_word():
 
 
 def test_state_listening_for_wake_plus_command():
-    d = make_detector(wake_required=True, transcribe=lambda a: "hey raphael open notepad")
+    d = make_detector(wake_required=True, transcribe=lambda a: "hey agent open notepad")
     states = []
     d.set_state_callback(states.append)
 
@@ -228,14 +228,14 @@ def test_empty_transcript_not_pushed():
 
 def test_match_wake_bidirectional():
     d = make_detector(False)
-    assert d._match_wake("Hey Raphael what time is it")[0] is True
+    assert d._match_wake("Hey Agent what time is it")[0] is True
     assert d._match_wake("what time is it")[0] is False
 
 
 def test_strip_wake_removes_leading_wake_word():
     d = make_detector(False)
-    assert d._strip_wake("Hey Raphael open notepad", "hey raphael") == "open notepad"
-    assert d._strip_wake("raphael stop", "raphael") == "stop"
+    assert d._strip_wake("Hey Agent open notepad", "hey agent") == "open notepad"
+    assert d._strip_wake("agent stop", "agent") == "stop"
 
 
 def test_voice_callback_is_nonblocking_and_counts_drops(monkeypatch):

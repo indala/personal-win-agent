@@ -1,11 +1,11 @@
 [package]
-name = "raphael_core"
+name = "agent_core"
 version = "0.1.0"
 edition = "2021"
-description = "Native SIMD acceleration layer for Raphael AI Desktop Assistant"
+description = "Native SIMD acceleration layer for Agent AI Desktop Assistant"
 
 [lib]
-name = "raphael_core"
+name = "agent_core"
 crate-type = ["cdylib"]
 
 [dependencies]

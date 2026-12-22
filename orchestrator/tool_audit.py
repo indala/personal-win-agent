@@ -1,5 +1,5 @@
 """
-ToolAudit — boot-time integrity checks for the Raphael tool system.
+ToolAudit — boot-time integrity checks for the Agent tool system.
 
 Runs cheap, read-only checks at startup and logs warnings so the system
 prompt can never drift from the actual tool registry:
@@ -51,7 +51,7 @@ def _prompt_referenced_tools() -> set[str]:
         tts_ok=True,
         mic_ok=True,
         memory_context="",
-        raphael_context="",
+        agent_context="",
         screenshot_dir="outputs",
     )
     return set(_SNAKE_CASE_RE.findall(prompt)) - _PROMPT_NON_TOOL_IDENTIFIERS

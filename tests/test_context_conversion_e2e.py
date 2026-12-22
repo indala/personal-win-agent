@@ -154,7 +154,7 @@ def test_static_meta_tools_token_prefix_is_stable_and_small(monkeypatch):
     import orchestrator.tool_orchestrator as module
 
     schemas = [
-        {"function": {"name": "get_raphael_ui_state", "parameters": {"type": "object"}}},
+        {"function": {"name": "get_agent_ui_state", "parameters": {"type": "object"}}},
         {"function": {"name": "desktop_snapshot_v2", "parameters": {"type": "object"}}},
         {"function": {"name": "mcp_mws_search_tools", "parameters": {"type": "object"}}},
         {"function": {"name": "mcp_mws_describe_tool", "parameters": {"type": "object"}}},
@@ -179,7 +179,7 @@ def test_static_meta_tools_token_prefix_is_stable_and_small(monkeypatch):
     dynamic_tokens = sum(max(1, len(str(schema)) // 4) for schema in query_specific)
 
     assert {schema["function"]["name"] for schema in static} == {
-        "get_raphael_ui_state",
+        "get_agent_ui_state",
         "desktop_snapshot_v2",
         "mcp_mws_search_tools",
         "mcp_mws_describe_tool",

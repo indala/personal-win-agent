@@ -145,7 +145,7 @@ def get_screen_size() -> tuple[int, int] | None:
 # ── Process Protection ────────────────────────────────────────────────────────
 
 def _get_protected_pids() -> set[int]:
-    """Get PIDs of Raphael's own process chain (self + parent + host)."""
+    """Get PIDs of Agent's own process chain (self + parent + host)."""
     pids = set()
     with contextlib.suppress(AttributeError):
         pids.add(os.getpid())

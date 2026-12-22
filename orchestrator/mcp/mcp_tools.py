@@ -1,8 +1,8 @@
 """
-MCP Tool Bridge — adapts MCP server tools to Raphael's tool format.
+MCP Tool Bridge — adapts MCP server tools to Agent's tool format.
 
 Each MCP server exposes tools via JSON-RPC. This bridge converts them
-to Raphael's OpenAI function-calling schema format, with ``mcp_<server>_``
+to Agent's OpenAI function-calling schema format, with ``mcp_<server>_``
 prefixes to avoid naming conflicts.
 
 Tool function naming convention::
@@ -134,7 +134,7 @@ def _prefix(server_name: str, tool_name: str) -> str:
 
 class MCPToolAdapter:
     """
-    Adapts a single MCP server's tools for Raphael's tool registry.
+    Adapts a single MCP server's tools for Agent's tool registry.
 
     An adapter instance represents one MCP server. It provides:
 

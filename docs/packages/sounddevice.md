@@ -12,20 +12,20 @@
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
 | **Repo Imports (9)** | `audio/music_player.py`; `modules/stt.py`; `modules/stt_backends/cloud.py`; `modules/stt_backends/isolated.py`; `modules/stt_backends/moonshine.py` *(+4 more)* |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `sounddevice.CallbackStop` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/stt_backends/cloud.py`, `modules/stt_backends/moonshine.py` |
-| `sounddevice.InputStream` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/stt_backends/cloud.py`, `modules/stt_backends/moonshine.py`, `modules/voice_pipeline.py`, `test_stt.py` |
-| `sounddevice.OutputStream` | `symbol` · Used directly in `raphael`.<br>**Used in:** `audio/music_player.py` |
-| `sounddevice.PortAudioError` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/stt_backends/cloud.py` |
-| `sounddevice.get_stream` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/tts_engines.py` |
-| `sounddevice.play` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/tts_engines.py` |
-| `sounddevice.query_devices` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/stt.py`, `modules/stt_backends/cloud.py`, `modules/stt_backends/isolated.py`, `modules/voice_pipeline.py` |
-| `sounddevice.rec` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/stt.py` |
-| `sounddevice.stop` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/tts.py`, `modules/tts_engines.py` |
-| `sounddevice.wait` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/stt.py` |
+| `sounddevice.CallbackStop` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/stt_backends/cloud.py`, `modules/stt_backends/moonshine.py` |
+| `sounddevice.InputStream` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/stt_backends/cloud.py`, `modules/stt_backends/moonshine.py`, `modules/voice_pipeline.py`, `test_stt.py` |
+| `sounddevice.OutputStream` | `symbol` · Used directly in `agent`.<br>**Used in:** `audio/music_player.py` |
+| `sounddevice.PortAudioError` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/stt_backends/cloud.py` |
+| `sounddevice.get_stream` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/tts_engines.py` |
+| `sounddevice.play` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/tts_engines.py` |
+| `sounddevice.query_devices` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/stt.py`, `modules/stt_backends/cloud.py`, `modules/stt_backends/isolated.py`, `modules/voice_pipeline.py` |
+| `sounddevice.rec` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/stt.py` |
+| `sounddevice.stop` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/tts.py`, `modules/tts_engines.py` |
+| `sounddevice.wait` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/stt.py` |
 
 ## Public Functions, Classes & Variables
 

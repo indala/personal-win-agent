@@ -12,11 +12,11 @@
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
 | **Repo Imports (1)** | `actions/file_processor.py` |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `docx.Document` | `symbol` · Used directly in `raphael`.<br>**Used in:** `actions/file_processor.py` |
+| `docx.Document` | `symbol` · Used directly in `agent`.<br>**Used in:** `actions/file_processor.py` |
 
 ## Public Functions, Classes & Variables
 

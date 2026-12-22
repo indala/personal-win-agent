@@ -1,5 +1,5 @@
 """
-Proactive Engine — idle-time check-in system for Raphael.
+Proactive Engine — idle-time check-in system for Agent.
 
 After a configurable cooldown of user inactivity, sends a read-only
 proactive check to the LLM for brief check-ins, system alerts, or
@@ -7,7 +7,7 @@ time-based suggestions.
 
 Architecture:
   - Idle monitor using the existing ``_last_interaction_time`` in
-    RaphaelController (no new threads or timers needed)
+    AgentController (no new threads or timers needed)
   - ``check()`` is called from the main VAD poll loop (50ms QTimer)
   - Sends ``[PROACTIVE_CHECK]`` prefix in system prompt to signal
     a read-only, no-tools mode to the orchestrator
@@ -37,7 +37,7 @@ class ProactiveEngine:
     """
     Manages proactive check-in timing and integration.
 
-    Usage (called from RaphaelController._poll_vad on the main thread)::
+    Usage (called from AgentController._poll_vad on the main thread)::
 
         self.proactive_engine = ProactiveEngine(
             submit_cb=self._submit_proactive,

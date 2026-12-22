@@ -2,7 +2,7 @@
 
 The important design decision is this: **don't treat the desktop assistant, agent definitions, running agents, and human users as the same kind of profile.** They have different responsibilities and should be modelled separately.
 
-You already have two important pieces in Raphael:
+You already have two important pieces in Agent:
 
 - The main desktop agent, which uses the central orchestration loop and shared system instructions.
 - Dynamic subagents, currently described as being stored in `mcp_agent_profiles.json` and instantiated through `DynamicProfileAgent`.
@@ -17,7 +17,7 @@ I would use four distinct concepts.
 
 The name and basic identity of the desktop assistant.
 
-Example: Raphael, Jarvis, Nova.
+Example: Agent, Jarvis, Nova.
 
 Same main system instructions
 
@@ -365,7 +365,7 @@ Don't implement everything simultaneously.
 
 1. **Phase 1 — Identity decoupling**
 
-   Remove hardcoded Raphael identity from the desktop agent. Add dynamic name and wake-word resolution.
+   Remove hardcoded Agent identity from the desktop agent. Add dynamic name and wake-word resolution.
 2. **Phase 2 — Agent Registry**
 
    Migrate `mcp_agent_profiles.json` into SQLite and establish a single source of truth.

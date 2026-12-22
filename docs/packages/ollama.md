@@ -8,7 +8,7 @@
 | :--- | :--- |
 | **Category** | External CLI & Binary |
 | **Install / Prerequisite** | `winget install --id Ollama.Ollama -e` |
-| **Used By (`raphael`)** | `orchestrator/core.py`, `orchestrator/hardware_detector.py`, `ui/settings_dialog.py` |
+| **Used By (`agent`)** | `orchestrator/core.py`, `orchestrator/hardware_detector.py`, `ui/settings_dialog.py` |
 
 ## Subcommands, Flags & Environment Variables
 

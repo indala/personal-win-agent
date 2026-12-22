@@ -1,5 +1,5 @@
 """
-Tests for the core orchestrator — ToolExecutor and RaphaelOrchestrator.
+Tests for the core orchestrator — ToolExecutor and AgentOrchestrator.
 Run with: python -m pytest tests/test_orchestrator.py -v
 """
 # ruff: noqa: I001
@@ -113,7 +113,7 @@ def test_parse_tool_args_handles_null_and_malformed():
     assert _parse_tool_args('{"key": "val"}') == {"key": "val"}
 
 
-# ── RaphaelOrchestrator tests ──
+# ── AgentOrchestrator tests ──
 
 
 @patch("orchestrator.core.LLMClient")
@@ -126,9 +126,9 @@ def test_process_message_simple(mock_llm_class):
     mock_llm.chat.return_value = mock_response
     mock_llm_class.return_value = mock_llm
 
-    from orchestrator.core import RaphaelOrchestrator
+    from orchestrator.core import AgentOrchestrator
 
-    orch = RaphaelOrchestrator()
+    orch = AgentOrchestrator()
     orch.llm = mock_llm
 
     result = orch.process_message("Say hello")
@@ -163,9 +163,9 @@ def test_process_message_with_tool_call(mock_llm_class, _mock_get_context, _mock
     ]
     mock_llm_class.return_value = mock_llm
 
-    from orchestrator.core import RaphaelOrchestrator
+    from orchestrator.core import AgentOrchestrator
 
-    orch = RaphaelOrchestrator()
+    orch = AgentOrchestrator()
     orch.llm = mock_llm
 
     result = orch.process_message("What's on my clipboard?")
@@ -176,9 +176,9 @@ def test_process_message_with_tool_call(mock_llm_class, _mock_get_context, _mock
 def test_orchestrator_reset_conversation(mock_llm_class):
     """reset_conversation should clear history."""
     mock_llm_class.return_value = MagicMock()
-    from orchestrator.core import RaphaelOrchestrator
+    from orchestrator.core import AgentOrchestrator
 
-    orch = RaphaelOrchestrator()
+    orch = AgentOrchestrator()
     orch.history = [{"role": "user", "content": "hello"}]
     assert len(orch.history) == 1
     orch.reset_conversation()

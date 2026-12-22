@@ -46,7 +46,7 @@ def test_tool_result_publishes_tool_executed():
     """A ToolResultEvent yields through and publishes TOOL_EXECUTED."""
     yielded, received = collect([
         ToolResultEvent(
-            tool="get_weather", result="sunny", round=2, agent="raphael",
+            tool="get_weather", result="sunny", round=2, agent="agent",
             args={"city": "Paris"},
         ),
     ])
@@ -55,7 +55,7 @@ def test_tool_result_publishes_tool_executed():
     event, data = received[0]
     assert event == TOOL_EXECUTED
     assert data == {
-        "agent": "raphael",
+        "agent": "agent",
         "tool": "get_weather",
         "args": {"city": "Paris"},
         "result": "sunny",
@@ -67,7 +67,7 @@ def test_tool_error_publishes_tool_failed():
     """A ToolErrorEvent publishes TOOL_FAILED, not TOOL_EXECUTED."""
     _, received = collect([
         ToolErrorEvent(
-            tool="search", error="Error: timeout", round=1, agent="raphael",
+            tool="search", error="Error: timeout", round=1, agent="agent",
             args={"q": "x"},
         ),
     ])

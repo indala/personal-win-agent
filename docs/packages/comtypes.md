@@ -12,14 +12,14 @@
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
 | **Repo Imports (2)** | `hybrid/bridge.py`; `ui/system_metrics.py` |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `comtypes.CLSCTX_ALL` | `symbol` · Used directly in `raphael`.<br>**Used in:** `hybrid/bridge.py` |
-| `comtypes.CoInitialize` | `symbol` · Used directly in `raphael`.<br>**Used in:** `ui/system_metrics.py` |
-| `comtypes.POINTER` | `symbol` · Used directly in `raphael`.<br>**Used in:** `hybrid/bridge.py` |
-| `comtypes.cast` | `symbol` · Used directly in `raphael`.<br>**Used in:** `hybrid/bridge.py` |
+| `comtypes.CLSCTX_ALL` | `symbol` · Used directly in `agent`.<br>**Used in:** `hybrid/bridge.py` |
+| `comtypes.CoInitialize` | `symbol` · Used directly in `agent`.<br>**Used in:** `ui/system_metrics.py` |
+| `comtypes.POINTER` | `symbol` · Used directly in `agent`.<br>**Used in:** `hybrid/bridge.py` |
+| `comtypes.cast` | `symbol` · Used directly in `agent`.<br>**Used in:** `hybrid/bridge.py` |
 
 ## Public Functions, Classes & Variables
 

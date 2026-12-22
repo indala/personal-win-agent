@@ -1,5 +1,5 @@
 """
-RaphaelSplashScreen — A custom-designed loading splash screen with a cyber HUD aesthetic.
+AgentSplashScreen — A custom-designed loading splash screen with a cyber HUD aesthetic.
 """
 
 import os
@@ -7,8 +7,10 @@ from PySide6.QtCore import Qt, QPropertyAnimation, QEasingCurve
 from PySide6.QtGui import QPixmap, QColor
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QProgressBar, QGraphicsDropShadowEffect
 
+import config
 
-class RaphaelSplashScreen(QWidget):
+
+class AgentSplashScreen(QWidget):
     """
     A custom frameless splash screen with a futuristic, cyber-themed HUD aesthetic.
     Displays loading milestones, updates progress, and transitions with a fade-out animation.
@@ -73,7 +75,7 @@ class RaphaelSplashScreen(QWidget):
         title_v_layout = QVBoxLayout()
         title_v_layout.setSpacing(2)
 
-        self.title_label = QLabel("R A P H A E L")
+        self.title_label = QLabel(str(getattr(config, "AGENT_NAME", "PAI")).upper())
         self.title_label.setObjectName("Title")
         self.title_label.setStyleSheet("""
             color: #00d4ff;

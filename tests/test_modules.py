@@ -1,5 +1,5 @@
 """
-Basic tests for Raphael modules.
+Basic tests for Agent modules.
 Run with: python -m pytest tests/test_modules.py -v
 """
 
@@ -15,7 +15,7 @@ from modules import clipboard, app_launcher, chart_gen, screen, ui_control
 
 def test_clipboard_copy_paste():
     """Test clipboard text copy and paste."""
-    test_text = "Raphael test message"
+    test_text = "Agent test message"
     assert clipboard.copy_text(test_text)
     assert clipboard.paste_text() == test_text
 

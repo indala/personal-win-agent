@@ -2,7 +2,7 @@
 Global Hotkey Listener — System-wide keyboard shortcut registration for Windows.
 
 Uses Win32 RegisterHotKey API via pywin32 to register global keyboard shortcuts
-(e.g., Win+Shift+R or Alt+Space) that trigger even when Raphael is not in focus.
+(e.g., Win+Shift+R or Alt+Space) that trigger even when Agent is not in focus.
 """
 
 import logging
@@ -28,7 +28,7 @@ if sys.platform == "win32":
 class GlobalHotkeyListener:
     """Listens for global Windows keyboard shortcuts on a daemon thread."""
 
-    HOTKEY_ID = 9001  # Unique ID for Raphael global hotkey
+    HOTKEY_ID = 9001  # Unique ID for Agent global hotkey
 
     def __init__(
         self,
@@ -97,13 +97,13 @@ class GlobalHotkeyListener:
             # Create hidden window for message processing
             wndclass = win32gui.WNDCLASS()
             wndclass.hInstance = win32api.GetModuleHandle(None)
-            wndclass.lpszClassName = f"RaphaelHotkeyWnd_{os.getpid()}"
+            wndclass.lpszClassName = f"AgentHotkeyWnd_{os.getpid()}"
             wndclass.lpfnWndProc = self._wnd_proc
 
             reg_class = win32gui.RegisterClass(wndclass)
             self._hwnd = win32gui.CreateWindow(
                 reg_class,
-                "Raphael Hotkey Window",
+                "Agent Hotkey Window",
                 0, 0, 0, 0, 0,
                 0, 0, wndclass.hInstance, None,
             )

@@ -12,11 +12,11 @@
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
 | **Repo Imports (1)** | `orchestrator/core.py` |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `openai.OpenAI` | `symbol` · Used directly in `raphael`.<br>**Used in:** `orchestrator/core.py` |
+| `openai.OpenAI` | `symbol` · Used directly in `agent`.<br>**Used in:** `orchestrator/core.py` |
 
 ## Public Functions, Classes & Variables
 

@@ -29,7 +29,7 @@ def test_desktop_identity_changes_prompt_name_only(tmp_path, monkeypatch):
     )
 
     assert "You are Nova, an advanced AI desktop assistant on Windows." in prompt
-    assert "You are Raphael, an advanced AI desktop assistant on Windows." not in prompt
+    assert "You are Agent, an advanced AI desktop assistant on Windows." not in prompt
     assert "nova" in [word.lower() for word in config.STT_WAKE_WORDS]
 
 

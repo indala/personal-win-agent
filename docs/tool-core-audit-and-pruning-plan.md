@@ -1,12 +1,12 @@
-# Raphael Tool Core Audit and Pruning Plan
+# Agent Tool Core Audit and Pruning Plan
 
-**Audience:** Raphael maintainers and Gemini (implementation agent)  
-**Scope:** Static architecture audit of Raphael's native, generated, and MCP tool paths, with sibling MCP projects considered as possible providers.  
+**Audience:** Agent maintainers and Gemini (implementation agent)  
+**Scope:** Static architecture audit of Agent's native, generated, and MCP tool paths, with sibling MCP projects considered as possible providers.  
 **Constraint:** No tests were run. This document makes no code changes.
 
 ## Goal
 
-Reduce duplicated and unnecessary tool code while preserving Raphael's product-specific capabilities. Treat `mcp-win-stdio` and Windows-MCP as optional providers for capabilities they own well; keep Raphael responsible for orchestration, voice, memory, policy, and UI integration. Do not remove a native implementation until its callers, shipped configurations, and user-facing behavior have a replacement path.
+Reduce duplicated and unnecessary tool code while preserving Agent's product-specific capabilities. Treat `mcp-win-stdio` and Windows-MCP as optional providers for capabilities they own well; keep Agent responsible for orchestration, voice, memory, policy, and UI integration. Do not remove a native implementation until its callers, shipped configurations, and user-facing behavior have a replacement path.
 
 ## Findings
 
@@ -60,10 +60,10 @@ The inventory is not a usage report. The current sources reviewed do not establi
 
 | Area | Guidance |
 | --- | --- |
-| Raphael voice, model routing/failover, memory, goals, orchestration, HUD/controller integration | Keep in Raphael; these are product/runtime capabilities rather than generic desktop MCP tools. |
-| `mcp-win-stdio` Office, DB, Git/SSH, workflow, and process-pool capabilities | Prefer an optional MCP provider for domain capabilities with parity; remove Raphael duplicates only after an explicit provider dependency and fallback decision. |
-| Windows-MCP UIA tree, consent/yield-to-user, annotated capture, virtual desktops | Prefer as an optional provider for advanced desktop automation. Keep a minimal native fallback if Raphael must work without that server. |
-| Raphael low-level `ui_*` controls and broad desktop inspection | Audit by usage and safety. Consolidate behind a small stable desktop facade; do not expose every primitive to every agent by default. |
+| Agent voice, model routing/failover, memory, goals, orchestration, HUD/controller integration | Keep in Agent; these are product/runtime capabilities rather than generic desktop MCP tools. |
+| `mcp-win-stdio` Office, DB, Git/SSH, workflow, and process-pool capabilities | Prefer an optional MCP provider for domain capabilities with parity; remove Agent duplicates only after an explicit provider dependency and fallback decision. |
+| Windows-MCP UIA tree, consent/yield-to-user, annotated capture, virtual desktops | Prefer as an optional provider for advanced desktop automation. Keep a minimal native fallback if Agent must work without that server. |
+| Agent low-level `ui_*` controls and broad desktop inspection | Audit by usage and safety. Consolidate behind a small stable desktop facade; do not expose every primitive to every agent by default. |
 | Generated tool marketplace | Keep isolated from built-ins, with explicit trust, policy, lifecycle, and exposure metadata. Current production directory contains only the package stub and `mkt_tool.py`; it is not a large duplicate-tool source today. |
 | Minimal wrappers (`weather`, `web`, `screen`, etc.) | Their small size alone is not a reason to remove them. Decide based on dependencies, overlap, and user value. |
 

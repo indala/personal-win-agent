@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 """
-Task Manager — lifecycle state machine for Raphael tasks.
+Task Manager — lifecycle state machine for Agent tasks.
 
 Mirrors OpenClaude's Task.ts pattern: tasks go through a strict state machine
 (pending → running → completed/failed/killed), track progress steps, and
@@ -229,7 +229,7 @@ class TaskManager:
 
         Returns the number of tasks recovered from disk.
         """
-        label = message or "Interrupted: Raphael restarted before this task finished."
+        label = message or "Interrupted: Agent restarted before this task finished."
         with cls._lock:
             loaded = cls._load_checkpoint()
             if not loaded:
@@ -542,7 +542,7 @@ class TaskManager:
     def build_progress_prompt(cls, task_id: str) -> str:
         """Build a TASK PROGRESS section for the system prompt.
 
-        Mirrors what I already built in RaphaelOrchestrator._build_task_context
+        Mirrors what I already built in AgentOrchestrator._build_task_context
         but sources data from the TaskManager store. Returns '' if no progress.
         """
         task = cls.get_task(task_id)

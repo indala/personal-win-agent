@@ -1,7 +1,7 @@
 """Process control module.
 
 Kills and waits for processes by PID via psutil.
-Kills are guarded: Raphael's own process chain and terminal/editor
+Kills are guarded: Agent's own process chain and terminal/editor
 processes are protected and can never be killed by automation.
 """
 

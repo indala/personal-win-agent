@@ -1,7 +1,7 @@
 ﻿from __future__ import annotations
 
 """
-RaphaelController — bridges VAD voice thread, LLM orchestrator, and PySide6 HUD.
+AgentController — bridges VAD voice thread, LLM orchestrator, and PySide6 HUD.
 
 Extracted from main.py for testability and clean separation of concerns.
 """
@@ -10,6 +10,8 @@ import logging
 import queue
 import threading
 import time
+import uuid
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -45,11 +47,11 @@ class _ReloadDebouncer:
             return True
 
 
-_controller_instance: RaphaelController | None = None
+_controller_instance: AgentController | None = None
 
 
-def get_controller_instance() -> RaphaelController | None:
-    """Return the active RaphaelController singleton instance."""
+def get_controller_instance() -> AgentController | None:
+    """Return the active AgentController singleton instance."""
     return _controller_instance
 
 # ── Physical speaker detection ──────────────────────────────────
@@ -94,7 +96,7 @@ def detect_physical_speaker() -> bool:
         return True
 
 
-class RaphaelSignals(QObject):
+class AgentSignals(QObject):
     response_received = Signal(str)
     response_token = Signal(str)  # streaming token
     error_occurred = Signal(str)
@@ -108,7 +110,7 @@ class RaphaelSignals(QObject):
     audio_state_ready = Signal(dict)
 
 
-class RaphaelController(QObject):
+class AgentController(QObject):
     """
     Bridges the VAD voice thread, the LLM orchestrator, and the PySide6 HUD.
     Runs the VAD polling on the Qt main thread via QTimer.
@@ -126,8 +128,15 @@ class RaphaelController(QObject):
         self._reload_debouncer = _ReloadDebouncer()
         self._reload_in_progress = False
         self._reload_lock = threading.Lock()
-        self.raphael = None  # built in background thread — see _build_orchestrator
+        self.agent = None  # built in background thread — see _build_orchestrator
         self.vad_detector = None
+        self._intent_executor = ThreadPoolExecutor(
+            max_workers=2,
+            thread_name_prefix="intent-prep",
+        )
+        self._pending_voice_request: tuple[Any, Future] | None = None
+        self._conversation_lock = threading.RLock()
+        self._profile_histories: dict[str, list[dict]] = {}
         # Processing-state contract (three lanes): the controller's
         # "processing" flag means USER LLM work only — proactive and
         # background work run in their own lanes (ProcessingLanes) and
@@ -175,7 +184,7 @@ class RaphaelController(QObject):
         self.proactive_engine.set_enabled(config.PROACTIVE_ENABLED)
 
         # ── Setup signals for thread-safe GUI updates ──
-        self.signals = RaphaelSignals()
+        self.signals = AgentSignals()
         self.signals.response_received.connect(self._show_response)
         self.signals.response_token.connect(self._on_stream_token)
         self.signals.error_occurred.connect(self._show_error)
@@ -227,10 +236,10 @@ class RaphaelController(QObject):
     # ── Background orchestrator creation ─────────────────────────
 
     def _build_orchestrator(self):
-        """Create RaphaelOrchestrator in a background thread (avoids 3 s import/init)."""
+        """Create AgentOrchestrator in a background thread (avoids 3 s import/init)."""
         try:
-            from orchestrator.core import RaphaelOrchestrator
-            orch = RaphaelOrchestrator()
+            from orchestrator.core import AgentOrchestrator
+            orch = AgentOrchestrator()
 
             self.signals.orchestrator_ready.emit(orch)
         except Exception as exc:
@@ -280,11 +289,11 @@ class RaphaelController(QObject):
 
     def _on_orchestrator_ready(self, orch):
         """Called on main thread when the orchestrator is done building."""
-        self.raphael = orch
-        self.raphael.set_activity_callback(lambda: self.signals.reset_watchdog.emit())
-        self.raphael.set_ui_log(self.ui.write_log)
+        self.agent = orch
+        self.agent.set_activity_callback(lambda: self.signals.reset_watchdog.emit())
+        self.agent.set_ui_log(self.ui.write_log)
         # Route confirm_required policy decisions through the HUD dialog.
-        self.raphael.executor.confirmation_provider = self._request_confirmation
+        self.agent.executor.confirmation_provider = self._request_confirmation
 
     def _init_phase2(self):
         """Start blocking Windows audio/COM detection away from the Qt main thread."""
@@ -312,7 +321,7 @@ class RaphaelController(QObject):
                     with contextlib.suppress(Exception):
                         pythoncom.CoUninitialize()
 
-        threading.Thread(target=_detect_audio, daemon=True, name="raphael-audio-init").start()
+        threading.Thread(target=_detect_audio, daemon=True, name="agent-audio-init").start()
 
         # Next phase: tray, hotkeys, event bus, startup greeting
         self.ui.update_splash(90, "Configuring system tray & hotkeys...")
@@ -350,8 +359,8 @@ class RaphaelController(QObject):
         """Tray icon, hotkeys, EventBus subscriptions, startup briefing."""
         # ── System Tray Icon Integration ──
         try:
-            from ui.tray_icon import RaphaelTrayIcon
-            self.tray_icon = RaphaelTrayIcon(parent=self.ui.window)
+            from ui.tray_icon import AgentTrayIcon
+            self.tray_icon = AgentTrayIcon(parent=self.ui.window)
             self.tray_icon.toggle_hud_requested.connect(self.ui.window.toggle_visibility)
             self.tray_icon.toggle_mute_requested.connect(self._toggle_mute)
             self.tray_icon.toggle_tts_requested.connect(self._toggle_tts)
@@ -539,7 +548,7 @@ class RaphaelController(QObject):
         # lanes deliver immediately (Task 2 contract).
         if self._is_processing():
             self._bg_response_queue.put(data)
-            logger.info("Raphael is busy, queued background response for task %s", data.get("task_id"))
+            logger.info("Agent is busy, queued background response for task %s", data.get("task_id"))
         else:
             self._deliver_bg_response(data)
 
@@ -614,15 +623,15 @@ class RaphaelController(QObject):
         return getattr(self, "_ui_state", "window")
 
     def is_floating_icon_state(self) -> bool:
-        """Return True if Raphael is currently in floating icon mode."""
+        """Return True if Agent is currently in floating icon mode."""
         return self.get_ui_state() == "floating_icon"
 
     def is_window_state(self) -> bool:
-        """Return True if Raphael is currently in main HUD window mode."""
+        """Return True if Agent is currently in main HUD window mode."""
         return self.get_ui_state() == "window"
 
     def show_main_window(self):
-        """Show and activate Raphael's main HUD window."""
+        """Show and activate Agent's main HUD window."""
         if hasattr(self.ui, "window") and self.ui.window is not None:
             if self.ui.window.isMinimized():
                 self.ui.window.showNormal()
@@ -634,7 +643,7 @@ class RaphaelController(QObject):
                 self._floating_icon.hide()
 
     def hide_main_window(self):
-        """Hide Raphael's main HUD window to floating minion icon mode."""
+        """Hide Agent's main HUD window to floating minion icon mode."""
         if hasattr(self.ui, "window") and self.ui.window is not None:
             if self.ui.window.isMinimized():
                 self.ui.window.showNormal()
@@ -650,7 +659,7 @@ class RaphaelController(QObject):
                 self._floating_icon.hide()
             if hasattr(self, "_compact_chat") and self._compact_chat.isVisible():
                 self._compact_chat.close()
-            logger.info("Raphael UI state updated: MINIMIZED mode (floating icon hidden)")
+            logger.info("Agent UI state updated: MINIMIZED mode (floating icon hidden)")
             return
 
         if visible:
@@ -660,13 +669,13 @@ class RaphaelController(QObject):
             # Close compact chat if open
             if hasattr(self, "_compact_chat") and self._compact_chat.isVisible():
                 self._compact_chat.close()
-            logger.info("Raphael UI state updated: WINDOW mode")
+            logger.info("Agent UI state updated: WINDOW mode")
         else:
             self._ui_state = "floating_icon"
             if hasattr(self, "_floating_icon"):
                 self._floating_icon.show()
                 self._floating_icon.raise_()
-            logger.info("Raphael UI state updated: FLOATING_ICON mode")
+            logger.info("Agent UI state updated: FLOATING_ICON mode")
 
     def _on_floating_single_click(self):
         """Single click: wake the icon (visual feedback)."""
@@ -723,7 +732,7 @@ class RaphaelController(QObject):
         music_action.triggered.connect(self._open_music_popup)
         menu.addAction(music_action)
 
-        playground_action = QAction("🎨  Raphael Playground", menu)
+        playground_action = QAction("🎨  Agent Playground", menu)
         playground_action.triggered.connect(self._open_playground_popup)
         menu.addAction(playground_action)
 
@@ -821,7 +830,7 @@ class RaphaelController(QObject):
         self._window_manager.show_music()
 
     def _open_playground_popup(self):
-        """Toggle the standalone Raphael Playground Studio window (show/hide)."""
+        """Toggle the standalone Agent Playground Studio window (show/hide)."""
         if not hasattr(self, "_window_manager"):
             return
         from ui.playground_window import PlaygroundWindow
@@ -991,6 +1000,16 @@ class RaphaelController(QObject):
             logger.error("Voice input unavailable: %s", e)
             self._enter_chat_mode()
 
+    def refresh_wake_words(self) -> None:
+        detector = self.vad_detector
+        refresh = getattr(detector, "update_wake_words", None) if detector else None
+        if callable(refresh):
+            refresh()
+        tray_icon = getattr(self, "tray_icon", None)
+        if tray_icon is not None:
+            name = str(getattr(config, "AGENT_NAME", "PAI") or "PAI")
+            tray_icon.setToolTip(f"{name} — Voice-first AI Desktop Assistant")
+
     def _enter_chat_mode(self):
         self.vad_detector = None
         state.audio_input_available = False
@@ -1016,11 +1035,125 @@ class RaphaelController(QObject):
         if drained:
             logger.debug("Echo guard: drained %d STT transcript(s) while TTS active", drained)
 
+    def _resolve_voice_request_scope(self, request, match):
+        from memory.profile_scope import MemoryScope, new_guest_scope
+
+        if match.outcome == "known" and match.profile_id:
+            scope = MemoryScope(
+                profile_id=match.profile_id,
+                outcome="known",
+                display_name=match.display_name,
+            )
+            logger.info(
+                "Voice request %s speaker identified as %s (confidence %.2f)",
+                request.request_id,
+                match.display_name,
+                match.confidence,
+            )
+            state.last_recognized_speaker = match.display_name
+            return scope
+
+        from PySide6.QtWidgets import QDialog, QMessageBox
+
+        if match.outcome == "unknown":
+            state.last_recognized_speaker = "Unknown speaker"
+            title = "Unrecognized Voice"
+            message = (
+                "I don't recognize this voice. Speaker matching is not authentication. "
+                "Enroll a voice profile or continue in an isolated guest session?"
+            )
+        else:
+            state.last_recognized_speaker = "Uncertain speaker"
+            title = "Uncertain Voice Match"
+            message = (
+                "The voice match is uncertain. This request will not use any existing "
+                "profile's memory. Retry after speaking again or continue as an isolated guest?"
+            )
+        box = QMessageBox(QMessageBox.Icon.Question, title, message, parent=self.ui.window)
+        enroll_button = None
+        retry_button = None
+        if match.outcome == "unknown":
+            enroll_button = box.addButton("Enroll", QMessageBox.ButtonRole.AcceptRole)
+        else:
+            retry_button = box.addButton("Try Again", QMessageBox.ButtonRole.ActionRole)
+        guest_button = box.addButton("Guest Session", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        clicked = box.clickedButton()
+
+        if enroll_button is not None and clicked is enroll_button:
+            from ui.settings_dialog import SpeakerEnrollmentDialog
+
+            dialog = SpeakerEnrollmentDialog(self.ui.window)
+            if dialog.exec() == QDialog.DialogCode.Accepted and dialog.created_profile:
+                profile = dialog.created_profile
+                state.last_recognized_speaker = str(profile["display_name"])
+                return MemoryScope(
+                    profile_id=str(profile["id"]),
+                    outcome="known",
+                    display_name=str(profile["display_name"]),
+                )
+            return None
+
+        if retry_button is not None and clicked is retry_button:
+            state.wake_word_required = True
+            self.ui.write_log("sys", "Please repeat the wake word and command.")
+            return None
+
+        if clicked is guest_button:
+            scope = new_guest_scope()
+            state.last_recognized_speaker = "Guest session"
+            logger.info(
+                "Voice request %s continues in isolated guest scope %s",
+                request.request_id,
+                scope.guest_session_id,
+            )
+            return scope
+        return None
+
+    def _complete_pending_voice_request(self) -> None:
+        pending = self._pending_voice_request
+        if pending is None:
+            return
+        request, intent_future = pending
+        speaker_future = request.speaker_future
+        if not speaker_future.done() or not intent_future.done():
+            return
+        self._pending_voice_request = None
+        try:
+            match = speaker_future.result()
+        except Exception as exc:
+            logger.exception("Speaker identification failed for request %s", request.request_id)
+            from modules.speaker_id import SpeakerIdentification
+
+            match = SpeakerIdentification("uncertain")
+            self.ui.write_log("err", f"Speaker identification unavailable: {exc}")
+        scope = self._resolve_voice_request_scope(request, match)
+        if scope is None:
+            return
+        try:
+            intent_hint = intent_future.result()
+        except Exception as exc:
+            logger.error("Stateless intent preparation failed: %s", exc)
+            intent_hint = None
+        self._submit_message(
+            request.transcript,
+            input_mode="voice",
+            memory_scope=scope,
+            intent_hint=intent_hint,
+        )
+
     def _poll_vad(self):
         """Called every 50ms on the main thread — check VAD for transcriptions."""
+        if self._pending_voice_request is not None:
+            self._complete_pending_voice_request()
+            return
         # Don't touch the queue while processing — speech accumulates until _done()
         if self._is_processing():
             return
+        from memory.profile_scope import current_memory_scope
+
+        background_memory_scope = current_memory_scope()
 
         # ── Echo guard: skip/drain STT while TTS is playing ─────────
         # Prevents the assistant from hearing its own voice through the mic.
@@ -1049,13 +1182,22 @@ class RaphaelController(QObject):
             if (
                 state.memory_needs_consolidation
                 and time.monotonic() >= self._next_consolidation_retry_at
+                and background_memory_scope.memory_enabled
             ):
                 self._consolidation_triggered = True
                 self.ui.write_log("sys", "[Memory Agent] Memory optimization in progress...")
-                threading.Thread(target=self._run_idle_consolidation, daemon=True).start()
+                threading.Thread(
+                    target=self._run_idle_consolidation,
+                    args=(background_memory_scope,),
+                    daemon=True,
+                ).start()
 
         # Proactive check during idle time (includes topic monitors + reminders)
-        if not state.muted and not state.wake_word_required:
+        if (
+            not state.muted
+            and not state.wake_word_required
+            and background_memory_scope.memory_enabled
+        ):
             self.proactive_engine.check()
             self.proactive_engine.on_check_complete()
 
@@ -1066,6 +1208,16 @@ class RaphaelController(QObject):
             transcription = self.vad_detector.transcript_queue.get_nowait()
         except queue.Empty:
             return
+
+        voice_request = None
+        try:
+            from modules.voice_pipeline import VoiceRequest
+
+            if isinstance(transcription, VoiceRequest):
+                voice_request = transcription
+                transcription = voice_request.transcript
+        except ImportError:
+            pass
 
         if not transcription:
             return
@@ -1089,6 +1241,39 @@ class RaphaelController(QObject):
                         break
         if is_echo:
             logger.info("Echo guard: discarded transcription matching spoken text: \"%s\"", transcription)
+            return
+
+        if voice_request is not None:
+            from orchestrator.local_intents import classify_intent
+
+            self._pending_voice_request = (
+                voice_request,
+                self._intent_executor.submit(classify_intent, transcription),
+            )
+            return
+
+        try:
+            from modules.speaker_id import SpeakerIdentification, get_store
+            from modules.voice_pipeline import VoiceRequest
+
+            profiles_exist = get_store().has_profiles()
+        except Exception as exc:
+            logger.error("Could not verify speaker profile availability: %s", exc)
+            profiles_exist = True
+        if profiles_exist:
+            logger.warning(
+                "Voice transcript arrived without audio for speaker resolution; "
+                "requiring explicit guest/enrollment choice."
+            )
+            failed: Future = Future()
+            failed.set_result(SpeakerIdentification("unknown"))
+            request = VoiceRequest(uuid.uuid4().hex, str(transcription), failed)
+            from orchestrator.local_intents import classify_intent
+
+            self._pending_voice_request = (
+                request,
+                self._intent_executor.submit(classify_intent, str(transcription)),
+            )
             return
 
         text_lower = transcription.lower().strip()
@@ -1143,7 +1328,7 @@ class RaphaelController(QObject):
                 self._submit_message(remaining_text, input_mode="voice")
                 return
             else:
-                self.ui.write_log("ai", "Raphael is here.")
+                self.ui.write_log("ai", "Agent is here.")
                 # Defer _done() until the greeting finishes speaking. Calling
                 # _done() right here would start the active-listening window
                 # while TTS is still playing; the echo guard drains STT during
@@ -1151,7 +1336,7 @@ class RaphaelController(QObject):
                 # 8s window expires → the assistant "falls asleep after greeting".
                 if state.tts_enabled:
                     self.ui.set_state("SPEAKING")
-                    self._tts_queue.put(("Raphael is here.", lambda: self.signals.processing_done.emit()))
+                    self._tts_queue.put(("Agent is here.", lambda: self.signals.processing_done.emit()))
                 else:
                     self._done()
                 return
@@ -1160,7 +1345,7 @@ class RaphaelController(QObject):
 
     # ── Memory consolidation ────────────────────────────────────────
 
-    def _save_mechanical_session_summary(self, history: list[dict]):
+    def _save_mechanical_session_summary(self, history: list[dict], profile_id: str):
         """Write a 1-2 sentence 'where we left off' note at session end.
 
         Mechanical (no LLM call): last user message + last assistant reply,
@@ -1185,24 +1370,37 @@ class RaphaelController(QObject):
             if last_user:
                 parts.append(f"Last you said: {last_user[:180]}")
             if last_assistant:
-                parts.append(f"Raphael replied: {last_assistant[:180]}")
+                parts.append(f"Agent replied: {last_assistant[:180]}")
             summary = " | ".join(parts)
             if len(summary) > 380:
                 summary = summary[:380].rsplit(" ", 1)[0] + "..."
-            save_session_summary(summary)
+            save_session_summary(summary, profile_id=profile_id)
         except Exception as e:
             logger.error("Failed to save mechanical session summary: %s", e)
 
-    def _run_idle_consolidation(self):
-        if not self.raphael:
+    def _run_idle_consolidation(self, memory_scope=None):
+        from memory.profile_scope import current_memory_scope, use_memory_scope
+
+        scope = memory_scope or current_memory_scope()
+        with use_memory_scope(scope):
+            self._run_idle_consolidation_scoped()
+
+    def _run_idle_consolidation_scoped(self):
+        if not self.agent:
             self._handle_consolidation_result(False)
             return
         try:
             from orchestrator.memory_agent import consolidate_memory
-            history_copy = list(self.raphael.history)
+            with self._conversation_lock:
+                history_copy = list(self.agent.history)
             success = consolidate_memory(history_copy)
             if success:
-                self._save_mechanical_session_summary(history_copy)
+                from memory.profile_scope import require_memory_scope
+
+                self._save_mechanical_session_summary(
+                    history_copy,
+                    require_memory_scope().profile_id,
+                )
             self._handle_consolidation_result(success)
         except Exception as e:
             logger.error("Background memory consolidation failed: %s", e)
@@ -1237,7 +1435,19 @@ class RaphaelController(QObject):
             return
         self._submit_message(text, input_mode="text")
 
-    def _submit_message(self, text: str, input_mode: str = "text"):
+    def _submit_message(
+        self,
+        text: str,
+        input_mode: str = "text",
+        memory_scope=None,
+        intent_hint: str | None = None,
+    ):
+        if memory_scope is None:
+            from memory.profile_scope import current_memory_scope, new_guest_scope
+
+            memory_scope = current_memory_scope()
+            if not memory_scope.memory_enabled:
+                memory_scope = new_guest_scope()
         self._current_input_mode = input_mode
         self._last_interaction_time = time.time()
         self._consolidation_triggered = False
@@ -1265,10 +1475,10 @@ class RaphaelController(QObject):
                 extended_wake_words.append(w)
 
         if was_sleeping and not state.muted and text_lower in extended_wake_words:
-            self.ui.write_log("ai", "Raphael is here.")
+            self.ui.write_log("ai", "Agent is here.")
             if state.tts_enabled:
                 self.ui.set_state("SPEAKING")
-                self._tts_queue.put(("Raphael is here.", lambda: self.signals.processing_done.emit()))
+                self._tts_queue.put(("Agent is here.", lambda: self.signals.processing_done.emit()))
             else:
                 self._done()
             return
@@ -1306,18 +1516,25 @@ class RaphaelController(QObject):
             return
 
         if text_lower == "reset":
-            if not self.raphael:
+            if not self.agent:
                 self._done()
                 return
-            self.raphael.reset_conversation()
+            self.agent.reset_conversation()
             logger.info("Conversation reset")
             self._done()
             return
 
         # Local intent fast path (skip LLM for deterministic intents)
         try:
-            from orchestrator.local_intents import try_match_intent
-            matched_intent = try_match_intent(text, controller=self)
+            from orchestrator.local_intents import classify_intent, try_match_intent
+
+            if intent_hint is None:
+                intent_hint = classify_intent(text)
+            matched_intent = (
+                try_match_intent(text, controller=self, intent_name=intent_hint)
+                if intent_hint is not None
+                else None
+            )
             if matched_intent is not None:
                 intent_name, result_text = matched_intent
                 self.ui.write_log("ai", result_text)
@@ -1333,7 +1550,11 @@ class RaphaelController(QObject):
         # Process through LLM
         self.ui.set_state("THINKING")
         logger.info("Thinking... (Input Mode: %s)", input_mode)
-        threading.Thread(target=self._process_llm, args=(text, self._current_file, input_mode), daemon=True).start()
+        threading.Thread(
+            target=self._process_llm,
+            args=(text, self._current_file, input_mode, memory_scope),
+            daemon=True,
+        ).start()
 
     def _submit_proactive(self, instruction: str):
         """Submit a proactive check-in to the LLM (read-only, no tools).
@@ -1343,16 +1564,25 @@ class RaphaelController(QObject):
         lane generation captured at start; if the user takes over (or a
         newer proactive round begins) before it lands, it is discarded.
         """
-        if self._lanes.is_user_processing() or state.muted or not self.raphael:
+        from memory.profile_scope import current_memory_scope, use_memory_scope
+
+        memory_scope = current_memory_scope()
+        if (
+            self._lanes.is_user_processing()
+            or state.muted
+            or not self.agent
+            or not memory_scope.memory_enabled
+        ):
             self.proactive_engine.on_check_complete()
             return
 
         def _run():
             try:
-                assert self.raphael is not None
+                assert self.agent is not None
                 gen = self._lanes.begin_proactive()
                 try:
-                    response = self.raphael.process_message(instruction)
+                    with use_memory_scope(memory_scope):
+                        response = self.agent.process_message(instruction)
                     self.proactive_engine.on_check_complete()
                     if self._lanes.is_stale("proactive", gen):
                         logger.debug("Proactive result discarded (superseded generation)")
@@ -1371,9 +1601,46 @@ class RaphaelController(QObject):
 
         threading.Thread(target=_run, daemon=True, name="proactive").start()
 
-    def _process_llm(self, user_input: str, file_path: str | None = None, input_mode: str = "text"):
-        if not self.raphael:
-            self.signals.error_occurred.emit("Raphael is still connecting — please wait a moment.")
+    def _process_llm(
+        self,
+        user_input: str,
+        file_path: str | None = None,
+        input_mode: str = "text",
+        memory_scope=None,
+    ):
+        from memory.profile_scope import current_memory_scope, use_memory_scope
+
+        scope = memory_scope or current_memory_scope()
+        profile_id = scope.profile_id
+        if not profile_id:
+            self.signals.error_occurred.emit("Speaker profile resolution is required.")
+            self.signals.processing_done.emit()
+            return
+        with self._conversation_lock, use_memory_scope(scope):
+            if self.agent is not None:
+                if profile_id not in self._profile_histories:
+                    if profile_id == "default":
+                        self._profile_histories[profile_id] = list(self.agent.history)
+                    else:
+                        self.agent.history = []
+                        self.agent.load_history()
+                        self._profile_histories[profile_id] = list(self.agent.history)
+                else:
+                    self.agent.history = list(self._profile_histories[profile_id])
+            try:
+                self._process_llm_scoped(user_input, file_path, input_mode)
+            finally:
+                if self.agent is not None:
+                    self._profile_histories[profile_id] = list(self.agent.history)
+
+    def _process_llm_scoped(
+        self,
+        user_input: str,
+        file_path: str | None = None,
+        input_mode: str = "text",
+    ):
+        if not self.agent:
+            self.signals.error_occurred.emit("Agent is still connecting — please wait a moment.")
             return
         from orchestrator.events import (
             InterruptedEvent, TaskCompleteEvent,
@@ -1387,7 +1654,7 @@ class RaphaelController(QObject):
 
         try:
             final_text: str | None = None
-            for event in self.raphael.process_message_events(
+            for event in self.agent.process_message_events(
                 user_input, file_path=file_path, input_mode=input_mode,
             ):
                 if isinstance(event, TokenEvent):
@@ -1527,7 +1794,7 @@ class RaphaelController(QObject):
             if hasattr(self, "_compact_chat"):
                 self._compact_chat.set_processing(False)
             if hasattr(self, "_window_manager"):
-                self._window_manager.show_content("response", "Raphael", response)
+                self._window_manager.show_content("response", "Agent", response)
             if state.tts_enabled:
                 if input_mode == "voice":
                     rem = getattr(self, "_stream_tts_buffer", "").strip()
@@ -1632,8 +1899,8 @@ class RaphaelController(QObject):
         stop()
         self._tts_interrupt.set()
         self._processing_timer.stop()
-        if self.raphael:
-            self.raphael.request_interrupt()
+        if self.agent:
+            self.agent.request_interrupt()
         self._set_processing(False)
 
     def _show_error(self, msg: str):
@@ -1702,10 +1969,10 @@ class RaphaelController(QObject):
 
                 def _apply_reload():
                     try:
-                        assert self.raphael is not None
-                        self.raphael.tool_schemas = tool_schemas
-                        self.raphael.llm = llm
-                        self.raphael.executor = executor
+                        assert self.agent is not None
+                        self.agent.tool_schemas = tool_schemas
+                        self.agent.llm = llm
+                        self.agent.executor = executor
 
                         self.proactive_engine.set_enabled(config.PROACTIVE_ENABLED)
                         self.proactive_engine._cooldown = config.PROACTIVE_COOLDOWN
@@ -1730,7 +1997,7 @@ class RaphaelController(QObject):
                 with self._reload_lock:
                     self._reload_in_progress = False
 
-        threading.Thread(target=_reload_worker, daemon=True, name="raphael-reload").start()
+        threading.Thread(target=_reload_worker, daemon=True, name="agent-reload").start()
 
     def _quit(self):
         self.ui.exit_app()

@@ -12,32 +12,32 @@
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
 | **Repo Imports (8)** | `audio/music_player.py`; `market_profile_analyzer.py`; `modules/stt_backends/cloud.py`; `modules/stt_backends/moonshine.py`; `modules/tts_engines.py` *(+3 more)* |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `numpy.abs` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/voice_pipeline.py` |
-| `numpy.arange` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/voice_pipeline.py`, `test_stt.py` |
-| `numpy.array` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/voice_pipeline.py`, `test_stt.py` |
-| `numpy.asarray` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/tts_engines.py`, `modules/voice_pipeline.py` |
-| `numpy.atleast_2d` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/stt_backends/moonshine.py`, `test_stt.py` |
-| `numpy.clip` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/stt_backends/cloud.py`, `modules/voice_pipeline.py`, `test_stt.py` |
-| `numpy.column_stack` | `symbol` · Used directly in `raphael`.<br>**Used in:** `audio/music_player.py` |
-| `numpy.concatenate` | `symbol` · Used directly in `raphael`.<br>**Used in:** `audio/music_player.py`, `modules/tts_engines.py`, `modules/voice_pipeline.py`, `test_stt.py` |
-| `numpy.float32` | `symbol` · Used directly in `raphael`.<br>**Used in:** `audio/music_player.py`, `modules/stt_backends/moonshine.py`, `modules/tts_engines.py`, `modules/voice_pipeline.py` *(+2 more)* |
-| `numpy.frombuffer` | `symbol` · Used directly in `raphael`.<br>**Used in:** `audio/music_player.py`, `modules/stt_backends/moonshine.py`, `modules/voice_pipeline.py`, `test_stt.py` |
-| `numpy.full` | `symbol` · Used directly in `raphael`.<br>**Used in:** `tests/test_voice_pipeline.py` |
-| `numpy.int16` | `symbol` · Used directly in `raphael`.<br>**Used in:** `audio/music_player.py`, `modules/stt_backends/cloud.py`, `modules/stt_backends/moonshine.py`, `test_stt.py` |
-| `numpy.int64` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/voice_pipeline.py` |
-| `numpy.interp` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/voice_pipeline.py`, `test_stt.py` |
-| `numpy.linspace` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/voice_pipeline.py`, `test_stt.py` |
-| `numpy.max` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/voice_pipeline.py` |
-| `numpy.mean` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/stt_backends/cloud.py`, `modules/stt_backends/moonshine.py`, `modules/tts_engines.py`, `modules/voice_pipeline.py` |
-| `numpy.ndarray` | `symbol` · Used directly in `raphael`.<br>**Used in:** `audio/music_player.py`, `modules/tts_engines.py`, `modules/voice_pipeline.py`, `test_stt.py` |
-| `numpy.pad` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/voice_pipeline.py` |
-| `numpy.random` | `symbol` · Used directly in `raphael`.<br>**Used in:** `market_profile_analyzer.py` |
-| `numpy.sqrt` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/stt_backends/cloud.py`, `modules/stt_backends/moonshine.py`, `modules/tts_engines.py`, `modules/voice_pipeline.py` |
-| `numpy.zeros` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/stt_backends/moonshine.py`, `modules/voice_pipeline.py`, `tests/test_voice_pipeline.py` |
+| `numpy.abs` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/voice_pipeline.py` |
+| `numpy.arange` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/voice_pipeline.py`, `test_stt.py` |
+| `numpy.array` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/voice_pipeline.py`, `test_stt.py` |
+| `numpy.asarray` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/tts_engines.py`, `modules/voice_pipeline.py` |
+| `numpy.atleast_2d` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/stt_backends/moonshine.py`, `test_stt.py` |
+| `numpy.clip` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/stt_backends/cloud.py`, `modules/voice_pipeline.py`, `test_stt.py` |
+| `numpy.column_stack` | `symbol` · Used directly in `agent`.<br>**Used in:** `audio/music_player.py` |
+| `numpy.concatenate` | `symbol` · Used directly in `agent`.<br>**Used in:** `audio/music_player.py`, `modules/tts_engines.py`, `modules/voice_pipeline.py`, `test_stt.py` |
+| `numpy.float32` | `symbol` · Used directly in `agent`.<br>**Used in:** `audio/music_player.py`, `modules/stt_backends/moonshine.py`, `modules/tts_engines.py`, `modules/voice_pipeline.py` *(+2 more)* |
+| `numpy.frombuffer` | `symbol` · Used directly in `agent`.<br>**Used in:** `audio/music_player.py`, `modules/stt_backends/moonshine.py`, `modules/voice_pipeline.py`, `test_stt.py` |
+| `numpy.full` | `symbol` · Used directly in `agent`.<br>**Used in:** `tests/test_voice_pipeline.py` |
+| `numpy.int16` | `symbol` · Used directly in `agent`.<br>**Used in:** `audio/music_player.py`, `modules/stt_backends/cloud.py`, `modules/stt_backends/moonshine.py`, `test_stt.py` |
+| `numpy.int64` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/voice_pipeline.py` |
+| `numpy.interp` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/voice_pipeline.py`, `test_stt.py` |
+| `numpy.linspace` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/voice_pipeline.py`, `test_stt.py` |
+| `numpy.max` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/voice_pipeline.py` |
+| `numpy.mean` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/stt_backends/cloud.py`, `modules/stt_backends/moonshine.py`, `modules/tts_engines.py`, `modules/voice_pipeline.py` |
+| `numpy.ndarray` | `symbol` · Used directly in `agent`.<br>**Used in:** `audio/music_player.py`, `modules/tts_engines.py`, `modules/voice_pipeline.py`, `test_stt.py` |
+| `numpy.pad` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/voice_pipeline.py` |
+| `numpy.random` | `symbol` · Used directly in `agent`.<br>**Used in:** `market_profile_analyzer.py` |
+| `numpy.sqrt` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/stt_backends/cloud.py`, `modules/stt_backends/moonshine.py`, `modules/tts_engines.py`, `modules/voice_pipeline.py` |
+| `numpy.zeros` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/stt_backends/moonshine.py`, `modules/voice_pipeline.py`, `tests/test_voice_pipeline.py` |
 
 ## Public Functions, Classes & Variables
 

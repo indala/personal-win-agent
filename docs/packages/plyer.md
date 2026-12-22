@@ -12,12 +12,12 @@
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
 | **Repo Imports (1)** | `stock_monitor.py` |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `plyer.notification` | `symbol` · Used directly in `raphael`.<br>**Used in:** `stock_monitor.py` |
-| `plyer.notification.notify` | `symbol` · Used directly in `raphael`.<br>**Used in:** `stock_monitor.py` |
+| `plyer.notification` | `symbol` · Used directly in `agent`.<br>**Used in:** `stock_monitor.py` |
+| `plyer.notification.notify` | `symbol` · Used directly in `agent`.<br>**Used in:** `stock_monitor.py` |
 
 ## Public Functions, Classes & Variables
 

@@ -1,16 +1,16 @@
-# Raphael Context Engine + Provider-Aware Prompt Caching
+# Agent Context Engine + Provider-Aware Prompt Caching
 ## Local-agent implementation handoff
 
-**Project:** `E:\mohan\raphael`  
+**Project:** `E:\mohan\agent`  
 **Primary inputs:** `docs/conversion.md`, `docs/architecture.md`  
 **Last reconciled against source:** 2026-12-17  
-**Purpose:** Perform an evidence-led, end-to-end conversion of Raphael's context construction, compaction, tool exposure, and provider-aware prompt caching while preserving existing behavior and multi-provider failover.
+**Purpose:** Perform an evidence-led, end-to-end conversion of Agent's context construction, compaction, tool exposure, and provider-aware prompt caching while preserving existing behavior and multi-provider failover.
 
 ---
 
 ## 0. Instructions to the implementing agent
 
-You are working in the Raphael repository. Use the MWS MCP gateway for repository exploration, code reading/writing, tests, and Git inspection. Do not rely on this handoff as a substitute for inspecting the current source.
+You are working in the Agent repository. Use the MWS MCP gateway for repository exploration, code reading/writing, tests, and Git inspection. Do not rely on this handoff as a substitute for inspecting the current source.
 
 Before editing anything:
 
@@ -41,9 +41,9 @@ Distinguish **verified current behavior**, **proposed behavior**, and **open que
 
 Adopt this principle:
 
-> **Raphael owns canonical context and task continuity. Providers optimize inference and prompt caching.**
+> **Agent owns canonical context and task continuity. Providers optimize inference and prompt caching.**
 
-The canonical conversation/task state must survive provider changes. Provider caches are optional performance optimizations and must never be treated as Raphael's memory or as a correctness dependency.
+The canonical conversation/task state must survive provider changes. Provider caches are optional performance optimizations and must never be treated as Agent's memory or as a correctness dependency.
 
 The target design should achieve:
 
@@ -68,7 +68,7 @@ Read and map these files before deciding what to replace or reuse:
 ### Main request and provider path
 
 - `orchestrator/core.py`
-  - `RaphaelOrchestrator` / LLM client and request loop.
+  - `AgentOrchestrator` / LLM client and request loop.
   - History preparation, context selection, message assembly.
   - Tool-call loop and maximum rounds.
   - Provider selection, retry, failover and response normalization.
@@ -124,7 +124,7 @@ At minimum inspect:
 - `tests/test_task_checkpoint.py`
 - `tests/test_cache_manager.py`
 - `tests/test_mcp_phase5.py`
-- `tests/test_raphael_mcp_gateway.py`
+- `tests/test_agent_mcp_gateway.py`
 - `tests/test_agent_metrics.py`
 
 Also search for tests covering `prompt_caching`, context compression, provider renderers, tool-call IDs, message-role validation, MWS artifacts, and policy confirmation.
@@ -153,8 +153,8 @@ The following items have been directly verified in the current checkout and shou
    - `message_sanitizer.py` is strictly for structural repairs (closing interrupted tool calls, removing orphaned tool results, repairing empty assistant messages, merging consecutive turns)—keep it separate from compaction and artifact storage.
 
 5. **MWS ownership boundary (`docs/conversion.md`, `docs/architecture.md`)**
-   - MWS `manage_context` holds session-scoped execution state (workspace, DB connection, SSH host, workbook, terminal config), **not** Raphael's conversation history or LLM prompt context.
-   - Ownership split: **Raphael** owns conversation history and task continuity; **Context engine** owns compaction, retrieval, and artifact references; **Provider adapter** owns wire format and cache metadata; **MWS** owns workspace and child-server execution context.
+   - MWS `manage_context` holds session-scoped execution state (workspace, DB connection, SSH host, workbook, terminal config), **not** Agent's conversation history or LLM prompt context.
+   - Ownership split: **Agent** owns conversation history and task continuity; **Context engine** owns compaction, retrieval, and artifact references; **Provider adapter** owns wire format and cache metadata; **MWS** owns workspace and child-server execution context.
 
 ---
 
@@ -162,7 +162,7 @@ The following items have been directly verified in the current checkout and shou
 
 The architecture study currently documents these facts; revalidate them in source because the checkout may have changed:
 
-1. The primary desktop path is a central `RaphaelOrchestrator` LLM/tool loop.
+1. The primary desktop path is a central `AgentOrchestrator` LLM/tool loop.
 2. The loop can run up to 25 tool-call rounds.
 3. A request budget is documented as 30 seconds or 4096 estimated tokens. **Do not assume 4096 is the model context-window limit.** Trace exactly what this budget measures and where it is enforced.
 4. Tool schema selection is currently query-dependent through `orchestrator/tool_orchestrator.py`.
@@ -267,7 +267,7 @@ Thresholds must be configurable/tunable, not hardcoded assumptions. Account for 
 
 ### 5.1 Why this matters
 
-A key opportunity is MWS's dynamic gateway model. Instead of exposing every specialized MWS child-tool schema in the provider's top-level `tools` array, Raphael may expose a small fixed set of MWS meta-tools:
+A key opportunity is MWS's dynamic gateway model. Instead of exposing every specialized MWS child-tool schema in the provider's top-level `tools` array, Agent may expose a small fixed set of MWS meta-tools:
 
 - `search_tools`
 - `describe_tool`
@@ -300,7 +300,7 @@ Required execution sequence:
 
 1. Validate the requested server and tool name against the live, trusted MWS catalog.
 2. Resolve the actual child-tool schema and canonical tool identity.
-3. Resolve the actual risk tier/operation class using Raphael's policy rules and trusted metadata.
+3. Resolve the actual risk tier/operation class using Agent's policy rules and trusted metadata.
 4. Apply allow/deny rules and confirmation requirements to the underlying tool, not merely to `call_tool`.
 5. Validate arguments against the underlying schema.
 6. Execute through MWS.
@@ -324,11 +324,11 @@ Test at least:
 
 ### 5.4 Keep local Windows tools separate
 
-Do not force all local desktop tools through MWS. Keep the minimal, stable set of Raphael-native Windows capabilities that the agent needs. The exact core set must be derived from current tool usage and safety policy.
+Do not force all local desktop tools through MWS. Keep the minimal, stable set of Agent-native Windows capabilities that the agent needs. The exact core set must be derived from current tool usage and safety policy.
 
 The desired provider tool list is:
 
-- Stable Raphael core local tools.
+- Stable Agent core local tools.
 - Stable MWS meta-tools.
 - No hundreds of dynamically changing child schemas.
 
@@ -353,7 +353,7 @@ Initially keep the renderer layer small:
 
 Keep two distinct concepts:
 
-**Raphael application-managed reuse**
+**Agent application-managed reuse**
 - Artifact storage.
 - Retrieved context.
 - Skill content.
@@ -677,7 +677,7 @@ Do not start vector retrieval or explicit Gemini cached-content resource managem
 4. **Do not summarize exact source artifacts away.**
 5. **Do not replay uncertain writes during failover.**
 6. **Do not allow generic `call_tool` to bypass underlying-tool policy.**
-7. **Do not assume MWS static meta-tools are already active in Raphael's desktop LLM path; verify and implement deliberately.**
+7. **Do not assume MWS static meta-tools are already active in Agent's desktop LLM path; verify and implement deliberately.**
 8. **Do not force a 15-module abstraction. Reuse existing modules and start lean.**
 9. **Do not hardcode provider TTLs/pricing/capabilities without current verification.**
 10. **Do not confuse cached input tokens with reduced logical context tokens.**

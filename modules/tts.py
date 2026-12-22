@@ -1,5 +1,5 @@
 """
-Text-to-Speech module for Raphael.
+Text-to-Speech module for Agent.
 Uses the TTSBackend ABC + Registry pattern (OpenJarvis-inspired).
 Backends auto-register via @TTSRegistry.register() decorator.
 

@@ -1,5 +1,5 @@
 """
-Proactive Engine - idle-time check-in system for Raphael.
+Proactive Engine - idle-time check-in system for Agent.
 
 Enhanced version with topic monitoring, DDG news checking, and event watching.
 Architecture inspired by Mark-XLVII's background monitor pattern.

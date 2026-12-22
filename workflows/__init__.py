@@ -1,4 +1,4 @@
-"""Workflow system: reusable multi-step capabilities for Raphael."""
+"""Workflow system: reusable multi-step capabilities for Agent."""
 
 import json
 import logging

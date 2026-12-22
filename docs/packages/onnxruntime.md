@@ -12,11 +12,11 @@
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
 | **Repo Imports (1)** | `modules/voice_pipeline.py` |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `onnxruntime.InferenceSession` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/voice_pipeline.py` |
+| `onnxruntime.InferenceSession` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/voice_pipeline.py` |
 
 ## Public Functions, Classes & Variables
 

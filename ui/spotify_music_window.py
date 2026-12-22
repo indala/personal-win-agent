@@ -1,5 +1,5 @@
 """
-SpotifyMusicWindow — Modern Spotify & SoundCloud inspired Music Player for Raphael.
+SpotifyMusicWindow — Modern Spotify & SoundCloud inspired Music Player for Agent.
 
 Features:
   - Dark glassmorphic aesthetic with Spotify Green (#1DB954) & Cyber Cyan accents
@@ -283,7 +283,7 @@ class SpotifyMusicWindow(QMainWindow):
         sb_layout.setSpacing(8)
 
         # Logo / Header
-        header_lbl = QLabel("RAPHAEL 🎵")
+        header_lbl = QLabel("AGENT 🎵")
         header_lbl.setStyleSheet("color: #1db954; font-size: 18px; font-weight: bold; letter-spacing: 2px;")
         sb_layout.addWidget(header_lbl)
 

@@ -10,7 +10,7 @@ def test_legacy_memory_migration_preserves_old_keys():
     migrated = _migrate_legacy_memory_unlocked({
         "identity": "Ada",
         "preferences": {"theme": "dark"},
-        "projects": {"raphael": "desktop assistant"},
+        "projects": {"agent": "desktop assistant"},
         "relationships": {"team": "Engineering"},
         "wishes": "Improve reliability",
         "notes": "Keep the build clean",
@@ -18,7 +18,7 @@ def test_legacy_memory_migration_preserves_old_keys():
 
     assert migrated["user_memory"]["identity"]["value"] == "Ada"
     assert migrated["user_memory"]["preferences"] == {"theme": "dark"}
-    assert migrated["feature_memory"]["raphael"]["value"] == "desktop assistant"
+    assert migrated["feature_memory"]["agent"]["value"] == "desktop assistant"
     assert migrated["user_memory"]["relationships"]["team"] == "Engineering"
 
 

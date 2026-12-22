@@ -13,7 +13,7 @@ Instead:
   3. In wake-word mode, a short VAD probe utterance is transcribed and
      matched against STT_WAKE_WORDS to "arm" the assistant. The next
      utterance is the command. If the wake word arrives with a trailing
-     command in the same utterance ("hey raphael open notepad"), the
+     command in the same utterance ("hey agent open notepad"), the
      remaining text is submitted directly.
 
 TTS is unchanged — the existing controller wiring already plays responses
@@ -22,12 +22,15 @@ and gates STT during playback via ``state.tts_speaking``.
 
 import collections
 import contextlib
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass
 import logging
 import queue
 import re
 import threading
 import time
 from pathlib import Path
+import uuid
 
 import numpy as np
 
@@ -40,6 +43,15 @@ SAMPLE_RATE = 16000
 BLOCK = 512  # silero-vad consumes 512-sample frames; 32 ms at 16 kHz
 SIL_BLOCK = np.zeros(BLOCK, dtype=np.float32)  # quiet block for flush/clear
 _BLOCK_MS = BLOCK * 1000 // SAMPLE_RATE
+
+
+@dataclass(frozen=True, slots=True)
+class VoiceRequest:
+    """Transcript plus speaker-resolution work for one immutable audio request."""
+
+    request_id: str
+    transcript: str
+    speaker_future: Future
 
 
 # ── VAD engines ────────────────────────────────────────────────────────
@@ -210,6 +222,11 @@ class GatedDetector:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._engine: VadEngine | None = None
+        self._speaker_executor = ThreadPoolExecutor(
+            max_workers=1,
+            thread_name_prefix="speaker-id",
+        )
+        self._wake_probe_audio: np.ndarray | None = None
 
         self._diagnostics_enabled = bool(
             getattr(config, "VOICE_DIAGNOSTICS_ENABLED", False)
@@ -247,6 +264,14 @@ class GatedDetector:
             maxlen=max(0, int(getattr(config, "STT_PREROLL_FRAMES", 6)))
         )
         self._wake_backend = str(getattr(config, "STT_WAKE_BACKEND", "") or "").strip()
+
+    def update_wake_words(self) -> None:
+        """Atomically replace the wake-word snapshot after settings change."""
+        self._wake_words = [
+            word.strip().lower()
+            for word in getattr(config, "STT_WAKE_WORDS", [])
+            if isinstance(word, str) and word.strip()
+        ]
 
     # ── Availability ──
 
@@ -382,12 +407,14 @@ class GatedDetector:
             self._armed = True
         else:
             self._armed = False
+            self._wake_probe_audio = None
         self.wake_handled = req
         self._emit_state("SLEEPING" if req else "LISTENING")
 
     def stop(self):
         self._running = False
         self._stop.set()
+        self._speaker_executor.shutdown(wait=False, cancel_futures=True)
         if self._stream is not None:
             try:
                 self._stream.stop()
@@ -465,6 +492,7 @@ class GatedDetector:
             and time.time() > self._armed_until
         ):
             self._armed = False
+            self._wake_probe_audio = None
             self._emit_state("SLEEPING")
 
     def _advance(self, speech: bool, chunk):
@@ -544,32 +572,39 @@ class GatedDetector:
                 return False
             remaining = self._strip_wake(text, word)
             if remaining:
-                # "hey raphael open notepad" — deliver the command directly and arm for follow-up window
+                # "hey agent open notepad" — deliver the command directly and arm for follow-up window
                 logger.info("VAD gate: wake + command in one utterance")
                 followup = float(getattr(config, "STT_FOLLOWUP_WINDOW_SECONDS", 25))
                 self._armed = True
                 self._armed_until = time.time() + followup
                 self._emit_state("LISTENING")
-                self._push(remaining)
+                speaker_future = self._start_speaker_identification(audio)
+                self._push(remaining, speaker_future)
                 return True
+            self._wake_probe_audio = audio.copy()
             self._armed = True
             self._armed_until = time.time() + self._active_window
             self._emit_state("LISTENING")
             return False
 
         # Armed or always-listening — this is a command utterance
+        speaker_audio = audio
+        if self._wake_probe_audio is not None:
+            speaker_audio = np.concatenate((self._wake_probe_audio, audio))
+        speaker_future = self._start_speaker_identification(speaker_audio)
         text = self._transcribe(audio)
         self._record_transcript_latency()
         if text and text.strip():
             logger.debug('VAD gate transcript: "%s"', text[:80])
             if self._is_dismissal(text):
                 self._armed = False
+                self._wake_probe_audio = None
                 self._emit_state("SLEEPING")
             else:
                 followup = float(getattr(config, "STT_FOLLOWUP_WINDOW_SECONDS", 25))
                 self._armed = True
                 self._armed_until = time.time() + followup
-            self._push(text)
+            self._push(text, speaker_future)
             return True
         return False
 
@@ -580,9 +615,28 @@ class GatedDetector:
             elapsed = (time.perf_counter() - self._speech_onset_mono) * 1000.0
             self._speech_onset_to_transcript_ms = elapsed
 
-    def _push(self, text: str):
+    def _start_speaker_identification(self, audio: np.ndarray) -> Future | None:
         try:
-            self.transcript_queue.put_nowait(text)
+            from modules.speaker_id import get_store
+
+            store = get_store()
+            if not store.has_profiles():
+                return None
+            return self._speaker_executor.submit(store.identify, np.asarray(audio).copy())
+        except Exception as exc:
+            logger.exception("Could not start speaker identification")
+            failed: Future = Future()
+            failed.set_exception(exc)
+            return failed
+
+    def _push(self, text: str, speaker_future: Future | None = None):
+        payload = (
+            VoiceRequest(uuid.uuid4().hex, text, speaker_future)
+            if speaker_future is not None
+            else text
+        )
+        try:
+            self.transcript_queue.put_nowait(payload)
         except queue.Full:
             if self._diagnostics_enabled:
                 self._queue_drops += 1
@@ -698,7 +752,7 @@ class GatedDetector:
             pattern = rf"\b(?:hey\s+|hi\s+|hej\s+)?{escaped}[\s,.:;!?-]*"
             remaining = re.sub(pattern, "", remaining, flags=re.IGNORECASE).strip()
             remaining = re.sub(escaped, "", remaining, flags=re.IGNORECASE).strip()
-            for variant in ("raphael", "rafael", "raffael", "rafal", "era feo"):
+            for variant in ("agent", "rafael", "raffael", "rafal", "era feo"):
                 v_pat = rf"\b(?:hey\s+|hi\s+|hej\s+)?{variant}[\s,.:;!?-]*"
                 remaining = re.sub(v_pat, "", remaining, flags=re.IGNORECASE).strip()
         remaining = re.sub(r"^[\s,.:;!?-]+", "", remaining)
@@ -764,7 +818,7 @@ def _replay_wav(path, wake_required: bool = False) -> list[str]:
         n = seen["n"]
         seen["n"] += 1
         if wake_required and n == 0:
-            return "hey raphael"  # probe utterance → arms the detector
+            return "hey agent"  # probe utterance → arms the detector
         rms = float(np.sqrt(np.mean(np.asarray(audio_f32) ** 2)))
         return f"[utterance {n}: {len(audio_f32) / SAMPLE_RATE:.1f}s rms={rms:.3f}]"
 

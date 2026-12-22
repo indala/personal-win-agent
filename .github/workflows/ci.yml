@@ -38,7 +38,7 @@ jobs:
 
       - name: Syntax & Audit Check
         run: |
-          python -m compileall -q modules orchestrator agents controller ui main.py raphael_mcp_server.py
+          python -m compileall -q modules orchestrator agents controller ui main.py agent_mcp_server.py
           python -c "from orchestrator.tool_audit import audit_tool_registry; w = audit_tool_registry(); assert not w, w"
 
       - name: Run Test Suite
@@ -93,7 +93,7 @@ jobs:
           .\.smoke_venv\Scripts\python.exe -m pip install pytest numpy
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Push-Location $env:TEMP
-          & "$env:GITHUB_WORKSPACE\.smoke_venv\Scripts\python.exe" -c "import raphael_core, _user_settings; from modules.native_core import is_rust_accelerated; assert is_rust_accelerated(), 'Expected Rust acceleration to be active'; assert raphael_core.audio_rms([0.5, -0.5]) == 0.5; assert raphael_core.cosine_similarity([1.0, 0.0], [1.0, 0.0]) == 1.0; assert raphael_core.batch_cosine_similarity([1.0, 0.0], [[1.0, 0.0]]) == [1.0]"
+          & "$env:GITHUB_WORKSPACE\.smoke_venv\Scripts\python.exe" -c "import agent_core, _user_settings; from modules.native_core import is_rust_accelerated; assert is_rust_accelerated(), 'Expected Rust acceleration to be active'; assert agent_core.audio_rms([0.5, -0.5]) == 0.5; assert agent_core.cosine_similarity([1.0, 0.0], [1.0, 0.0]) == 1.0; assert agent_core.batch_cosine_similarity([1.0, 0.0], [[1.0, 0.0]]) == [1.0]"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "$env:GITHUB_WORKSPACE\.smoke_venv\Scripts\pai.exe" --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -125,4 +125,4 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install "mcp==2.0.0" -r requirements.txt pytest
-          python -m pytest tests/test_raphael_mcp_gateway.py tests/test_tool_audit.py -q
+          python -m pytest tests/test_agent_mcp_gateway.py tests/test_tool_audit.py -q

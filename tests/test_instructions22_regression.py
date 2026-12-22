@@ -6,8 +6,8 @@ from agents.registry import AgentRegistry, sync_desktop_identity_to_config
 
 def test_sync_desktop_identity_loads_name_and_wake_word(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DATA_DIR", tmp_path)
-    config.AGENT_NAME = "Raphael"
-    config.STT_WAKE_WORDS = ["hey raphael", "raphael"]
+    config.AGENT_NAME = "Agent"
+    config.STT_WAKE_WORDS = ["hey agent", "agent"]
 
     registry = AgentRegistry(data_dir=tmp_path)
     registry.set_desktop_identity("Nova", wake_word="nova prime")
@@ -50,7 +50,7 @@ def test_settings_save_persists_identity_and_refreshes_live_ui(monkeypatch, tmp_
     monkeypatch.setattr(config, "AGENT_NAME", "PAI")
     monkeypatch.setattr(config, "STT_WAKE_WORDS", ["hey pai"])
 
-    import controller.raphael_controller as controller_module
+    import controller.agent_controller as controller_module
     import orchestrator.endpoint_registry as endpoint_registry
     import orchestrator.tools as tools
     import ui.settings_dialog as settings_dialog

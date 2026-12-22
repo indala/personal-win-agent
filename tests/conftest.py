@@ -9,7 +9,7 @@ import contextlib
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 # Create a temporary directory for tests
-test_dir = tempfile.mkdtemp(prefix="raphael_test_")
+test_dir = tempfile.mkdtemp(prefix="agent_test_")
 
 # Set the environment overrides BEFORE importing config or paths
 os.environ["RAPHAEL_CONFIG_DIR"] = os.path.join(test_dir, "config")

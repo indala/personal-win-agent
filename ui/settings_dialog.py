@@ -1,5 +1,5 @@
 """
-Settings dialog — modern tabbed UI for editing all Raphael configuration.
+Settings dialog — modern tabbed UI for editing all Agent configuration.
 Settings are saved to settings.toml in the user data directory.
 """
 
@@ -7,6 +7,7 @@ import logging
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt, QThread, Signal
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QComboBox,
     QCompleter,
@@ -33,6 +34,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QFrame,
     QAbstractItemView,
+    QProgressDialog,
 )
 
 import config
@@ -1671,10 +1673,15 @@ class VoiceTab(ScrollableTab):
 
         # Wake words
         self._wake_words = _make_field(
-            ",".join(getattr(config, "STT_WAKE_WORDS", ["hey raphael"])),
+            ",".join(getattr(config, "STT_WAKE_WORD_ALIASES", [])),
             "comma-separated wake words",
         )
-        _add_row(g2, "Wake Words", self._wake_words, "Commands that wake Raphael from standby.")
+        _add_row(
+            g2,
+            "Wake Word Aliases",
+            self._wake_words,
+            "Optional extra phrases; the agent name and 'hey <name>' are added automatically.",
+        )
 
         self._wake_required = QCheckBox("Wake word required to listen")
         self._wake_required.setChecked(getattr(config, "STT_WAKE_WORD_REQUIRED", True))
@@ -1799,27 +1806,15 @@ class GeneralTab(ScrollableTab):
     def __init__(self, parent=None):
         super().__init__(parent)
 
-        # ── Desktop Assistant Identity ──
-        identity = None
-        try:
-            from agents.registry import get_desktop_identity
-            identity = get_desktop_identity()
-        except Exception as exc:
-            logging.getLogger(__name__).warning(
-                "Could not load persisted desktop identity for Settings: %s", exc
-            )
-            identity = None
-        current_name = (
-            str((identity or {}).get("agent_name") or getattr(config, "AGENT_NAME", "PAI") or "PAI").strip()
-            or "PAI"
-        )
-        current_wake = str((identity or {}).get("wake_word") or "").strip()
+        # ── Agent Identity ──
+        current_name = str(getattr(config, "AGENT_NAME", "PAI") or "PAI").strip() or "PAI"
+        current_wake = str(getattr(config, "AGENT_WAKE_WORD", "") or "").strip()
 
-        g_identity = _make_section("Assistant Identity", self.container)
+        g_identity = _make_section("Agent Identity", self.container)
         self._agent_name = _make_field(current_name, "e.g. PAI, Nova, Atlas")
         _add_row(
             g_identity,
-            "Assistant Name",
+            "Agent Name",
             self._agent_name,
             "Name used in the desktop UI and system prompt.",
         )
@@ -1982,6 +1977,7 @@ class GeneralTab(ScrollableTab):
     def collect(self) -> dict:
         return {
             "AGENT_NAME": str(self._agent_name.text().strip() or getattr(config, "AGENT_NAME", "PAI") or "PAI"),
+            "AGENT_WAKE_WORD": self._agent_wake_word.text().strip(),
             "MAX_HISTORY": self._max_history.value(),
             "PROACTIVE_ENABLED": self._proactive_enabled.isChecked(),
             "PROACTIVE_COOLDOWN": self._proactive_cooldown.value(),
@@ -2477,6 +2473,436 @@ class ToolsTab(ScrollableTab):
         }
 
 
+class AgentProfileDialog(QDialog):
+    """Editor for a stateless MCP agent profile."""
+
+    def __init__(self, profile: dict | None = None, parent=None):
+        super().__init__(parent)
+        self._profile = profile
+        self.setWindowTitle("Edit Agent Profile" if profile else "New Agent Profile")
+        self.setStyleSheet(_DARK_STYLE)
+        layout = QVBoxLayout(self)
+        form = QFormLayout()
+
+        self._name = QLineEdit(str((profile or {}).get("name", "")))
+        self._name.setPlaceholderText("e.g. researcher")
+        self._role = QLineEdit(str((profile or {}).get("role", "")))
+        self._instruction = QPlainTextEdit(str((profile or {}).get("instruction", "")))
+        self._tips = QPlainTextEdit("\n".join((profile or {}).get("tips", [])))
+        tools = (profile or {}).get("allowed_tools")
+        self._allowed_tools = QLineEdit(", ".join(tools or []))
+
+        form.addRow("Name", self._name)
+        form.addRow("Role", self._role)
+        form.addRow("Instruction", self._instruction)
+        form.addRow("Tips (one per line)", self._tips)
+        form.addRow("Allowed tools (comma-separated)", self._allowed_tools)
+        layout.addLayout(form)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def values(self) -> dict:
+        return {
+            "name": self._name.text().strip().lower(),
+            "role": self._role.text().strip(),
+            "instruction": self._instruction.toPlainText().strip(),
+            "tips": [line.strip() for line in self._tips.toPlainText().splitlines() if line.strip()],
+            "allowed_tools": [
+                tool.strip() for tool in self._allowed_tools.text().split(",") if tool.strip()
+            ],
+        }
+
+
+class SpeakerEnrollmentDialog(QDialog):
+    """Record and locally enroll a voice profile using multiple quality-checked samples."""
+
+    PHRASES = (
+        "I use my voice to control my assistant.",
+        "Please remember my preferences and help me with my tasks.",
+        "Today is a good day to try something new.",
+        "I would like to hear about my schedule and reminders.",
+        "My voice profile helps personalize this assistant.",
+    )
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.created_profile: dict | None = None
+        self.setWindowTitle("Enroll Speaker Profile")
+        self.setStyleSheet(_DARK_STYLE)
+        layout = QVBoxLayout(self)
+        form = QFormLayout()
+        self._name = QLineEdit()
+        form.addRow("Display name", self._name)
+        layout.addLayout(form)
+        self._status = QLabel("Record at least 3 of the 5 phrases below.")
+        self._status.setWordWrap(True)
+        layout.addWidget(self._status)
+        layout.addWidget(QLabel("\n".join(f"{i + 1}. {phrase}" for i, phrase in enumerate(self.PHRASES))))
+        self._record_button = QPushButton("Record next phrase")
+        self._record_button.clicked.connect(self._record_sample)
+        layout.addWidget(self._record_button)
+        self._samples: list = []
+        self._sample_status = QLabel("Recorded samples: 0")
+        layout.addWidget(self._sample_status)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(self._save_profile)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def _record_sample(self) -> None:
+        try:
+            import sounddevice as sd
+            import numpy as np
+
+            self._record_button.setEnabled(False)
+            self._status.setText("Recording for about 4 seconds. Speak the next phrase clearly.")
+            progress = QProgressDialog("Recording voice sample…", "Cancel", 0, 40, self)
+            progress.setWindowModality(Qt.WindowModality.WindowModal)
+            progress.show()
+            audio = sd.rec(
+                int(4 * 16000),
+                samplerate=16000,
+                channels=1,
+                dtype="float32",
+            )
+            for index in range(40):
+                progress.setValue(index)
+                QApplication.processEvents()
+                if progress.wasCanceled():
+                    sd.stop()
+                    return
+                QThread.msleep(100)
+            sd.wait()
+            sample = np.asarray(audio[:, 0], dtype=np.float32)
+            from modules.speaker_id import validate_audio_sample
+
+            validate_audio_sample(sample)
+            self._samples.append(sample)
+            self._sample_status.setText(
+                f"Recorded samples: {len(self._samples)} of "
+                f"{len(self.PHRASES)} (minimum 3)"
+            )
+            self._status.setText("Sample quality looks good.")
+        except Exception as exc:
+            QMessageBox.warning(self, "Voice Sample", f"Could not accept this sample: {exc}")
+            self._status.setText("Please try recording again.")
+        finally:
+            self._record_button.setEnabled(len(self._samples) < len(self.PHRASES))
+
+    def _save_profile(self) -> None:
+        name = self._name.text().strip()
+        if not name:
+            QMessageBox.warning(self, "Speaker Profile", "Enter a display name.")
+            return
+        if len(self._samples) < 3:
+            QMessageBox.warning(
+                self,
+                "Speaker Profile",
+                "Record at least three quality-checked phrases before saving.",
+            )
+            return
+        try:
+            from modules.speaker_id import get_store
+
+            self.created_profile = get_store().enroll(name, self._samples)
+        except Exception as exc:
+            QMessageBox.critical(self, "Speaker Profile", str(exc))
+            return
+        from orchestrator.runtime_state import state
+
+        state.last_recognized_speaker = str(self.created_profile["display_name"])
+        self.accept()
+
+
+class AgentsTab(ScrollableTab):
+    """Manage stateless MCP profiles and inspect code-registered stateful agents."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._build_ui()
+        self._refresh_profiles()
+        self._refresh_stateful_agents()
+
+    def _build_ui(self) -> None:
+        mcp_section = _make_section(
+            "Stateless — no memory, used over MCP",
+            self.container,
+        )
+        self._profile_list = QListWidget()
+        self._profile_list.currentItemChanged.connect(self._show_profile_details)
+        mcp_section.layout().addRow(self._profile_list)  # type: ignore[union-attr]
+
+        buttons = QHBoxLayout()
+        for label, callback in (
+            ("New", self._new_profile),
+            ("Edit", self._edit_profile),
+            ("Delete", self._delete_profile),
+        ):
+            button = QPushButton(label)
+            button.clicked.connect(callback)
+            buttons.addWidget(button)
+        mcp_section.layout().addRow(buttons)  # type: ignore[union-attr]
+        self._profile_details = QLabel("Select a profile to inspect it.")
+        self._profile_details.setWordWrap(True)
+        self._profile_details.setStyleSheet("color: #94a3b8;")
+        mcp_section.layout().addRow(self._profile_details)  # type: ignore[union-attr]
+        self.container_layout.addWidget(mcp_section)
+
+        stateful_section = _make_section(
+            "Stateful — has memory and evolves over time",
+            self.container,
+        )
+        self._stateful_list = QListWidget()
+        self._stateful_list.currentItemChanged.connect(self._show_stateful_details)
+        stateful_section.layout().addRow(self._stateful_list)  # type: ignore[union-attr]
+        self._stateful_details = QPlainTextEdit()
+        self._stateful_details.setReadOnly(True)
+        self._stateful_details.setMaximumHeight(120)
+        stateful_section.layout().addRow(self._stateful_details)  # type: ignore[union-attr]
+        self.container_layout.addWidget(stateful_section)
+        self._build_speaker_section()
+        self.container_layout.addStretch()
+
+    def _refresh_profiles(self, selected_name: str | None = None) -> None:
+        from orchestrator.mcp_agent_profiles import list_profiles
+
+        try:
+            profiles = list_profiles()
+        except Exception as exc:
+            QMessageBox.critical(self, "Agent Profiles", f"Could not load MCP profiles: {exc}")
+            return
+        self._profile_list.clear()
+        for profile in profiles:
+            item = QListWidgetItem(f"{profile['name']} — {profile['role']}")
+            item.setData(Qt.ItemDataRole.UserRole, profile["name"])
+            self._profile_list.addItem(item)
+            if profile["name"] == selected_name:
+                self._profile_list.setCurrentItem(item)
+        if self._profile_list.count() and self._profile_list.currentRow() < 0:
+            self._profile_list.setCurrentRow(0)
+        if not profiles:
+            self._profile_details.setText("No stateless MCP profiles.")
+
+    def _selected_profile_name(self) -> str | None:
+        item = self._profile_list.currentItem()
+        return str(item.data(Qt.ItemDataRole.UserRole)) if item else None
+
+    def _show_profile_details(self, current, _previous) -> None:
+        name = str(current.data(Qt.ItemDataRole.UserRole)) if current else ""
+        if not name:
+            return
+        from orchestrator.mcp_agent_profiles import get_profile
+
+        try:
+            profile = get_profile(name)
+        except Exception as exc:
+            self._profile_details.setText(f"Could not load profile details: {exc}")
+            return
+        if profile:
+            self._profile_details.setText(
+                f"Instruction: {profile.get('instruction', '')}\n"
+                f"Allowed tools: {', '.join(profile.get('allowed_tools') or ['all'])}"
+            )
+
+    def _new_profile(self) -> None:
+        dialog = AgentProfileDialog(parent=self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        from orchestrator.mcp_agent_profiles import create_profile
+
+        values = dialog.values()
+        try:
+            profile = create_profile(**values)
+        except Exception as exc:
+            QMessageBox.critical(self, "Create Agent Profile", str(exc))
+            return
+        self._refresh_profiles(profile["name"])
+
+    def _edit_profile(self) -> None:
+        name = self._selected_profile_name()
+        if not name:
+            return
+        from orchestrator.mcp_agent_profiles import (
+            create_profile,
+            delete_profile,
+            edit_profile,
+            get_profile,
+        )
+
+        try:
+            profile = get_profile(name)
+        except Exception as exc:
+            QMessageBox.critical(self, "Edit Agent Profile", str(exc))
+            return
+        if not profile:
+            return
+        dialog = AgentProfileDialog(profile, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        values = dialog.values()
+        try:
+            if values["name"] != name:
+                create_profile(
+                    values["name"],
+                    values["role"],
+                    values["instruction"],
+                    values["tips"],
+                    values["allowed_tools"],
+                )
+                try:
+                    if not delete_profile(name):
+                        raise RuntimeError(f"Original profile '{name}' could not be deleted.")
+                except Exception:
+                    delete_profile(values["name"])
+                    raise
+            else:
+                edit_profile(
+                    name,
+                    role=values["role"],
+                    instruction=values["instruction"],
+                    tips=values["tips"],
+                    allowed_tools=values["allowed_tools"],
+                )
+        except Exception as exc:
+            QMessageBox.critical(self, "Edit Agent Profile", str(exc))
+            return
+        self._refresh_profiles(values["name"])
+
+    def _delete_profile(self) -> None:
+        name = self._selected_profile_name()
+        if not name:
+            return
+        answer = QMessageBox.question(
+            self,
+            "Delete Agent Profile",
+            f"Delete the stateless profile '{name}'?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        from orchestrator.mcp_agent_profiles import delete_profile
+
+        try:
+            if not delete_profile(name):
+                QMessageBox.warning(self, "Delete Agent Profile", "The profile no longer exists.")
+        except Exception as exc:
+            QMessageBox.critical(self, "Delete Agent Profile", str(exc))
+        self._refresh_profiles()
+
+    def _refresh_stateful_agents(self) -> None:
+        import agents
+
+        self._stateful_list.clear()
+        for name in agents.list_agents():
+            agent = agents.get_agent(name)
+            description = str(getattr(agent, "description", "") or "")
+            item = QListWidgetItem(f"{name} — {description}")
+            item.setData(Qt.ItemDataRole.UserRole, name)
+            self._stateful_list.addItem(item)
+        if self._stateful_list.count():
+            self._stateful_list.setCurrentRow(0)
+        else:
+            self._stateful_details.setPlainText("No code-registered stateful agents are loaded.")
+
+    def _show_stateful_details(self, current, _previous) -> None:
+        if current is None:
+            return
+        import agents
+
+        name = str(current.data(Qt.ItemDataRole.UserRole))
+        agent = agents.get_agent(name)
+        if agent is None:
+            self._stateful_details.setPlainText("Agent is no longer registered.")
+            return
+        details = agent.get_capabilities()
+        memory_stats = getattr(agent, "get_memory_stats", None)
+        if callable(memory_stats):
+            details["memory_stats"] = memory_stats()
+        self._stateful_details.setPlainText(
+            "\n".join(f"{key}: {value}" for key, value in details.items())
+        )
+
+    def _build_speaker_section(self) -> None:
+        section = _make_section("Speaker Profiles — local voice identification only", self.container)
+        self._speaker_list = QListWidget()
+        section.layout().addRow(self._speaker_list)  # type: ignore[union-attr]
+        self._active_speaker = QLabel()
+        self._active_speaker.setStyleSheet("color: #94a3b8;")
+        section.layout().addRow(self._active_speaker)  # type: ignore[union-attr]
+        buttons = QHBoxLayout()
+        enroll_button = QPushButton("Enroll")
+        enroll_button.clicked.connect(self._enroll_speaker)
+        delete_button = QPushButton("Delete")
+        delete_button.clicked.connect(self._delete_speaker)
+        buttons.addWidget(enroll_button)
+        buttons.addWidget(delete_button)
+        section.layout().addRow(buttons)  # type: ignore[union-attr]
+        self.container_layout.addWidget(section)
+        self._refresh_speaker_profiles()
+
+    def _refresh_speaker_profiles(self) -> None:
+        try:
+            from modules.speaker_id import get_store
+
+            profiles = get_store().list_profiles()
+        except Exception as exc:
+            self._speaker_list.clear()
+            self._speaker_list.addItem(f"Could not load local speaker profiles: {exc}")
+            return
+        self._speaker_list.clear()
+        for profile in profiles:
+            enrolled = str(profile.get("enrolled_at", ""))[:10]
+            item = QListWidgetItem(f"{profile['display_name']} — enrolled {enrolled}")
+            item.setData(Qt.ItemDataRole.UserRole, profile["id"])
+            self._speaker_list.addItem(item)
+        from orchestrator.runtime_state import state
+
+        self._active_speaker.setText(
+            f"Last recognized: {state.last_recognized_speaker} "
+            "(voice matching is not authentication)"
+        )
+
+    def _enroll_speaker(self) -> None:
+        dialog = SpeakerEnrollmentDialog(self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self._refresh_speaker_profiles()
+
+    def _delete_speaker(self) -> None:
+        item = self._speaker_list.currentItem()
+        if item is None:
+            return
+        profile_id = str(item.data(Qt.ItemDataRole.UserRole) or "")
+        if not profile_id:
+            return
+        answer = QMessageBox.question(
+            self,
+            "Delete Speaker Profile",
+            "Delete this profile, its local embedding, memories, summaries, and evolution data? "
+            "This cannot be undone.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            from modules.speaker_id import get_store
+
+            if not get_store().delete(profile_id):
+                QMessageBox.warning(self, "Delete Speaker Profile", "Profile no longer exists.")
+        except Exception as exc:
+            QMessageBox.critical(self, "Delete Speaker Profile", str(exc))
+        self._refresh_speaker_profiles()
+
+    def collect(self) -> dict:
+        return {}
+
+
 class PriorityTab(ScrollableTab):
     """Tab for managing capability priorities (Text, Vision, TTS, and STT)."""
 
@@ -2648,11 +3074,13 @@ class SettingsDialog(QDialog):
         self._voice_tab = VoiceTab()
         self._general_tab = GeneralTab()
         self._tools_tab = ToolsTab()
+        self._agents_tab = AgentsTab()
 
         self._tabs.addTab(self._endpoints_tab, "Endpoints")
         self._tabs.addTab(self._priority_tab, "Priority")
         self._tabs.addTab(self._voice_tab, "Voice")
         self._tabs.addTab(self._general_tab, "General")
+        self._tabs.addTab(self._agents_tab, "Agents")
         self._tabs.addTab(self._tools_tab, "MWS MCP")
 
         # Wire up tab changed signal to sync endpoints with Priority tab
@@ -2714,6 +3142,7 @@ class SettingsDialog(QDialog):
             self._priority_tab,
             self._voice_tab,
             self._general_tab,
+            self._agents_tab,
             self._tools_tab,
         ]:
             settings.update(tab.collect())
@@ -2724,13 +3153,7 @@ class SettingsDialog(QDialog):
                 or getattr(config, "AGENT_NAME", "PAI")
                 or "PAI"
             ).strip() or "PAI"
-            wake_word = str(
-                getattr(self._general_tab, "_agent_wake_word", None).text().strip()
-                if getattr(self._general_tab, "_agent_wake_word", None) is not None
-                else ""
-            )
-            from agents.registry import set_desktop_identity
-            set_desktop_identity(agent_name, wake_word or None)
+            wake_word = str(settings.get("AGENT_WAKE_WORD") or "").strip()
 
             save(settings)
             import json
@@ -2739,23 +3162,33 @@ class SettingsDialog(QDialog):
             config.MWS_MCP_ENABLED = bool(settings["MWS_MCP_ENABLED"])
             config.MCP_SERVERS_JSON = ""
             config.AGENT_NAME = agent_name
+            config.AGENT_WAKE_WORD = wake_word
+            config.STT_WAKE_WORD_ALIASES = list(settings.get("STT_WAKE_WORDS") or [])
+            config.refresh_agent_voice_settings()
 
             try:
                 parent_window = self.parent()
                 if parent_window is not None and hasattr(parent_window, "setWindowTitle"):
-                    parent_window.setWindowTitle(agent_name)
+                    if hasattr(parent_window, "set_agent_name"):
+                        parent_window.set_agent_name(agent_name)
+                    else:
+                        parent_window.setWindowTitle(agent_name)
             except Exception as exc:
                 logging.getLogger(__name__).warning(
                     "Could not refresh assistant window title: %s", exc
                 )
             try:
-                from controller.raphael_controller import get_controller_instance
+                from controller.agent_controller import get_controller_instance
                 controller = get_controller_instance()
                 tray_icon = getattr(controller, "tray_icon", None) if controller is not None else None
                 if tray_icon is not None and hasattr(tray_icon, "setToolTip"):
                     tray_icon.setToolTip(
                         f"{agent_name} — Voice-first AI Desktop Assistant"
                     )
+                if controller is not None:
+                    controller.refresh_wake_words()
+                if hasattr(self.parent(), "_splash"):
+                    self.parent()._splash.title_label.setText(agent_name.upper())
             except Exception as exc:
                 logging.getLogger(__name__).warning(
                     "Could not refresh assistant tray tooltip: %s", exc

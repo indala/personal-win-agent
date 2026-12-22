@@ -1,6 +1,6 @@
 # `edge-tts` (>=7.2.0)
 
-> Microsoft Edge neural text-to-speech synthesis for Raphael's voice output.
+> Microsoft Edge neural text-to-speech synthesis for Agent's voice output.
 
 ## Package Metadata
 
@@ -12,12 +12,12 @@
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
 | **Repo Imports (1)** | `modules/tts_backends/edgetts_backend.py` |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `edge_tts.Communicate` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/tts_backends/edgetts_backend.py` |
-| `edge_tts.list_voices` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/tts_backends/edgetts_backend.py` |
+| `edge_tts.Communicate` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/tts_backends/edgetts_backend.py` |
+| `edge_tts.list_voices` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/tts_backends/edgetts_backend.py` |
 
 ## Public Functions, Classes & Variables
 

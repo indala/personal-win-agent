@@ -9,7 +9,7 @@ Decouples three orthogonal concerns:
   3. compress()         — when to summarize and how
 
 Any class implementing ContextEngine can be registered via
-RaphaelOrchestrator.set_context_engine() and will be called automatically
+AgentOrchestrator.set_context_engine() and will be called automatically
 from the message processing loop.
 
 Built-in implementation: DefaultContextEngine
@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 class ContextEngine(ABC):
     """Abstract base for context selection, observation, and compression.
 
-    Implementations are called by RaphaelOrchestrator at key points
+    Implementations are called by AgentOrchestrator at key points
     in the message processing loop.
     """
 
@@ -113,7 +113,7 @@ class DefaultContextEngine(ContextEngine):
     """Production context engine — compression + keyword-based selection.
 
     Wraps ContextCompressor for compression logic and memory_agent for
-    pre-request keyword retrieval. This is Raphael's default engine.
+    pre-request keyword retrieval. This is Agent's default engine.
     """
 
     def __init__(

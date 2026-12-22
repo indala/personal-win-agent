@@ -1,7 +1,7 @@
 """
 Native Core Acceleration Adapter.
 
-Bridges the native Rust (PyO3) `raphael_core` module with pure Python/NumPy fallbacks
+Bridges the native Rust (PyO3) `agent_core` module with pure Python/NumPy fallbacks
 for zero-copy visual diffing, SIMD vector math, and fast token estimation.
 """
 
@@ -17,7 +17,7 @@ _RUST_AVAILABLE = False
 _native_mod = None
 
 try:
-    import raphael_core as _native_mod  # type: ignore
+    import agent_core as _native_mod  # type: ignore
     _RUST_AVAILABLE = True
     logger.debug("Native Core: Rust (PyO3) acceleration loaded successfully.")
 except ImportError:

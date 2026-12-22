@@ -67,7 +67,7 @@ def test_tree_directory(tmp_path: Path):
 def test_query_json(tmp_path: Path):
     json_file = tmp_path / "config.json"
     data = {
-        "name": "raphael-app",
+        "name": "agent-app",
         "version": "2.4.0",
         "dependencies": {
             "react": "^19.0.0",

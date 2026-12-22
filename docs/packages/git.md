@@ -8,7 +8,7 @@
 | :--- | :--- |
 | **Category** | External CLI & Binary |
 | **Install / Prerequisite** | `winget install --id Git.Git -e` |
-| **Used By (`raphael`)** | `orchestrator/tools/native/dev_tools.py`, `orchestrator/updater.py`, `orchestrator/hardware_detector.py`, `agents/coding_agent.py` |
+| **Used By (`agent`)** | `orchestrator/tools/native/dev_tools.py`, `orchestrator/updater.py`, `orchestrator/hardware_detector.py`, `agents/coding_agent.py` |
 
 ## Subcommands, Flags & Environment Variables
 

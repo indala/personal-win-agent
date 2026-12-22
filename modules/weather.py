@@ -40,7 +40,7 @@ def _geocode(location: str) -> tuple[float, float, str] | None:
     url = f"https://geocoding-api.open-meteo.com/v1/search?name={encoded}&count=3&language=en&format=json"
 
     try:
-        req = Request(url, headers={"User-Agent": "Raphael/1.0"})
+        req = Request(url, headers={"User-Agent": "Agent/1.0"})
         with urlopen(req, timeout=10) as resp:
             data = json.loads(resp.read().decode())
     except Exception as e:
@@ -79,7 +79,7 @@ def _fetch_weather(lat: float, lon: float, display_name: str, forecast_days: int
     url = f"https://api.open-meteo.com/v1/forecast?{params}"
 
     try:
-        req = Request(url, headers={"User-Agent": "Raphael/1.0"})
+        req = Request(url, headers={"User-Agent": "Agent/1.0"})
         with urlopen(req, timeout=15) as resp:
             data = json.loads(resp.read().decode())
     except Exception as e:

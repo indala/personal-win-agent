@@ -87,7 +87,7 @@ def test_prompt_builder_includes_priority_and_handshake_when_mws_active(monkeypa
     )
 
     assert (
-        "Always prefer Raphael's built-in local tools first"
+        "Always prefer Agent's built-in local tools first"
         in prompt
     )
     assert "Use the MWS catalog before invoking foreign child tools." in prompt

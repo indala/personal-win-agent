@@ -17,7 +17,7 @@ def test_classify_audio_query():
 
 def test_classify_mws_query():
     orch = ToolOrchestrator()
-    domains = orch.classify_query("search the web for Raphael architecture")
+    domains = orch.classify_query("search the web for Agent architecture")
     assert ToolDomain.WEB in domains
 
 
@@ -25,7 +25,7 @@ def test_general_capabilities_route_through_mws_without_local_fallback(monkeypat
     import orchestrator.tool_orchestrator as tool_orchestrator
 
     schemas = [
-        {"function": {"name": "get_raphael_ui_state"}},
+        {"function": {"name": "get_agent_ui_state"}},
         {"function": {"name": "read_file"}},
         {"function": {"name": "web_search"}},
         {"function": {"name": "mcp_mws_search_tools"}},
@@ -37,7 +37,7 @@ def test_general_capabilities_route_through_mws_without_local_fallback(monkeypat
     orch = ToolOrchestrator()
     names = {s["function"]["name"] for s in orch.get_filtered_schemas("read file main.py")}
 
-    assert names == {"get_raphael_ui_state", "mcp_mws_search_tools", "mcp_mws_call_tool"}
+    assert names == {"get_agent_ui_state", "mcp_mws_search_tools", "mcp_mws_call_tool"}
 
 
 def test_unclassified_requests_get_mws_gateway_but_not_other_mcp(monkeypatch):
@@ -46,7 +46,7 @@ def test_unclassified_requests_get_mws_gateway_but_not_other_mcp(monkeypatch):
     schemas = [
         {"function": {"name": name}}
         for name in (
-            "get_raphael_ui_state",
+            "get_agent_ui_state",
             "mcp_mws_search_tools",
             "mcp_mws_list_servers",
             "mcp_mws_describe_tool",
@@ -62,7 +62,7 @@ def test_unclassified_requests_get_mws_gateway_but_not_other_mcp(monkeypatch):
     }
 
     assert names == {
-        "get_raphael_ui_state",
+        "get_agent_ui_state",
         "mcp_mws_search_tools",
         "mcp_mws_list_servers",
         "mcp_mws_describe_tool",

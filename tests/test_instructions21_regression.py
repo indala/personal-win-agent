@@ -42,7 +42,7 @@ def test_mws_description_uses_dynamic_agent_name():
         "documents, spreadsheets, Git, SSH, and terminal capabilities."
     )
     assert agent_name in description
-    assert "Raphael provides" not in description
+    assert "Agent provides" not in description
 
 
 def test_mws_status_detected_and_install_button_labels():

@@ -34,10 +34,10 @@ def test_generate_morning_briefing():
     mgr.ingest("Urgent Alarm", "Production API is down")
     mgr.ingest("GitHub", "Action required: review PR #101")
 
-    briefing = mgr.generate_morning_briefing(user_name="Mohan", active_goals=["Deploy Raphael v2.0"])
+    briefing = mgr.generate_morning_briefing(user_name="Mohan", active_goals=["Deploy Agent v2.0"])
 
     assert "Good morning, Mohan." in briefing["speech_text"]
     assert "urgent notification" in briefing["speech_text"]
     assert len(briefing["urgent_items"]) == 1
     assert len(briefing["action_items"]) == 1
-    assert briefing["active_goals"] == ["Deploy Raphael v2.0"]
+    assert briefing["active_goals"] == ["Deploy Agent v2.0"]

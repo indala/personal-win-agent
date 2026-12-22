@@ -93,7 +93,7 @@ class IsolatedSTTRunner:
         self._process = context.Process(
             target=_sapi_worker,
             args=(self._requests, self._responses),
-            name="raphael-sapi5-stt",
+            name="agent-sapi5-stt",
             daemon=True,
         )
         self._process.start()

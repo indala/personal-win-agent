@@ -252,7 +252,7 @@ class CodebaseIndexStore:
 
     def __init__(self, db_path: str | Path | None = None):
         if db_path is None:
-            td = Path(tempfile.gettempdir()) / "Raphael"
+            td = Path(tempfile.gettempdir()) / "Agent"
             td.mkdir(parents=True, exist_ok=True)
             self.db_path = td / "code_rag.db"
         else:

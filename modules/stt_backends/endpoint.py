@@ -37,7 +37,7 @@ class EndpointSTTBackend(STTBackend):
         if not np.isfinite(audio).all():
             return STTResult(success=False, backend=self.name, error="Audio contains non-finite samples")
 
-        # Skip silent buffers so Whisper does not hallucinate STT_PROMPT (e.g. "Hey Raphael.")
+        # Skip silent buffers so Whisper does not hallucinate STT_PROMPT (e.g. "Hey Agent.")
         rms = float(np.sqrt(np.mean(audio * audio)))
         peak = float(np.max(np.abs(audio)))
         if peak < 0.002 and rms < 0.0005:
@@ -72,7 +72,7 @@ class EndpointSTTBackend(STTBackend):
             form["language"] = language
         prompt = str(getattr(config, "STT_PROMPT", "") or "").strip()
         if prompt:
-            form["prompt"] = prompt  # biases vocabulary (e.g. the name "Raphael")
+            form["prompt"] = prompt  # biases vocabulary (e.g. the name "Agent")
         try:
             response = requests.post(
                 f"{self._endpoint.base_url.rstrip('/')}/audio/transcriptions",

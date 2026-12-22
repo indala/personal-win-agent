@@ -12,17 +12,17 @@
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
 | **Repo Imports (3)** | `actions/browser_control.py`; `actions/web_fetch.py`; `main.py` |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `playwright._impl._driver.compute_driver_executable` | `symbol` · Used directly in `raphael`.<br>**Used in:** `main.py` |
-| `playwright._impl._driver.get_driver_env` | `symbol` · Used directly in `raphael`.<br>**Used in:** `main.py` |
-| `playwright.sync_api.Browser` | `symbol` · Used directly in `raphael`.<br>**Used in:** `actions/browser_control.py` |
-| `playwright.sync_api.BrowserContext` | `symbol` · Used directly in `raphael`.<br>**Used in:** `actions/browser_control.py` |
-| `playwright.sync_api.Page` | `symbol` · Used directly in `raphael`.<br>**Used in:** `actions/browser_control.py` |
-| `playwright.sync_api.Playwright` | `symbol` · Used directly in `raphael`.<br>**Used in:** `actions/browser_control.py` |
-| `playwright.sync_api.sync_playwright` | `symbol` · Used directly in `raphael`.<br>**Used in:** `actions/browser_control.py`, `actions/web_fetch.py` |
+| `playwright._impl._driver.compute_driver_executable` | `symbol` · Used directly in `agent`.<br>**Used in:** `main.py` |
+| `playwright._impl._driver.get_driver_env` | `symbol` · Used directly in `agent`.<br>**Used in:** `main.py` |
+| `playwright.sync_api.Browser` | `symbol` · Used directly in `agent`.<br>**Used in:** `actions/browser_control.py` |
+| `playwright.sync_api.BrowserContext` | `symbol` · Used directly in `agent`.<br>**Used in:** `actions/browser_control.py` |
+| `playwright.sync_api.Page` | `symbol` · Used directly in `agent`.<br>**Used in:** `actions/browser_control.py` |
+| `playwright.sync_api.Playwright` | `symbol` · Used directly in `agent`.<br>**Used in:** `actions/browser_control.py` |
+| `playwright.sync_api.sync_playwright` | `symbol` · Used directly in `agent`.<br>**Used in:** `actions/browser_control.py`, `actions/web_fetch.py` |
 
 ## Public Functions, Classes & Variables
 

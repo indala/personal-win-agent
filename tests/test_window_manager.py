@@ -157,15 +157,15 @@ def test_content_window_maximize_restore():
 
 
 def test_controller_ui_state_tracking():
-    """RaphaelController should track UI state ('window' vs 'floating_icon') and support native tools."""
+    """AgentController should track UI state ('window' vs 'floating_icon') and support native tools."""
     from unittest.mock import MagicMock
-    from controller.raphael_controller import RaphaelController, get_controller_instance
-    from orchestrator.tools.native.ui import get_raphael_ui_state
+    from controller.agent_controller import AgentController, get_controller_instance
+    from orchestrator.tools.native.ui import get_agent_ui_state
 
     mock_ui = MagicMock()
     mock_ui.window = MagicMock()
 
-    ctrl = RaphaelController(mock_ui)
+    ctrl = AgentController(mock_ui)
     ctrl._floating_icon = MagicMock()
     assert get_controller_instance() is ctrl
     assert ctrl.get_ui_state() == "window"
@@ -178,7 +178,7 @@ def test_controller_ui_state_tracking():
     assert ctrl.get_ui_state() == "floating_icon"
     assert ctrl.is_floating_icon_state() is True
     assert ctrl.is_window_state() is False
-    assert "floating_icon" in get_raphael_ui_state()
+    assert "floating_icon" in get_agent_ui_state()
 
     # Simulate main window minimizing to taskbar
     mock_ui.window.isMinimized.return_value = True
@@ -190,7 +190,7 @@ def test_controller_ui_state_tracking():
     mock_ui.window.isMinimized.return_value = False
     ctrl._on_main_window_visibility(True)
     assert ctrl.get_ui_state() == "window"
-    assert "window" in get_raphael_ui_state()
+    assert "window" in get_agent_ui_state()
 
 
 def test_ui_ux_enhancements():

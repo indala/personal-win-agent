@@ -31,16 +31,16 @@ logger = logging.getLogger(__name__)
 def _run_sub_agent(task_id: str, prompt: str, model: str = "") -> None:
     """Run a fully isolated LLM orchestrator in background.
 
-    Creates its own RaphaelOrchestrator instance, calls process_message,
+    Creates its own AgentOrchestrator instance, calls process_message,
     and stores the result via TaskManager.
     """
-    from orchestrator.core import RaphaelOrchestrator
+    from orchestrator.core import AgentOrchestrator
     try:
         logger.info("Sub-agent %s starting: %.80s", task_id, prompt)
         kwargs = {}
         if model:
             kwargs["model"] = model
-        orchestrator = RaphaelOrchestrator(**kwargs)
+        orchestrator = AgentOrchestrator(**kwargs)
         result = orchestrator.process_message(prompt)
         TaskManager.complete_task(task_id, result)
         logger.info("Sub-agent %s completed (%d chars)", task_id, len(result))

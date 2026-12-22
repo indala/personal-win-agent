@@ -1,6 +1,6 @@
 """Desktop state tools — taskbar, processes, system info, network, environment.
 
-Gives Raphael full awareness of the desktop environment beyond visible windows.
+Gives Agent full awareness of the desktop environment beyond visible windows.
 All tools are read-only — they observe state, never modify it.
 """
 

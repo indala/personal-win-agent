@@ -22,7 +22,7 @@ def test_request_budget_message_uses_active_limits():
 
 
 def test_reload_debouncer_coalesces_burst():
-    from controller.raphael_controller import _ReloadDebouncer
+    from controller.agent_controller import _ReloadDebouncer
 
     debouncer = _ReloadDebouncer(interval_seconds=10.0)
     reloads_started = sum(

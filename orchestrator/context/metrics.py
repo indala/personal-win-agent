@@ -49,7 +49,7 @@ class MetricsLogger:
         elif in_memory:
             path = None
         else:
-            data_dir = os.environ.get("RAPHAEL_DATA_DIR")
+            data_dir = os.environ.get("AGENT_DATA_DIR") or os.environ.get("RAPHAEL_DATA_DIR")
             if data_dir:
                 path = Path(data_dir) / "context_metrics.jsonl"
             else:

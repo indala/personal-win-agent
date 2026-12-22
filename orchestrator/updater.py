@@ -1,5 +1,5 @@
 """
-Auto-updater module for Raphael.
+Auto-updater module for Agent.
 
 Checks GitHub Releases for new versions and handles silent upgrades.
 """
@@ -61,7 +61,7 @@ def get_latest_release() -> ReleaseInfo | None:
     try:
         req = urllib.request.Request(
             url,
-            headers={"Accept": "application/json", "User-Agent": "Raphael"},
+            headers={"Accept": "application/json", "User-Agent": "Agent"},
         )
         with urllib.request.urlopen(req, timeout=10) as resp:
             data = json.loads(resp.read().decode())
@@ -127,7 +127,7 @@ def download_installer(
         return None
 
     if dest_dir is None:
-        dest_dir = Path(tempfile.gettempdir()) / "raphael_update"
+        dest_dir = Path(tempfile.gettempdir()) / "agent_update"
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest_path: Path = dest_dir / asset["name"]
 

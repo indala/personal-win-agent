@@ -5,7 +5,7 @@ def test_orchestrator_core_backward_compatible_exports():
     from orchestrator.core import (
         LLMClient,
         RequestBudget,
-        RaphaelOrchestrator,
+        AgentOrchestrator,
         ToolExecutor,
         _is_llm_error,
         _parse_tool_args,
@@ -24,14 +24,14 @@ def test_orchestrator_core_backward_compatible_exports():
     assert module_parse_tool_args is _parse_tool_args
     assert ModuleToolExecutor is ToolExecutor
     assert _parse_tool_args("not-json") == {}
-    assert RaphaelOrchestrator is not None
+    assert AgentOrchestrator is not None
 
 
 def test_mcp_read_only_denies_mutating_tool_before_shared_executor(monkeypatch):
-    from raphael_mcp_server import RaphaelToolsMCP
+    from agent_mcp_server import AgentToolsMCP
 
-    server = RaphaelToolsMCP(
-        "RaphaelRO",
+    server = AgentToolsMCP(
+        "AgentRO",
         export_profile="all",
         permission_mode="read_only",
     )
@@ -52,11 +52,11 @@ def test_mcp_read_only_denies_mutating_tool_before_shared_executor(monkeypatch):
 
 
 def test_mcp_confirmation_provider_is_enforced_through_shared_executor(monkeypatch):
-    from raphael_mcp_server import RaphaelToolsMCP
+    from agent_mcp_server import AgentToolsMCP
 
     calls = []
-    server = RaphaelToolsMCP(
-        "RaphaelConfirm",
+    server = AgentToolsMCP(
+        "AgentConfirm",
         export_profile="all",
         permission_mode="read_write",
         confirmation_provider=lambda request: calls.append(request.tool_name) or False,

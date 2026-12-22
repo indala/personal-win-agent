@@ -1,26 +1,26 @@
-# Raphael Architecture
+# Agent Architecture
 
-Raphael is a Windows-first desktop assistant built in Python with a PySide6 HUD, a central LLM/tool orchestration loop, a provider-agnostic context engine, local Windows desktop capabilities, an inbound MWS MCP gateway for general-purpose work, and an outbound MCP server mode.
+Agent is a Windows-first desktop assistant built in Python with a PySide6 HUD, a central LLM/tool orchestration loop, a provider-agnostic context engine, local Windows desktop capabilities, an inbound MWS MCP gateway for general-purpose work, and an outbound MCP server mode.
 
 ---
 
 ## 1. System at a glance
 
-Raphael separates **canonical conversation/task state**, **provider-specific request rendering**, **local Windows capabilities**, and **MWS-backed general-purpose execution**:
+Agent separates **canonical conversation/task state**, **provider-specific request rendering**, **local Windows capabilities**, and **MWS-backed general-purpose execution**:
 
-- **Desktop runtime:** PySide6 HUD (`ui/`), `RaphaelController`, voice pipeline (`modules/voice_pipeline.py`), and `RaphaelOrchestrator` / `LLMClient` (`orchestrator/core.py`).
+- **Desktop runtime:** PySide6 HUD (`ui/`), `AgentController`, voice pipeline (`modules/voice_pipeline.py`), and `AgentOrchestrator` / `LLMClient` (`orchestrator/core.py`).
 - **Context & caching layer (`orchestrator/context/`):** Canonical conversation and checkpoint state (`canonical.py`), immutable execution log and disk-backed artifact store (`store.py`), one-boundary Tier 1/Tier 2 compaction (`compactor.py`), provider-aware request rendering and usage extraction (`renderers.py`), and redacted per-request metrics (`metrics.py`).
 - **Local Windows tools:** Eight allowlisted native modules (`audio`, `clipboard`, `desktop`, `power`, `screen`, `system`, `tts`, `ui`) implemented in Python via `modules/win32_native.py` and Windows APIs.
 - **Inbound MCP client (`orchestrator/mcp/`):** Connects over stdio only to the optional MWS gateway (`mcp-win-stdio`) for code, files, web, Git, databases, documents, workflows, and foreign MCP servers managed inside MWS.
-- **Outbound MCP server (`raphael_mcp_server.py`):** Exposes Raphael's Windows tools and stateless client-created agent profiles to external MCP hosts.
+- **Outbound MCP server (`agent_mcp_server.py`):** Exposes Agent's Windows tools and stateless client-created agent profiles to external MCP hosts.
 
 ```mermaid
 flowchart TD
     User[User: voice or text] --> UI[PySide6 HUD]
-    UI --> Controller[RaphaelController]
+    UI --> Controller[AgentController]
     Controller --> VP[Voice pipeline: STT and TTS]
     VP --> Controller
-    Controller --> Core[RaphaelOrchestrator / LLMClient]
+    Controller --> Core[AgentOrchestrator / LLMClient]
     Core --> Ctx[Context Engine: CanonicalContext, ArtifactStore, Compactor]
     Ctx --> Render[Provider Renderers & Prompt Caching]
     Render --> Providers[Configured LLM Providers]
@@ -33,7 +33,7 @@ flowchart TD
     MWS --> MWSChildren[MWS-managed capability servers]
     MWS --> Work[Code, files, web, Git, databases, documents, workflows]
     Core --> Memory[Persistent Memory, Knowledge, Goals]
-    MCPServer[Raphael MCP Server] --> Policy
+    MCPServer[Agent MCP Server] --> Policy
     MCPServer --> Profiles[Client-created MCP agent profiles]
 ```
 
@@ -42,14 +42,14 @@ flowchart TD
 ## 2. Startup and configuration
 
 ### Entrypoints
-- `main.py` owns desktop GUI startup (`python main.py` or `raphael hud` launches the PySide6 HUD).
+- `main.py` owns desktop GUI startup (`python main.py` or `agent hud` launches the PySide6 HUD).
 - `personal_win_agent/cli.py` serves the `pai` and `personal-win-agent` CLI entries (`python -m personal_win_agent`).
-- `personal_win_agent/server.py` serves the `pai-mcp`, `personal-win-agent-mcp`, and `pai mcp` entrypoints with profile and permission-mode flags; `python main.py --mcp` runs the server singleton directly using `RAPHAEL_MCP_*` environment variables.
+- `personal_win_agent/server.py` serves the `pai-mcp`, `personal-win-agent-mcp`, and `pai mcp` entrypoints with profile and permission-mode flags; `python main.py --mcp` runs the server singleton directly using `AGENT_MCP_*` environment variables.
 
 ### GUI startup sequence
 1. Load layered configuration, initialize Qt, check single-instance lock and configured LLM endpoints, validate dependencies (`--dev`), and start plugins.
-2. Show HUD/splash, then construct `RaphaelController` on a deferred callback.
-3. `RaphaelController` initializes `RaphaelOrchestrator` on a worker thread and stages audio/VAD, tray/floating window/hotkeys, event subscriptions, startup briefing, background tool preloading, and the cron ticker.
+2. Show HUD/splash, then construct `AgentController` on a deferred callback.
+3. `AgentController` initializes `AgentOrchestrator` on a worker thread and stages audio/VAD, tray/floating window/hotkeys, event subscriptions, startup briefing, background tool preloading, and the cron ticker.
 
 ### Configuration precedence and isolation
 Configuration is assembled in strict order:
@@ -68,8 +68,8 @@ sequenceDiagram
     actor User
     participant HUD as PySide6 HUD
     participant Voice as Voice pipeline
-    participant Controller as RaphaelController
-    participant Core as RaphaelOrchestrator / LLMClient
+    participant Controller as AgentController
+    participant Core as AgentOrchestrator / LLMClient
     participant Ctx as Context Engine & Renderers
     participant Tools as ToolExecutor / Policy
     participant Exec as Windows Tools or MWS
@@ -105,7 +105,7 @@ sequenceDiagram
 ```
 
 ### Execution mechanics
-- `RaphaelController._submit_message()` handles built-in deterministic voice/local intents (`orchestrator/local_intents.py`) before dispatching `RaphaelOrchestrator.process_message_events()` → `_process_message_events_raw()`.
+- `AgentController._submit_message()` handles built-in deterministic voice/local intents (`orchestrator/local_intents.py`) before dispatching `AgentOrchestrator.process_message_events()` → `_process_message_events_raw()`.
 - `orchestrator/event_adapter.stream_with_events()` publishes typed events to `orchestrator/event_bus.EventBus`, decoupling UI/metrics subscribers from the producer.
 - Request execution is bounded by up to 25 tool-call rounds, `orchestrator/loop_guard.py`, and `RequestBudget` (configurable via `config.REQUEST_TIME_BUDGET_SECONDS`, default `90.0`s, and `config.REQUEST_MAX_TOKENS`, default `16384`).
 - Calls in `PARALLEL_SAFE_TOOLS` run concurrently (up to 5 workers); all other calls run sequentially.
@@ -117,7 +117,7 @@ sequenceDiagram
 
 ### 4.1 Canonical context and immutable storage (`orchestrator/context/`)
 
-Raphael owns canonical conversation and task continuity independently of any LLM provider:
+Agent owns canonical conversation and task continuity independently of any LLM provider:
 
 - **`orchestrator/context/canonical.py`:**
   - `CanonicalContext`: Holds `system_prompt`, optional `TaskCheckpoint`, append-only `messages`, and `checkpoint_version`, with `static_prefix_hash()` and `append_message()`.
@@ -148,9 +148,9 @@ Raphael owns canonical conversation and task continuity independently of any LLM
 
 - `agents/base_agent.py` defines `BaseAgent`; `agents/dynamic_agent.py` defines `DynamicProfileAgent`; `agents/__init__.py` maintains `_AGENT_REGISTRY`.
 - `discover_agents()` syncs client-created MCP profiles from `orchestrator/mcp_agent_profiles.py`.
-- `orchestrator/agent_orchestrator.py` provides `select_agent()`, `route_to_agent()`, and `run_agent_stateless()`. The primary desktop request path executes the central `RaphaelOrchestrator` loop directly rather than auto-routing every chat turn through `route_to_agent()`.
+- `orchestrator/agent_orchestrator.py` provides `select_agent()`, `route_to_agent()`, and `run_agent_stateless()`. The primary desktop request path executes the central `AgentOrchestrator` loop directly rather than auto-routing every chat turn through `route_to_agent()`.
 - `orchestrator/agent_models.py` applies `[agents.models]` overrides or configured endpoint priorities when an agent path requests a dedicated client.
-- Local `agent` and `delegation` modules are excluded from the desktop callable-tool allowlist; stateless profile execution is exposed on the outbound MCP server via `run_raphael_agent`.
+- Local `agent` and `delegation` modules are excluded from the desktop callable-tool allowlist; stateless profile execution is exposed on the outbound MCP server via `run_agent_agent`.
 
 ---
 
@@ -163,7 +163,7 @@ Raphael owns canonical conversation and task continuity independently of any LLM
 - **Execution & policy boundary (`ToolExecutor.execute()`, `orchestrator/policy.py`):**
   - Checks cancellation, invalidates file caches before writes, serves TTL/mtime-keyed read caches where configured, refreshes tool maps on MCP discovery generation changes, resolves the live `trusted_catalog`, and evaluates `evaluate_tool_call()`.
   - For generic MWS `call_tool` wrappers, `evaluate_wrapped_tool_call()` validates `(server, name)` against the live `trusted_catalog`, ignores model-supplied `risk`/`read_only` hints, fails closed on unknown/colliding/malformed targets, and enforces `get_tool_risk_tier()` + `evaluate_tool_call()` on the **underlying** tool and unwrapped arguments.
-  - Requests GUI confirmation through `RaphaelController` (`confirmation_provider`) when required—LLM-supplied `confirm=True` arguments cannot bypass `RISK_HIGH_IMPACT` confirmation—runs plugin hooks, records redacted usage (`orchestrator/tool_usage.py`), and returns the result.
+  - Requests GUI confirmation through `AgentController` (`confirmation_provider`) when required—LLM-supplied `confirm=True` arguments cannot bypass `RISK_HIGH_IMPACT` confirmation—runs plugin hooks, records redacted usage (`orchestrator/tool_usage.py`), and returns the result.
 
 ---
 
@@ -182,7 +182,7 @@ Raphael owns canonical conversation and task continuity independently of any LLM
 
 ### Target Identity & Capability-Based Agent Model (Planned)
 
-To decouple the runtime from a hardcoded `"Raphael"` assistant name and cleanly separate persistent user agents from stateless MCP client agents:
+To decouple the runtime from a hardcoded `"Agent"` assistant name and cleanly separate persistent user agents from stateless MCP client agents:
 
 | Concept | Role | Storage & Lifecycle |
 |---|---|---|
@@ -204,37 +204,37 @@ Creation channels enforce `agent_type` server-side (Settings UI / Main Desktop A
 | Plugins and marketplace | `plugins/`, `orchestrator/plugin.py`, `orchestrator/skill_registry.py`, `tools_meta/` | Extension points and tool lifecycle metadata. |
 | Audio playback | `audio/`, `modules/audio_playback.py` | Local audio file playback (`play_audio_file`, `stop_audio`). |
 | UI & events | `ui/`, `orchestrator/event_bus.py`, `orchestrator/event_payloads.py`, `orchestrator/event_adapter.py` | HUD facade, settings dialog, and typed event pub/sub. |
-| Native acceleration | `crates/raphael_core/`, `modules/native_core.py` | Optional Rust-assisted native core checked via `raphael doctor`. |
+| Native acceleration | `crates/agent_core/`, `modules/native_core.py` | Optional Rust-assisted native core checked via `agent doctor`. |
 
 ---
 
 ## 9. MCP integrations: both directions, end to end
 
-Raphael implements two independent stdio MCP integrations:
-1. **Outbound MCP server (`raphael_mcp_server.py`):** Exposes Raphael's Windows tools and stateless agent profiles to external MCP hosts.
-2. **Inbound MCP client (`orchestrator/mcp/`):** Launches only the MWS gateway child process and bridges MWS/meta-tool schemas into Raphael's tool loop. Foreign MCP servers are configured and launched inside MWS, not through Raphael's `MCP_SERVERS`.
+Agent implements two independent stdio MCP integrations:
+1. **Outbound MCP server (`agent_mcp_server.py`):** Exposes Agent's Windows tools and stateless agent profiles to external MCP hosts.
+2. **Inbound MCP client (`orchestrator/mcp/`):** Launches only the MWS gateway child process and bridges MWS/meta-tool schemas into Agent's tool loop. Foreign MCP servers are configured and launched inside MWS, not through Agent's `MCP_SERVERS`.
 
-### 9.1 Raphael as an MCP server (outbound exposure)
+### 9.1 Agent as an MCP server (outbound exposure)
 
-- **Entrypoints & transport:** `raphael_mcp_server.py` (`RaphaelToolsMCP`) serves MCP `tools/list` and `tools/call` over `stdio_server()` with Qt in offscreen mode and logging directed to `stderr`. Launch via `pai mcp`, `pai-mcp`, `personal-win-agent-mcp`, `python -m personal_win_agent.server`, or `python main.py --mcp`.
+- **Entrypoints & transport:** `agent_mcp_server.py` (`AgentToolsMCP`) serves MCP `tools/list` and `tools/call` over `stdio_server()` with Qt in offscreen mode and logging directed to `stderr`. Launch via `pai mcp`, `pai-mcp`, `personal-win-agent-mcp`, `python -m personal_win_agent.server`, or `python main.py --mcp`.
 - **Export profiles (`RAPHAEL_MCP_EXPORT_PROFILE`, `RAPHAEL_MCP_EXPORT_TOOLS`):**
-  - `gateway` (default): Exposes 8 compact meta-tools (`search_raphael_tools`, `describe_raphael_tool`, `call_raphael_tool`, `list_raphael_agents`, `create_raphael_agent`, `edit_raphael_agent`, `delete_raphael_agent`, `run_raphael_agent`).
+  - `gateway` (default): Exposes 8 compact meta-tools (`search_agent_tools`, `describe_agent_tool`, `call_agent_tool`, `list_agent_agents`, `create_agent_agent`, `edit_agent_agent`, `delete_agent_agent`, `run_agent_agent`).
   - `core`: Direct schemas from `CORE_FALLBACK_TOOLS` + `UNIVERSAL_CONTROL_TOOLS`.
   - `all`: All eligible local schemas (`include_mcp=False` excludes external MCP client tools).
 - **Stateless safety & permission modes:** `is_stateless_tool_blocked()` filters memory, knowledge, goal, MCP, and nested delegation tools from the gateway catalog. `_execute_registered_tool()` enforces `read_only` vs. `read_write` mode (`--read-only` / `--read-write` / `RAPHAEL_MCP_PERMISSION_MODE`) and delegates policy evaluation, `confirmation_provider` checks, and redacted usage recording (`orchestrator/tool_usage.py`) to `ToolExecutor`.
 - **Profile storage (`orchestrator/mcp_agent_profiles.py`):** Atomic JSON persistence in `DATA_DIR/mcp_agent_profiles.json` with `allowed_tools` semantics (`null` = query selection, `[]` = no tools, `[...]` = explicit allowlist). `run_agent_stateless()` enforces `stateless_agent_mode`, cooperative timeout cancellation, and optional 5-minute result caching (`use_cache=false` default).
 
-### 9.2 Raphael as an MCP client (inbound tool discovery)
+### 9.2 Agent as an MCP client (inbound tool discovery)
 
 - **Discovery & trust boundary:** `MCPConnectorRegistry` (`orchestrator/mcp/connectors.py`) auto-detects MWS (`DATA_DIR/mws-runtime`, active Python env, or `mws` on `PATH`) and accepts only an optional explicit `mws` override from `config.MCP_SERVERS`. Legacy non-MWS entries are ignored with a log message. Child processes run over stdio under the current user account.
 - **Lazy connection & structured execution:**
   - `MCPManager` and `MCPToolAdapter` (`orchestrator/mcp/mcp_tools.py`) manage only the `mws` adapter, lazily spawning `MCPServerConnection` (`orchestrator/mcp/client.py`) on first schema request, adapting schemas to `mcp_mws_<tool>`, and bridging sync callables onto a persistent background asyncio loop.
   - `MCPServerConnection.call_tool_structured()` returns a normalized envelope (`status`, structured `content` blocks for `text`, `image`, `resource`, and `unknown`, plus `metadata`), while `call_tool()` delegates to it and formats string output for `ToolExecutor` compatibility. `MCPToolAdapter.get_structured_tool_map()` exposes structured executors alongside `get_tool_map()`.
   - **No-replay safety:** `call_tool()` / `call_tool_structured()` never replay a dispatched tool call after a post-dispatch transport failure; they reconnect only for subsequent calls and report an unknown outcome.
-  - **Recursion & generation safety:** `mcp_mws_raphael_*` tools are filtered from all selection modes; `reset_mcp_tools()` closes connections, bumps the MCP generation counter, and invalidates cached schemas/catalogs.
+  - **Recursion & generation safety:** `mcp_mws_agent_*` tools are filtered from all selection modes; `reset_mcp_tools()` closes connections, bumps the MCP generation counter, and invalidates cached schemas/catalogs.
 - **MWS gateway role & ownership:**
   - MWS (`mcp-win-stdio`) supervises 11 built-in child servers (Arch, DB, Excel, Excel-DB, Explorer, Git, RAG, SSH, TSC, Terminal, Word) and exposes dynamic meta-tools (`search_tools`, `list_servers`, `describe_tool`, `call_tool`, `read_artifact`, `manage_context`, workflows, and engineering planning/reporting).
-  - Ownership split: **Raphael** owns conversation history, `CanonicalContext`, compaction, retrieval, and provider rendering; **MWS** owns workspace/DB/SSH/workbook/terminal session context (`manage_context`) and child-server execution.
+  - Ownership split: **Agent** owns conversation history, `CanonicalContext`, compaction, retrieval, and provider rendering; **MWS** owns workspace/DB/SSH/workbook/terminal session context (`manage_context`) and child-server execution.
 
 ```mermaid
 sequenceDiagram
@@ -243,7 +243,7 @@ sequenceDiagram
     participant Manager as MCPManager
     participant Adapter as MCPToolAdapter
     participant Child as MWS gateway
-    participant Tools as Raphael tool registry
+    participant Tools as Agent tool registry
     participant Core as ToolOrchestrator / ToolExecutor
 
     Settings->>Registry: MCP_SERVERS list
@@ -265,7 +265,7 @@ sequenceDiagram
 
 | File | Primary symbols | Responsibility |
 |---|---|---|
-| `raphael_mcp_server.py` | `RaphaelToolsMCP`, `_resolve_export_schemas`, `_build_gateway_tools`, `_execute_registered_tool` | Serve outbound `tools/list` / `tools/call`, gateway catalog filtering, policy, and serialization. |
+| `agent_mcp_server.py` | `AgentToolsMCP`, `_resolve_export_schemas`, `_build_gateway_tools`, `_execute_registered_tool` | Serve outbound `tools/list` / `tools/call`, gateway catalog filtering, policy, and serialization. |
 | `orchestrator/mcp/connectors.py` | `MCPConnectorRegistry` | Auto-detect MWS and normalize `MCP_SERVERS` configurations. |
 | `orchestrator/mcp/client.py` | `MCPServerConnection`, `call_tool_structured`, `call_tool`, `list_tools`, `_reconnect` | Manage stdio MCP session, structured/string tool execution, and no-replay recovery. |
 | `orchestrator/mcp/mcp_tools.py` | `MCPToolAdapter`, `MCPManager`, `get_tool_map`, `get_structured_tool_map`, `refresh_tools` | Cache schemas, adapt OpenAI-style schemas, and bridge async calls to sync executors. |
@@ -283,15 +283,15 @@ sequenceDiagram
 2. **Append-only prefix stability:** Active messages are not mutated between compaction boundaries; oversized tool results are offloaded to `ArtifactStore` before message insertion, and compaction runs at a single budget boundary.
 3. **Failover without leakage or replay:** Every provider attempt renders fresh from canonical state (stripping incompatible cache and reasoning metadata), and post-dispatch MCP transport failures are never automatically replayed.
 4. **Underlying-tool policy:** Generic `call_tool` wrappers always resolve the live `(server, name)` against the trusted catalog and enforce policy on the underlying tool rather than trusting wrapper names or model-supplied risk hints.
-5. **Process and state isolation:** `RAPHAEL_CONFIG_DIR`, `RAPHAEL_DATA_DIR`, and `RAPHAEL_ROAMING_DIR` isolate test and runtime state; `RaphaelToolsMCP` excludes external MCP schemas and user memory in stateless mode.
+5. **Process and state isolation:** `RAPHAEL_CONFIG_DIR`, `RAPHAEL_DATA_DIR`, and `RAPHAEL_ROAMING_DIR` isolate test and runtime state; `AgentToolsMCP` excludes external MCP schemas and user memory in stateless mode.
 
 ---
 
 ## 11. Build, packaging, and tests
 
-- **Runtime & packaging:** Python 3.11+, distributed as a pure PyPI package through `pyproject.toml` and the `raphael/cli.py` entry points, with assets and runtime data resolved by the installed package.
+- **Runtime & packaging:** Python 3.11+, distributed as a pure PyPI package through `pyproject.toml` and the `agent/cli.py` entry points, with assets and runtime data resolved by the installed package.
 - **Testing & linting:** `pytest` under `tests/` (`tests/conftest.py` isolates runtime directories) and `ruff` for linting. `.github/workflows/ci.yml` runs `compileall`, `audit_tool_registry()`, high-signal `ruff check --select E9,F63,F7,F82,B023 .`, `pytest`, and Maturin wheel/sdist validation.
-  - Core context, caching, failover, MCP, and policy test suites: `tests/test_context_conversion_e2e.py`, `tests/test_context_engine.py`, `tests/test_prompt_caching.py`, `tests/test_provider_renderers.py`, `tests/test_rate_limit_failover.py`, `tests/test_mws_policy_dispatch.py`, `tests/test_mcp_structured_results.py`, `tests/test_mcp_phase5.py`, `tests/test_raphael_mcp_gateway.py`, `tests/test_tool_orchestrator.py`, `tests/test_orchestrator.py`.
+  - Core context, caching, failover, MCP, and policy test suites: `tests/test_context_conversion_e2e.py`, `tests/test_context_engine.py`, `tests/test_prompt_caching.py`, `tests/test_provider_renderers.py`, `tests/test_rate_limit_failover.py`, `tests/test_mws_policy_dispatch.py`, `tests/test_mcp_structured_results.py`, `tests/test_mcp_phase5.py`, `tests/test_agent_mcp_gateway.py`, `tests/test_tool_orchestrator.py`, `tests/test_orchestrator.py`.
 
 ---
 
@@ -299,7 +299,7 @@ sequenceDiagram
 
 | Area | Primary references |
 |---|---|
-| Startup and app mode | `main.py`, `raphael/cli.py`, `raphael/server.py`, `config.py`, `_user_settings/paths.py` |
+| Startup and app mode | `main.py`, `agent/cli.py`, `agent/server.py`, `config.py`, `_user_settings/paths.py` |
 | Context engine & caching | `orchestrator/context/canonical.py`, `orchestrator/context/store.py`, `orchestrator/context/compactor.py`, `orchestrator/context/renderers.py`, `orchestrator/context/metrics.py`, `orchestrator/context_engine.py`, `orchestrator/prompt_caching.py`, `orchestrator/message_sanitizer.py` |
 | LLM and failover | `orchestrator/core.py`, `orchestrator/llm_client.py`, `orchestrator/endpoint_registry.py`, `orchestrator/error_classifier.py`, `orchestrator/provider_catalog.py`, `providers/provider.json` |
 | Agent/delegation | `agents/`, `orchestrator/agent_orchestrator.py`, `orchestrator/agent_models.py`, `orchestrator/mcp_agent_profiles.py` |
@@ -307,9 +307,9 @@ sequenceDiagram
 | Voice | `modules/voice_pipeline.py`, `modules/stt.py`, `modules/stt_backends/`, `modules/tts.py`, `modules/tts_registry.py` |
 | Windows capabilities | `modules/win32_native.py`, `modules/` |
 | Memory and autonomy | `memory/`, `orchestrator/memory_agent.py`, `orchestrator/proactive_engine.py`, `orchestrator/loop_guard.py`, `orchestrator/health_monitor.py` |
-| Controller and events | `controller/raphael_controller.py`, `controller/processing_lanes.py`, `orchestrator/events.py`, `orchestrator/event_adapter.py`, `orchestrator/event_bus.py`, `orchestrator/event_payloads.py` |
-| MCP server & client | `raphael_mcp_server.py`, `orchestrator/mcp/connectors.py`, `orchestrator/mcp/client.py`, `orchestrator/mcp/mcp_tools.py`, `ui/settings_dialog.py` |
-| Packaging and tests | `pyproject.toml`, `raphael/cli.py`, `assets/`, `tests/`, `tests/conftest.py` |
+| Controller and events | `controller/agent_controller.py`, `controller/processing_lanes.py`, `orchestrator/events.py`, `orchestrator/event_adapter.py`, `orchestrator/event_bus.py`, `orchestrator/event_payloads.py` |
+| MCP server & client | `agent_mcp_server.py`, `orchestrator/mcp/connectors.py`, `orchestrator/mcp/client.py`, `orchestrator/mcp/mcp_tools.py`, `ui/settings_dialog.py` |
+| Packaging and tests | `pyproject.toml`, `agent/cli.py`, `assets/`, `tests/`, `tests/conftest.py` |
 
 ---
 
@@ -326,4 +326,4 @@ The local callable registry contains 64 schemas across eight approved Windows mo
 | `screen` | `capture_screen` |
 | `system` | `get_system_volume`, `launch_app`, `open_url`, `process_kill`, `process_wait`, `service_list`, `service_start`, `service_stop`, `set_system_volume` |
 | `tts` | `tts_list_voices`, `tts_set_voice` |
-| `ui` | `get_brightness`, `get_raphael_ui_state`, `hide_raphael_window`, `monitor_get_dpi`, `set_brightness`, `show_raphael_window`, `ui_click`, `ui_close_window`, `ui_double_click`, `ui_drag`, `ui_enum_windows`, `ui_focus_window`, `ui_get_explorer_selection`, `ui_get_monitors`, `ui_get_mouse_position`, `ui_get_screen_size`, `ui_get_system_state`, `ui_get_window_rect`, `ui_hide_window`, `ui_hotkey`, `ui_maximize_window`, `ui_minimize_window`, `ui_move_window`, `ui_press_key`, `ui_resize_window`, `ui_scroll`, `ui_scroll_at`, `ui_set_always_on_top`, `ui_set_window_opacity`, `ui_show_window`, `ui_smooth_move`, `ui_type_text` |
+| `ui` | `get_brightness`, `get_agent_ui_state`, `hide_agent_window`, `monitor_get_dpi`, `set_brightness`, `show_agent_window`, `ui_click`, `ui_close_window`, `ui_double_click`, `ui_drag`, `ui_enum_windows`, `ui_focus_window`, `ui_get_explorer_selection`, `ui_get_monitors`, `ui_get_mouse_position`, `ui_get_screen_size`, `ui_get_system_state`, `ui_get_window_rect`, `ui_hide_window`, `ui_hotkey`, `ui_maximize_window`, `ui_minimize_window`, `ui_move_window`, `ui_press_key`, `ui_resize_window`, `ui_scroll`, `ui_scroll_at`, `ui_set_always_on_top`, `ui_set_window_opacity`, `ui_show_window`, `ui_smooth_move`, `ui_type_text` |

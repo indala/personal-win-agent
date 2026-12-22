@@ -9,7 +9,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "tts_list_voices",
-                "description": "List all voices available from the installed text-to-speech backends. Use the returned voice names with tts_set_voice to change how Raphael sounds.",
+                "description": "List all voices available from the installed text-to-speech backends. Use the returned voice names with tts_set_voice to change how Agent sounds.",
                 "parameters": {
                     "type": "object",
                     "properties": {},
@@ -20,7 +20,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "tts_set_voice",
-                "description": "Persistently select which text-to-speech voice Raphael uses for all future speech output until changed again. The voice name must come from tts_list_voices.",
+                "description": "Persistently select which text-to-speech voice Agent uses for all future speech output until changed again. The voice name must come from tts_list_voices.",
                 "parameters": {
                     "type": "object",
                     "properties": {

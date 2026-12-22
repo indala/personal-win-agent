@@ -1,9 +1,9 @@
 """
-MCP (Model Context Protocol) support for Raphael.
+MCP (Model Context Protocol) support for Agent.
 
 Provides:
 - ``MCPManager`` — manages configured MCP server connections
-- ``MCPToolAdapter`` — bridges MCP tools to Raphael's tool format
+- ``MCPToolAdapter`` — bridges MCP tools to Agent's tool format
 - ``MCPServerConnection`` — low-level stdio subprocess connection
 
 Tools from MCP servers are prefixed ``mcp_<server>_<tool>`` and auto-register

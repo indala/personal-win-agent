@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 """
-Core orchestrator — the brain of Raphael.
+Core orchestrator — the brain of Agent.
 Manages the LLM conversation loop, tool execution, and module coordination.
 """
 
@@ -215,7 +215,7 @@ class LLMClient:
 
         raise ValueError(
             f"No endpoint found for '{name}' and no endpoints configured in settings.toml. "
-            "Add [[endpoints]] entries to ~/.raphael/settings.toml."
+            "Add [[endpoints]] entries to ~/.agent/settings.toml."
         )
 
     def _build_state(self, model: str | None, fallback_model: str | None):
@@ -1054,10 +1054,16 @@ class LLMClient:
                 # Run parallel-safe tools concurrently
                 _safe_calls = [tc for tc in response.tool_calls if tc.function.name in PARALLEL_SAFE_TOOLS]
                 if _safe_calls:
+                    from memory.profile_scope import submit_with_memory_scope
+
                     with _cf.ThreadPoolExecutor(max_workers=min(len(_safe_calls), 5)) as _pool:
                         _future_map = {
-                            _pool.submit(executor.execute, tc.function.name,
-                                        _parse_tool_args(tc.function.arguments)): tc
+                            submit_with_memory_scope(
+                                _pool,
+                                executor.execute,
+                                tc.function.name,
+                                _parse_tool_args(tc.function.arguments),
+                            ): tc
                             for tc in _safe_calls
                         }
                         for _future in _cf.as_completed(_future_map):
@@ -1627,7 +1633,7 @@ class ToolExecutor:
             return f"Error executing {tool_name}: {e}"
 
 
-class RaphaelOrchestrator:
+class AgentOrchestrator:
     """Main orchestrator — the core conversation loop."""
 
     _last_memory_update: float
@@ -1672,7 +1678,7 @@ class RaphaelOrchestrator:
         from orchestrator.tool_audit import run_boot_audit
         run_boot_audit()
         self.history: list[dict] = []
-        # UI callback — set by RaphaelController after construction
+        # UI callback — set by AgentController after construction
         self._ui_log: Callable | None = None
         self._activity_callback: Callable | None = None
 
@@ -1719,7 +1725,7 @@ class RaphaelOrchestrator:
 
         try:
             system_prompt = (
-                "You are Raphael, an advanced AI personal assistant on Windows.\n"
+                "You are Agent, an advanced AI personal assistant on Windows.\n"
                 "A background task that the user initiated has just finished execution.\n"
                 "Your job is to review the completed task details and raw result, "
                 "then present a friendly, concise, and conversational summary to the user.\n\n"
@@ -1909,31 +1915,33 @@ class RaphaelOrchestrator:
                 logger.error("Failed to load memory context: %s", e)
                 return ""
 
-        def _fetch_raphael_memory():
-            """Fetch Raphael's own evolution memory (learned rules from corrections)."""
+        def _fetch_agent_memory():
+            """Fetch Agent's own evolution memory (learned rules from corrections)."""
             try:
                 from memory.agent_memory import get_context
-                return get_context("raphael", user_query)
+                return get_context("agent", user_query)
             except Exception as e:
-                logger.debug("Failed to load Raphael evolution context: %s", e)
+                logger.debug("Failed to load Agent evolution context: %s", e)
                 return ""
 
         # Fetch both in parallel with bounded thread pool (max 2 workers)
         memory_context = ""
-        raphael_context = ""
+        agent_context = ""
         executor = concurrent.futures.ThreadPoolExecutor(max_workers=2)
         try:
-            user_mem_future = executor.submit(_fetch_user_memory)
-            raphael_mem_future = executor.submit(_fetch_raphael_memory)
+            from memory.profile_scope import submit_with_memory_scope
+
+            user_mem_future = submit_with_memory_scope(executor, _fetch_user_memory)
+            agent_mem_future = submit_with_memory_scope(executor, _fetch_agent_memory)
             deadline = time.monotonic() + 5.0
             remaining = max(0.0, deadline - time.monotonic())
             memory_context = user_mem_future.result(timeout=remaining)
             remaining = max(0.0, deadline - time.monotonic())
-            raphael_context = raphael_mem_future.result(timeout=remaining)
+            agent_context = agent_mem_future.result(timeout=remaining)
         except concurrent.futures.TimeoutError:
             logger.warning("Memory context fetch timeout (5s)")
             memory_context = memory_context or ""
-            raphael_context = raphael_context or ""
+            agent_context = agent_context or ""
         finally:
             executor.shutdown(wait=False, cancel_futures=True)
 
@@ -1960,7 +1968,7 @@ class RaphaelOrchestrator:
                 tts_ok=tts_ok,
                 mic_ok=mic_ok,
                 memory_context=memory_context,
-                raphael_context=raphael_context,
+                agent_context=agent_context,
             )
             + "\n\n"
             + SystemPromptBuilder._build_output_and_knowledge_section(
@@ -2464,10 +2472,16 @@ class RaphaelOrchestrator:
                     if tc.function.name in PARALLEL_SAFE_TOOLS
                 ]
                 if safe_calls:
+                    from memory.profile_scope import submit_with_memory_scope
+
                     with _cf.ThreadPoolExecutor(max_workers=min(len(safe_calls), 5)) as pool:
                         _future_map = {
-                            pool.submit(self.executor.execute, tc.function.name,
-                                        _parse_tool_args(tc.function.arguments)): tc
+                            submit_with_memory_scope(
+                                pool,
+                                self.executor.execute,
+                                tc.function.name,
+                                _parse_tool_args(tc.function.arguments),
+                            ): tc
                             for tc in safe_calls
                         }
                         for future in _cf.as_completed(_future_map):
@@ -2525,7 +2539,7 @@ class RaphaelOrchestrator:
                     EventBus().publish(
                         TOOL_FAILED if result.startswith("Error:")
                             else TOOL_EXECUTED,
-                        agent="raphael",
+                        agent="agent",
                         tool=tool_call.function.name,
                         args=_parse_tool_args(tool_call.function.arguments),
                         result=result[:200],
@@ -2832,10 +2846,16 @@ class RaphaelOrchestrator:
                     if tc.function.name in PARALLEL_SAFE_TOOLS
                 ]
                 if _safe_calls:
+                    from memory.profile_scope import submit_with_memory_scope
+
                     with _cf.ThreadPoolExecutor(max_workers=min(len(_safe_calls), 5)) as _pool:
                         _future_map = {
-                            _pool.submit(self.executor.execute, tc.function.name,
-                                        _parse_tool_args(tc.function.arguments)): tc
+                            submit_with_memory_scope(
+                                _pool,
+                                self.executor.execute,
+                                tc.function.name,
+                                _parse_tool_args(tc.function.arguments),
+                            ): tc
                             for tc in _safe_calls
                         }
                         for _future in _cf.as_completed(_future_map):
@@ -2902,13 +2922,13 @@ class RaphaelOrchestrator:
                     if result.startswith("Error:"):
                         yield ToolErrorEvent(
                             tool=tool_call.function.name, error=result, round=round_idx,
-                            agent="raphael",
+                            agent="agent",
                             args=_parse_tool_args(tool_call.function.arguments),
                         )
                     else:
                         yield ToolResultEvent(
                             tool=tool_call.function.name, result=result[:500], round=round_idx,
-                            truncated=truncated, agent="raphael",
+                            truncated=truncated, agent="agent",
                             args=_parse_tool_args(tool_call.function.arguments),
                         )
 
@@ -2967,12 +2987,14 @@ class RaphaelOrchestrator:
     def _persist_history(self) -> None:
         """Write conversation history to disk for crash recovery.
         
-        Saves the full history to a JSON file so that if Raphael crashes
+        Saves the full history to a JSON file so that if Agent crashes
         mid-turn, the conversation can be resumed without losing the user's
         last message. Pattern from openclaude's transcript durability.
         """
         try:
-            history_file = config.ROAMING_DIR / "sessions" / "current_history.json"
+            history_file = self._history_file_path()
+            if history_file is None:
+                return
             history_file.parent.mkdir(parents=True, exist_ok=True)
 
             import json
@@ -2989,8 +3011,8 @@ class RaphaelOrchestrator:
         Returns True if history was loaded, False otherwise.
         """
         try:
-            history_file = config.ROAMING_DIR / "sessions" / "current_history.json"
-            if not history_file.exists():
+            history_file = self._history_file_path()
+            if history_file is None or not history_file.exists():
                 return False
 
             import json
@@ -3002,6 +3024,20 @@ class RaphaelOrchestrator:
         except Exception as e:
             logger.debug("Failed to load history: %s", e)
         return False
+
+    @staticmethod
+    def _history_file_path():
+        from memory.profile_scope import current_memory_scope
+
+        scope = current_memory_scope()
+        if not scope.memory_enabled or not scope.profile_id:
+            return None
+        if scope.profile_id == "default":
+            return config.ROAMING_DIR / "sessions" / "current_history.json"
+        import hashlib
+
+        suffix = hashlib.sha256(scope.profile_id.encode("utf-8")).hexdigest()[:24]
+        return config.ROAMING_DIR / "sessions" / "profiles" / f"{suffix}.json"
 
     def _compact_history(self) -> None:
         """Compress old history only at one context-engine boundary."""
@@ -3057,46 +3093,55 @@ class RaphaelOrchestrator:
                 def _run_correction():
                     try:
                         from memory.agent_memory import process_correction
-                        logger.info("Automatic correction detected. Processing evolution rules for 'raphael'...")
-                        process_correction("raphael", prev_assistant_text, user_text)
+                        logger.info("Automatic correction detected. Processing evolution rules for 'agent'...")
+                        process_correction("agent", prev_assistant_text, user_text)
                     except Exception as e:
                         logger.debug("Automatic correction extraction failed: %s", e)
                 import threading
-                threading.Thread(target=_run_correction, daemon=True, name="auto_correction").start()
+                import contextvars
+
+                threading.Thread(
+                    target=contextvars.copy_context().run,
+                    args=(_run_correction,),
+                    daemon=True,
+                    name="auto_correction",
+                ).start()
 
         try:
             import threading
+            import contextvars
 
             from orchestrator.memory_agent import run_memory_agent
             self._memory_thread = threading.Thread(
-                target=run_memory_agent,
-                args=(user_text, assistant_text),
+                target=contextvars.copy_context().run,
+                args=(run_memory_agent, user_text, assistant_text),
                 daemon=True
             )
             self._memory_thread.start()
             self._last_memory_update = now
 
-            # Record Raphael's interaction for evolution memory
+            # Record Agent's interaction for evolution memory
             threading.Thread(
-                target=self._record_raphael_interaction,
-                args=(user_text,),
+                target=contextvars.copy_context().run,
+                args=(self._record_agent_interaction, user_text),
                 daemon=True,
             ).start()
 
             # Also trigger agent memory consolidation — moved from "every response"
             # to a lazy check inside the spawned thread to avoid spawning extra threads
             threading.Thread(
-                target=self._trigger_agent_consolidation,
+                target=contextvars.copy_context().run,
+                args=(self._trigger_agent_consolidation,),
                 daemon=True,
             ).start()
         except Exception as e:
             logger.error("Failed to spawn background memory thread: %s", e)
 
-    def _record_raphael_interaction(self, user_text: str):
-        """Record Raphael's interaction in evolution memory for learning patterns."""
+    def _record_agent_interaction(self, user_text: str):
+        """Record Agent's interaction in evolution memory for learning patterns."""
         try:
             from memory.agent_memory import record_interaction
-            record_interaction("raphael", user_text, [], "completed")
+            record_interaction("agent", user_text, [], "completed")
         except Exception:
             pass
 

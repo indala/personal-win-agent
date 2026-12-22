@@ -45,7 +45,7 @@ class StartupTimer:
         total_time = self.marks[-1].timestamp - self.marks[0].timestamp
         lines = [
             "\n" + "=" * 54,
-            "              RAPHAEL STARTUP PROFILING             ",
+            "              AGENT STARTUP PROFILING             ",
             "=" * 54,
             f"{'Phase':<34} | {'Duration (s)':<14}",
             "-" * 54,

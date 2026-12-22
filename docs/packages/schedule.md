@@ -12,12 +12,12 @@
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
 | **Repo Imports (1)** | `market_profile_analyzer.py` |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `schedule.every` | `symbol` · Used directly in `raphael`.<br>**Used in:** `market_profile_analyzer.py` |
-| `schedule.run_pending` | `symbol` · Used directly in `raphael`.<br>**Used in:** `market_profile_analyzer.py` |
+| `schedule.every` | `symbol` · Used directly in `agent`.<br>**Used in:** `market_profile_analyzer.py` |
+| `schedule.run_pending` | `symbol` · Used directly in `agent`.<br>**Used in:** `market_profile_analyzer.py` |
 
 ## Public Functions, Classes & Variables
 

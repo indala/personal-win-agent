@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 # ── Agent capability profiles (internal, not user-facing) ─────
 
 _AGENT_PROFILES: dict[str, dict] = {
-    "raphael":      {"need": "text",   "effort": "medium",
+    "agent":      {"need": "text",   "effort": "medium",
                      "description": "Main loop — needs fast responses, good quality"},
 }
 
@@ -62,7 +62,7 @@ def _load_user_agent_models() -> dict[str, dict]:
         from _user_settings.paths import get_config_dir
         path = get_config_dir() / "settings.toml"
     except Exception:
-        path = Path.home() / ".raphael" / "settings.toml"
+        path = Path.home() / ".agent" / "settings.toml"
 
     if not path.exists():
         _user_agent_models = {}

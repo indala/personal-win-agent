@@ -1,7 +1,7 @@
 """Pure-Python Windows native helpers replacing the C# hybrid bridge.
 
 Uses ctypes (User32/Shell32/PowrProf/Shcore/Dxva2/Winmm), pywin32, comtypes,
-psutil, and pycaw so Raphael has zero .NET / RaphaelBridge.exe dependencies.
+psutil, and pycaw so Agent has zero .NET / AgentBridge.exe dependencies.
 """
 
 from __future__ import annotations
@@ -799,7 +799,7 @@ def power_reboot(confirm: bool = False) -> bool:
 def toast_show(title: str, message: str) -> bool:
     try:
         from plyer import notification
-        notification.notify(title=title, message=message, app_name="Raphael", timeout=5)
+        notification.notify(title=title, message=message, app_name="Agent", timeout=5)
         return True
     except Exception as e:
         logger.warning("Toast notification failed: %s", e)

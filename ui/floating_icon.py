@@ -1,5 +1,5 @@
 """
-FloatingIcon — draggable always-on-top Raphael minion icon.
+FloatingIcon — draggable always-on-top Agent minion icon.
 
 Single click: wakes the icon (visual feedback).
 Double click: opens CompactChatInput for typing messages.
@@ -56,7 +56,7 @@ def _snap_to_screen_edge(pos: QPoint, width: int = _ICON_SIZE, height: int = _IC
 
 
 class FloatingIcon(QWidget):
-    """Draggable always-on-top Raphael icon that lives on the desktop."""
+    """Draggable always-on-top Agent icon that lives on the desktop."""
 
     single_clicked = Signal()
     double_clicked = Signal()
@@ -320,7 +320,7 @@ class CompactChatInput(QWidget):
 
         self._expand_btn = QPushButton("⤢ Expand Window")
         self._expand_btn.setFixedHeight(28)
-        self._expand_btn.setToolTip("Open Raphael Main HUD Window")
+        self._expand_btn.setToolTip("Open Agent Main HUD Window")
         self._expand_btn.setStyleSheet(
             "QPushButton { background: #222736; color: #88aacc; border: 1px solid #30363d; "
             "border-radius: 6px; font-size: 11px; font-weight: bold; padding: 0 8px; }"

@@ -1,5 +1,5 @@
 """
-Unified cache manager for Raphael (Task 8).
+Unified cache manager for Agent (Task 8).
 
 Provides centralized, thread-safe caching with:
   - Single RLock for all cache operations

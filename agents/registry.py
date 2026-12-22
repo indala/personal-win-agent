@@ -107,64 +107,39 @@ class AgentRegistry:
                 conn.close()
 
     def _sync_config_identity(self) -> None:
-        identity = self.get_desktop_identity()
-        if identity is not None:
-            agent_name = str(identity.get("agent_name") or "PAI").strip()
-            config.AGENT_NAME = agent_name
-            wake_word = str(identity.get("wake_word") or "").strip()
-            self._sync_wake_words(agent_name, wake_word)
+        """Settings TOML is authoritative; never restore identity from the legacy SQLite table."""
+        from _user_settings.settings_manager import apply_to_config
 
-    def _sync_wake_words(self, agent_name: str, wake_word: str = "") -> None:
-        existing = list(getattr(config, "STT_WAKE_WORDS", []) or [])
-        candidates = [wake_word.strip().lower(), agent_name.strip().lower()]
-        for candidate in candidates:
-            if candidate and candidate not in existing:
-                existing.append(candidate)
-        config.STT_WAKE_WORDS = existing
+        apply_to_config(config)
 
     def get_desktop_identity(self) -> dict[str, str] | None:
-        with self._lock:
-            conn = self._conn()
-            try:
-                row = conn.execute(
-                    "SELECT agent_name, wake_word, updated_at "
-                    "FROM desktop_identity WHERE id='default'"
-                ).fetchone()
-                if row is None:
-                    return None
-                return {
-                    "agent_name": row["agent_name"],
-                    "wake_word": row["wake_word"] or "",
-                    "updated_at": row["updated_at"],
-                }
-            finally:
-                conn.close()
+        from _user_settings.settings_manager import load
+
+        settings = load()
+        name = str(settings.get("AGENT_NAME") or "").strip()
+        wake_word = str(settings.get("AGENT_WAKE_WORD") or "").strip()
+        if not name and not wake_word:
+            return None
+        return {"agent_name": name or "PAI", "wake_word": wake_word, "updated_at": ""}
 
     def set_desktop_identity(self, agent_name: str, wake_word: str | None = None) -> dict[str, str]:
         name = str(agent_name or "").strip()
         if not name:
             raise ValueError("agent_name is required")
-        wake = str(wake_word or "").strip() or name.lower()
+        wake = str(wake_word or "").strip()
         now = _utc_now()
-        with self._lock:
-            conn = self._conn()
-            try:
-                conn.execute(
-                    """
-                    INSERT INTO desktop_identity(id, agent_name, wake_word, updated_at)
-                    VALUES('default', ?, ?, ?)
-                    ON CONFLICT(id) DO UPDATE SET
-                        agent_name=excluded.agent_name,
-                        wake_word=excluded.wake_word,
-                        updated_at=excluded.updated_at
-                    """,
-                    (name, wake, now),
-                )
-                conn.commit()
-            finally:
-                conn.close()
+        from _user_settings.settings_manager import load, save
+
+        settings = load()
+        settings.update({"AGENT_NAME": name, "AGENT_WAKE_WORD": wake})
+        from orchestrator.endpoint_registry import _save_to_settings, all as all_endpoints
+
+        endpoints = all_endpoints()
+        save(settings)
+        _save_to_settings(endpoints)
         config.AGENT_NAME = name
-        self._sync_wake_words(name, wake)
+        config.AGENT_WAKE_WORD = wake
+        config.refresh_agent_voice_settings()
         return {"agent_name": name, "wake_word": wake, "updated_at": now}
 
     def _migrated(self) -> bool:
@@ -554,17 +529,8 @@ def set_desktop_identity(agent_name: str, wake_word: str | None = None) -> dict[
 
 
 def sync_desktop_identity_to_config() -> dict[str, str] | None:
-    """Load persisted identity and synchronize config module state."""
-    registry = AgentRegistry()
-    identity = registry.get_desktop_identity()
-    if identity is None:
-        fallback = str(getattr(config, "AGENT_NAME", "PAI") or "PAI").strip()
-        config.AGENT_NAME = fallback or "PAI"
-        return None
-    agent_name = str(identity.get("agent_name") or "PAI").strip() or "PAI"
-    wake_word = str(identity.get("wake_word") or "").strip()
-    config.AGENT_NAME = agent_name
-    for candidate in (wake_word.lower(), agent_name.lower()):
-        if candidate and candidate not in config.STT_WAKE_WORDS:
-            config.STT_WAKE_WORDS.append(candidate)
-    return identity
+    """Compatibility wrapper that reloads identity from settings.toml."""
+    from _user_settings.settings_manager import apply_to_config
+
+    apply_to_config(config)
+    return get_desktop_identity()

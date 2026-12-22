@@ -75,7 +75,7 @@ class ToolResultEvent(StreamEvent):
     duration_ms: float = 0.0
     round: int = 0
     truncated: bool = False
-    agent: str = "raphael"
+    agent: str = "agent"
     args: dict = field(default_factory=dict)
 
 
@@ -87,7 +87,7 @@ class ToolErrorEvent(StreamEvent):
     error: str = ""
     duration_ms: float = 0.0
     round: int = 0
-    agent: str = "raphael"
+    agent: str = "agent"
     args: dict = field(default_factory=dict)
 
 

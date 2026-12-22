@@ -1,5 +1,5 @@
 """
-Typed event payloads for Raphael's EventBus.
+Typed event payloads for Agent's EventBus.
 
 Each event name in :mod:`orchestrator.event_bus` maps to a ``@dataclass``
 payload here. Publishing through ``EventBus.publish_typed(event_name, payload)``

@@ -218,7 +218,7 @@ def discover_remote(
         logger.info("Discovering open-source skills from %s (%s)", source, api_url)
 
         req = urllib.request.Request(api_url)
-        req.add_header("User-Agent", "Raphael/1.0 (Open-Source)")
+        req.add_header("User-Agent", "Agent/1.0 (Open-Source)")
 
         with urllib.request.urlopen(req, timeout=timeout) as response:
             data = json.loads(response.read().decode("utf-8"))
@@ -333,7 +333,7 @@ def download_skill(
         logger.info("Downloading skill '%s' from %s (%s)", name, source, download_url)
 
         req = urllib.request.Request(download_url)
-        req.add_header("User-Agent", "Raphael/1.0 (Open-Source)")
+        req.add_header("User-Agent", "Agent/1.0 (Open-Source)")
 
         with urllib.request.urlopen(req, timeout=timeout) as response:
             cap_path.write_bytes(response.read())
@@ -438,7 +438,7 @@ def get_marketplace_status(source: str | None = None) -> dict[str, Any]:
         status_url = urljoin(base_url, "status")
 
         req = urllib.request.Request(status_url)
-        req.add_header("User-Agent", "Raphael/1.0 (Open-Source)")
+        req.add_header("User-Agent", "Agent/1.0 (Open-Source)")
 
         with urllib.request.urlopen(req, timeout=5.0) as response:
             data = json.loads(response.read().decode("utf-8"))

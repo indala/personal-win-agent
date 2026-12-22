@@ -1,7 +1,7 @@
 """
-Lightweight sub-agent profiles for Raphael.
+Lightweight sub-agent profiles for Agent.
 
-Raphael stays as the single personality. Sub-agents are scoped worker profiles
+Agent stays as the single personality. Sub-agents are scoped worker profiles
 that describe which tools are appropriate for a task category.
 
 Communication between agents uses structured schemas (not plain strings)

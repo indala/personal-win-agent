@@ -232,7 +232,7 @@ def _settings_path() -> Path:
         from _user_settings.paths import get_config_dir
         return get_config_dir() / "settings.toml"
     except Exception:
-        return Path.home() / ".raphael" / "settings.toml"
+        return Path.home() / ".agent" / "settings.toml"
 
 
 # ── LLM config (priority lists) ──────────────────────────────

@@ -1,7 +1,7 @@
-# Raphael Tool Core Static Manifest (Phase 1)
+# Agent Tool Core Static Manifest (Phase 1)
 
 **Status:** Phase 1 deliverable (static inventory only; no code changes, no tests run, no telemetry added).
-**Source baseline:** `orchestrator/tools/__init__.py`, `orchestrator/tool_orchestrator.py`, `orchestrator/policy.py`, `agents/*.py`, `raphael_mcp_server.py`.
+**Source baseline:** `orchestrator/tools/__init__.py`, `orchestrator/tool_orchestrator.py`, `orchestrator/policy.py`, `agents/*.py`, `agent_mcp_server.py`.
 
 ## Summary
 
@@ -10,8 +10,8 @@
 - **Duplicate schema names:** 0
 - **Callable name collisions in `_TOOL_MAP`:** `play_song` is defined as a public callable in both `orchestrator.tools.native.music` and `orchestrator.tools.native.music_player_tools` (`music_player_tools` loads second and overwrites `music.play_song`). Public non-schema callables `get_schemas`, `Path`, and `MusicPlayer` also collide in `_TOOL_MAP` before schema filtering.
 - **Boot audit (`audit_tool_registry()`):** 0 phantom tools, 0 unreachable tools, 1 weak description (`git_diff`, 53 chars < 60).
-- **Global unconditional exposure paths:** `PersonalAgent` (`agents/executor_agent.py:86`) and `RaphaelToolsMCP` (`raphael_mcp_server.py:44`) expose **all** registered schemas. `ToolOrchestrator.get_filtered_schemas()` (`orchestrator/tool_orchestrator.py:380-386`) unconditionally injects **all `mcp_*`** schemas into every query.
-- **Policy boundary gap:** `ToolExecutor.execute()` (`orchestrator/core.py:1179`) calls `evaluate_tool_call()`, which only checks `run_command`, `launch_app`, and `HIGH_IMPACT_TOOLS` (10 tools). All other 178 native/generated tools and all `mcp_*` tools return `auto_allowed`. `RaphaelToolsMCP` does not invoke `evaluate_tool_call()`.
+- **Global unconditional exposure paths:** `PersonalAgent` (`agents/executor_agent.py:86`) and `AgentToolsMCP` (`agent_mcp_server.py:44`) expose **all** registered schemas. `ToolOrchestrator.get_filtered_schemas()` (`orchestrator/tool_orchestrator.py:380-386`) unconditionally injects **all `mcp_*`** schemas into every query.
+- **Policy boundary gap:** `ToolExecutor.execute()` (`orchestrator/core.py:1179`) calls `evaluate_tool_call()`, which only checks `run_command`, `launch_app`, and `HIGH_IMPACT_TOOLS` (10 tools). All other 178 native/generated tools and all `mcp_*` tools return `auto_allowed`. `AgentToolsMCP` does not invoke `evaluate_tool_call()`.
 
 ## Agent Exposure Summary
 
@@ -31,7 +31,7 @@
 
 > Every tool below has **Usage = `unknown`** because no persisted per-tool call telemetry exists in the codebase.
 
-| # | Schema | Owning Module | Kind | Callable | Exposure Paths (`personal` & `RaphaelToolsMCP` = all) | Policy Risk Class | Parallel Safe | Suspected Duplicate / Provider Candidate | Usage |
+| # | Schema | Owning Module | Kind | Callable | Exposure Paths (`personal` & `AgentToolsMCP` = all) | Policy Risk Class | Parallel Safe | Suspected Duplicate / Provider Candidate | Usage |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | `add_to_library` | `native.music_player_tools` | native | `add_to_library` | domains:music | auto_allowed (unclassified) | no | — | unknown |
 | 2 | `add_to_playlist` | `native.music_player_tools` | native | `add_to_playlist` | domains:music | auto_allowed (unclassified) | no | — | unknown |
@@ -89,7 +89,7 @@
 | 54 | `get_portfolio_holdings` | `native.upstox` | native | `get_portfolio_holdings` | domains:trading; agents:analytics | auto_allowed (unclassified) | no | — | unknown |
 | 55 | `get_portfolio_summary` | `native.upstox` | native | `get_portfolio_summary` | domains:trading; agents:analytics | auto_allowed (unclassified) | no | — | unknown |
 | 56 | `get_positions` | `native.upstox` | native | `get_positions` | domains:trading; agents:analytics | auto_allowed (unclassified) | no | — | unknown |
-| 57 | `get_raphael_ui_state` | `native.ui` | native | `get_raphael_ui_state` | domains:desktop; core_fallback; universal | auto_allowed (unclassified) | no | — | unknown |
+| 57 | `get_agent_ui_state` | `native.ui` | native | `get_agent_ui_state` | domains:desktop; core_fallback; universal | auto_allowed (unclassified) | no | — | unknown |
 | 58 | `get_session_cost` | `native.system` | native | `get_session_cost` | domains:system | auto_allowed (unclassified) | no | — | unknown |
 | 59 | `get_system_volume` | `native.system` | native | `get_system_volume` | domains:audio; core_fallback; universal; prompt_ref | auto_allowed (unclassified) | yes | — | unknown |
 | 60 | `get_task_result` | `native.agent` | native | `get_task_result` | domains:agents | auto_allowed (unclassified) | no | — | unknown |
@@ -98,7 +98,7 @@
 | 63 | `git_diff` | `native.dev_tools` | native | `git_diff` | domains:files; agents:coding | auto_allowed (unclassified) | no | Provider candidate: mcp-win-stdio git tools | unknown |
 | 64 | `git_status` | `native.dev_tools` | native | `git_status` | domains:files; agents:coding | auto_allowed (unclassified) | no | Provider candidate: mcp-win-stdio git tools | unknown |
 | 65 | `grep_search` | `native.dev_tools` | native | `grep_search` | domains:files; agents:coding | auto_allowed (unclassified) | no | Overlap: search_codebase (dev_tools.py) | unknown |
-| 66 | `hide_raphael_window` | `native.ui` | native | `hide_raphael_window` | domains:desktop | auto_allowed (unclassified) | no | — | unknown |
+| 66 | `hide_agent_window` | `native.ui` | native | `hide_agent_window` | domains:desktop | auto_allowed (unclassified) | no | — | unknown |
 | 67 | `import_tool` | `native.system` | native | `import_tool` | domains:agents | confirm_required (`HIGH_IMPACT_TOOLS`) | no | — | unknown |
 | 68 | `index_codebase` | `native.dev_tools` | native | `index_codebase` | domains:files; agents:coding | auto_allowed (unclassified) | no | — | unknown |
 | 69 | `key_is_pressed` | `native.ui` | native | `key_is_pressed` | domains:desktop | auto_allowed (unclassified) | yes | — | unknown |
@@ -175,7 +175,7 @@
 | 140 | `set_system_volume` | `native.system` | native | `set_system_volume` | domains:audio; core_fallback; universal; prompt_ref | auto_allowed (unclassified) | no | — | unknown |
 | 141 | `show_capability_graph` | `native.system` | native | `show_capability_graph` | domains:agents; agents:tool_manager | auto_allowed (unclassified) | no | — | unknown |
 | 142 | `show_queue` | `native.music_player_tools` | native | `show_queue` | domains:music | auto_allowed (unclassified) | no | — | unknown |
-| 143 | `show_raphael_window` | `native.ui` | native | `show_raphael_window` | domains:desktop | auto_allowed (unclassified) | no | — | unknown |
+| 143 | `show_agent_window` | `native.ui` | native | `show_agent_window` | domains:desktop | auto_allowed (unclassified) | no | — | unknown |
 | 144 | `show_recently_played` | `native.music_player_tools` | native | `show_recently_played` | domains:music | auto_allowed (unclassified) | no | — | unknown |
 | 145 | `show_toast` | `native.power` | native | `show_toast` | domains:power | auto_allowed (unclassified) | no | — | unknown |
 | 146 | `spawn_agent` | `native.agent` | native | `spawn_agent` | domains:agents; core_fallback; prompt_ref | auto_allowed (unclassified) | no | Overlap: delegate_to_agent / delegate_background / run_in_background | unknown |
@@ -233,14 +233,14 @@ Existing in-repo tracking is insufficient to prove a tool is unused:
 
 To safely prune tools in Phase 6, collect **redacted, persisted tool-call counts** (no arguments, prompts, or file/message contents) with the following fields:
 1. `tool_name` (exact schema name, including `mcp_*` tools)
-2. `caller_surface` (`orchestrator`, `personal`, `<specialized_agent>`, `raphael_mcp_server`, `workflow`/`task_executor`)
+2. `caller_surface` (`orchestrator`, `personal`, `<specialized_agent>`, `agent_mcp_server`, `workflow`/`task_executor`)
 3. `provider_kind` (`native`, `generated`, `mcp:<server_name>`)
 4. `outcome` (`success`, `error`, `blocked_policy`, `denied_confirmation`, `unknown_tool`)
 5. `timestamp_utc` (daily bucket or event timestamp) and `duration_ms`
 6. Retention window: at least 2–4 weeks of representative desktop, coding, voice, and MCP workflows before marking a zero-count tool for deprecation.
 
 ### Implemented Recorder Storage & Clearing
-- **Implementation:** `orchestrator/tool_usage.py` (wired into `ToolExecutor.execute()` in `orchestrator/core.py` and `RaphaelToolsMCP.handle_call_tool()` in `raphael_mcp_server.py`).
+- **Implementation:** `orchestrator/tool_usage.py` (wired into `ToolExecutor.execute()` in `orchestrator/core.py` and `AgentToolsMCP.handle_call_tool()` in `agent_mcp_server.py`).
 - **Location:** `<DATA_DIR>/tool_usage.db` (defaults to `data/tool_usage.db` via `config.DATA_DIR`), table `tool_usage` (`tool_name`, `caller_surface`, `provider_kind`, `outcome`, `duration_ms`, `timestamp_utc`). Never stores arguments, results, prompts, or content; all telemetry failures are non-fatal.
 - **Outcomes:** `success`, `cache_hit`, `denied`, `failed`, `unknown_outcome`.
 - **Inspect / Clear:** Call `orchestrator.tool_usage.get_tool_usage_summary()` to inspect counts, or `orchestrator.tool_usage.clear_tool_usage()` (or delete `data/tool_usage.db`) to clear all records.

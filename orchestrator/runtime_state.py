@@ -38,6 +38,7 @@ class RuntimeState:
         self._memory_needs_consolidation = False
         self._tts_speaking = False
         self._tts_voice: str | None = None
+        self._last_recognized_speaker = "Not recognized yet"
         # Audio device state (seeded from real hardware at startup)
         self._speaker_muted = False
         self._speaker_volume = 100
@@ -193,6 +194,16 @@ class RuntimeState:
         self._notify("tts_speaking", new)
 
     # ── TTS voice ──
+
+    @property
+    def last_recognized_speaker(self) -> str:
+        with self._lock:
+            return self._last_recognized_speaker
+
+    @last_recognized_speaker.setter
+    def last_recognized_speaker(self, value: str) -> None:
+        with self._lock:
+            self._last_recognized_speaker = str(value)
 
     @property
     def tts_voice(self) -> str | None:

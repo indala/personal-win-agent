@@ -21,7 +21,7 @@ class ExecutionLog:
     def __init__(self, jsonl_path: str | os.PathLike[str] | None = None):
         self._events: list[dict[str, Any]] = []
         if jsonl_path is None:
-            data_dir = os.environ.get("RAPHAEL_DATA_DIR")
+            data_dir = os.environ.get("AGENT_DATA_DIR") or os.environ.get("RAPHAEL_DATA_DIR")
             if data_dir:
                 path = Path(data_dir) / "execution" / "events.jsonl"
             else:
@@ -55,7 +55,7 @@ class ArtifactStore:
 
     def __init__(self, base_dir: str | os.PathLike[str] | None = None):
         if base_dir is None:
-            data_dir = os.environ.get("RAPHAEL_DATA_DIR")
+            data_dir = os.environ.get("AGENT_DATA_DIR") or os.environ.get("RAPHAEL_DATA_DIR")
             if data_dir:
                 root = Path(data_dir)
             else:

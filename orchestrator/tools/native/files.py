@@ -50,7 +50,7 @@ def get_schemas() -> list[dict]:
                     "properties": {
                         "file_path": {
                             "type": "string",
-                            "description": "Full path to the output file (e.g. 'C:/Users/admin/AppData/Local/Raphael/outputs/game.html')",
+                            "description": "Full path to the output file (e.g. 'C:/Users/admin/AppData/Local/Agent/outputs/game.html')",
                         },
                         "content": {
                             "type": "string",
@@ -325,7 +325,7 @@ def save_output(filename: str) -> str:
     import tempfile
     from pathlib import Path
 
-    temp_dir = Path(tempfile.gettempdir()) / "Raphael" / "outputs"
+    temp_dir = Path(tempfile.gettempdir()) / "Agent" / "outputs"
     output_dir = Path(getattr(config, "SCREENSHOT_DIR", str(Path.cwd() / "outputs")))
 
     src = temp_dir / filename
@@ -398,7 +398,7 @@ def write_file(file_path: str, content: str, append: bool = False) -> str:
         with open(path, mode, encoding="utf-8") as f:
             f.write(content)
         size = os.path.getsize(path)
-        # Track this file so Raphael can find it later without shell searches
+        # Track this file so Agent can find it later without shell searches
         _written_files_registry[str(path)] = file_path
         action = "Appended to" if append else "Written"
         return f"{action} {path} ({size} bytes)"

@@ -12,14 +12,14 @@
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
 | **Repo Imports (1)** | `modules/chart_gen.py` |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `plotly.graph_objects.Bar` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/chart_gen.py` |
-| `plotly.graph_objects.Figure` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/chart_gen.py` |
-| `plotly.graph_objects.Pie` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/chart_gen.py` |
-| `plotly.graph_objects.Scatter` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/chart_gen.py` |
+| `plotly.graph_objects.Bar` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/chart_gen.py` |
+| `plotly.graph_objects.Figure` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/chart_gen.py` |
+| `plotly.graph_objects.Pie` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/chart_gen.py` |
+| `plotly.graph_objects.Scatter` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/chart_gen.py` |
 
 ## Public Functions, Classes & Variables
 

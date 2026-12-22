@@ -1,5 +1,5 @@
 """
-Raphael — AI Desktop Assistant for Windows
+Agent — AI Desktop Assistant for Windows
 Voice-first with PySide6 animated HUD interface.
 """
 
@@ -32,7 +32,7 @@ logging.basicConfig(
     handlers=[
         logging.StreamHandler(),
         logging.handlers.RotatingFileHandler(
-            config.ROAMING_DIR / "logs" / "raphael.log",
+            config.ROAMING_DIR / "logs" / "agent.log",
             maxBytes=5 * 1024 * 1024,
             backupCount=3,
             encoding="utf-8",
@@ -144,7 +144,7 @@ def validate_config():
 
 
 def _check_single_instance():
-    """Ensure only one instance of Raphael runs at a time.
+    """Ensure only one instance of Agent runs at a time.
 
     Uses Qt's QLocalServer / QLocalSocket IPC. If another instance is already
     running, sends it a "show" signal and returns False so the caller exits.
@@ -157,7 +157,7 @@ def _check_single_instance():
     app = QApplication.instance()
     assert app is not None, "_check_single_instance() requires a running QApplication"
 
-    server_name = "raphael_single_instance"
+    server_name = "agent_single_instance"
 
     # Try to connect to an existing instance
     socket = QLocalSocket()
@@ -219,24 +219,18 @@ def main():
         sys.exit(_install_playwright_browsers())
 
     if "--mcp" in sys.argv:
-        from raphael_mcp_server import mcp
+        from agent_mcp_server import mcp
         mcp.run()
         return
 
-    try:
-        from agents.registry import sync_desktop_identity_to_config
-        sync_desktop_identity_to_config()
-    except Exception as exc:
-        logger.warning("Could not load persisted desktop identity: %s", exc)
-
     # Create the application early so _check_single_instance() and
-    # RaphaelUI share the same QApplication instance.
+    # AgentUI share the same QApplication instance.
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication(sys.argv)
     if startup_timer:
         startup_timer.mark("qt_app_created")
 
-    # Single-instance guard — exit if Raphael is already running
+    # Single-instance guard — exit if Agent is already running
     if not _check_single_instance():
         sys.exit(0)
 
@@ -299,19 +293,15 @@ def main():
                 # Apply newly saved settings to config module
                 from _user_settings.settings_manager import apply_to_config as _apply_settings
                 _apply_settings(config)
-                try:
-                    sync_desktop_identity_to_config()
-                except Exception as exc:
-                    logger.warning("Could not reload persisted desktop identity: %s", exc)
             except Exception as exc:
                 logger.error("Failed to show initial settings dialog: %s", exc)
                 sys.exit(1)
 
     # Import UI and start it first to show the splash screen immediately
-    from ui.raphael_ui import RaphaelUI
+    from ui.agent_ui import AgentUI
     from PySide6.QtCore import QTimer
 
-    ui = RaphaelUI()
+    ui = AgentUI()
     ui.update_splash(10, "Validating configuration...")
 
     validate_config()
@@ -341,7 +331,7 @@ def main():
             name="dep-check",
         ).start()
 
-    logger.info("Raphael — Voice-first AI Desktop Assistant")
+    logger.info("Agent — Voice-first AI Desktop Assistant")
     logger.info("Backend: %s  |  TTS: %s", config.LLM_BACKEND, 'ON' if state.tts_enabled else 'OFF')
 
     controller = None
@@ -353,10 +343,10 @@ def main():
             ui.update_splash(40, "Loading cognitive neural modules...")
 
             # Defer importing controller to avoid blocking startup with heavy dependencies (sounddevice, winrt, openai)
-            from controller.raphael_controller import RaphaelController
+            from controller.agent_controller import AgentController
 
             ui.update_splash(60, "Initializing system controller...")
-            controller = RaphaelController(ui)
+            controller = AgentController(ui)
 
             # ── Start Cron Scheduler ──
             if config.CRON_ENABLED:
@@ -399,7 +389,7 @@ def main():
                 msg = QMessageBox(ui)
                 msg.setWindowTitle("Update Available")
                 msg.setText(
-                    f"Raphael {release.tag_name} is available!\n"
+                    f"Agent {release.tag_name} is available!\n"
                     f"(Current version: v{config.VERSION})\n\n"
                     f"{release.body.strip()[:300]}"
                 )

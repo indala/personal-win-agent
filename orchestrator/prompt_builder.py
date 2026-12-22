@@ -1,5 +1,5 @@
 """
-SystemPromptBuilder — Modular system prompt construction for Raphael.
+SystemPromptBuilder — Modular system prompt construction for Agent.
 
 Assembles system prompts from structured sections:
 1. Identity & Temporal Context
@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 
 class SystemPromptBuilder:
-    """Builds composable system prompts for Raphael LLM calls."""
+    """Builds composable system prompts for Agent LLM calls."""
 
     # Curated Windows tool guide. MWS gateway functions are added dynamically.
     _TOOL_GUIDE = (
@@ -134,7 +134,7 @@ class SystemPromptBuilder:
         tts_ok: bool = False,
         mic_ok: bool = True,
         memory_context: str = "",
-        raphael_context: str = "",
+        agent_context: str = "",
         screenshot_dir: str = "outputs",
         proactive_instruction: str | None = None,
         task_context: str | None = None,
@@ -160,7 +160,7 @@ class SystemPromptBuilder:
                 tts_ok=tts_ok,
                 mic_ok=mic_ok,
                 memory_context=memory_context,
-                raphael_context=raphael_context,
+                agent_context=agent_context,
             ),
             SystemPromptBuilder._build_reasoning_section(),
             SystemPromptBuilder._build_tool_policies_section(
@@ -184,7 +184,7 @@ class SystemPromptBuilder:
 
     @staticmethod
     def _build_identity_section(date_str: str, time_str: str) -> str:
-        agent_name = str(getattr(config, "AGENT_NAME", "Raphael") or "Raphael").strip()
+        agent_name = str(getattr(config, "AGENT_NAME", "Agent") or "Agent").strip()
         return (
             "=== IDENTITY & TIME ===\n"
             f"You are {agent_name}, an advanced AI desktop assistant on Windows. "
@@ -199,13 +199,13 @@ class SystemPromptBuilder:
         tts_ok: bool = False,
         mic_ok: bool = True,
         memory_context: str = "",
-        raphael_context: str = "",
+        agent_context: str = "",
     ) -> str:
         combined_memory = ""
         if memory_context:
             combined_memory += memory_context.strip() + "\n"
-        if raphael_context:
-            combined_memory += raphael_context.strip() + "\n"
+        if agent_context:
+            combined_memory += agent_context.strip() + "\n"
 
         if combined_memory.strip():
             return f"=== USER & EVOLUTION CONTEXT ===\n{combined_memory.strip()}"
@@ -241,7 +241,7 @@ class SystemPromptBuilder:
         )
         if mws_active:
             content += (
-                "TOOL PRIORITY: Always prefer Raphael's built-in local tools first "
+                "TOOL PRIORITY: Always prefer Agent's built-in local tools first "
                 "(desktop/UI, web_search, web_fetch, get_weather, memory, goals, etc.). "
                 "MWS MCP is an optional extra capability for tasks not covered by built-in tools.\n"
                 "For tool-inventory questions, answer from the tool schemas already supplied in this "
@@ -250,7 +250,7 @@ class SystemPromptBuilder:
 
         content += (
             "\nWINDOWS: Always desktop_snapshot_v2 or ui_enum_windows before acting on windows. "
-            "Never close PROTECTED windows (Raphael's own process). "
+            "Never close PROTECTED windows (Agent's own process). "
             "Use ui_close_window (WM_CLOSE), not Alt+F4/kill.\n\n"
             "If user asks NOT to use a tool, respect it and use alternatives."
         )
@@ -350,4 +350,4 @@ class SystemPromptBuilder:
 
     @staticmethod
     def _build_output_and_knowledge_section(screenshot_dir: str) -> str:
-        return f"=== FILES AND KNOWLEDGE ===\nRaphael stores desktop captures under `{screenshot_dir}`."
+        return f"=== FILES AND KNOWLEDGE ===\nAgent stores desktop captures under `{screenshot_dir}`."

@@ -7,7 +7,7 @@
         "^\\s*(hello|hi|hey|greetings)\\s*$",
         "^\\s*(good morning|good afternoon|good evening)\\s*$"
       ],
-      "response": "Hello! I'm Raphael, your AI assistant. How can I help you today?"
+      "response": "Hello! I'm Agent, your AI assistant. How can I help you today?"
     },
     {
       "name": "bye",

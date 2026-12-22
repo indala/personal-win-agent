@@ -2,7 +2,7 @@
 
 Stores ONLY redacted event metadata in SQLite:
   - ``tool_name`` (exact schema name, including ``mcp_*``)
-  - ``caller_surface`` (``tool_executor`` | ``raphael_mcp_server``)
+  - ``caller_surface`` (``tool_executor`` | ``agent_mcp_server``)
   - ``provider_kind`` (``native`` | ``generated`` | ``mcp`` | ``unknown``)
   - ``outcome`` (``success`` | ``cache_hit`` | ``denied`` | ``failed`` | ``unknown_outcome``)
   - ``duration_ms`` (float)

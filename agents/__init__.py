@@ -1,5 +1,5 @@
 """
-Agent definitions for Raphael's multi-agent system.
+Agent definitions for Agent's multi-agent system.
 
 Each agent is a coordinator that routes tasks to skills. Agents use
 intent detection (can_handle) to determine if they should take a request.

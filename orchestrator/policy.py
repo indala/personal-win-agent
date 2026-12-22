@@ -1,6 +1,6 @@
-"""Permission policy for Raphael tool calls.
+"""Permission policy for Agent tool calls.
 
-Raphael is a personal desktop assistant, so routine local actions should feel
+Agent is a personal desktop assistant, so routine local actions should feel
 fast. Irreversible or system-level operations are never auto-allowed: they
 either carry an explicit ``confirm=true`` from the conversation or raise a
 ``confirm_required`` decision that the HUD confirmation dialog resolves.
@@ -124,7 +124,7 @@ READ_TOOLS: frozenset[str] = frozenset({
     "get_music_volume",
     "get_playback_progress",
     "get_playback_status",
-    "get_raphael_ui_state",
+    "get_agent_ui_state",
     "get_session_cost",
     "get_system_volume",
     "get_task_result",
@@ -182,7 +182,7 @@ INTERACTIVE_TOOLS: frozenset[str] = frozenset({
     "delegate_parallel",
     "delegate_to_agent",
     "execute_workflow",
-    "hide_raphael_window",
+    "hide_agent_window",
     "launch_app",
     "next_song",
     "open_url",
@@ -200,7 +200,7 @@ INTERACTIVE_TOOLS: frozenset[str] = frozenset({
     "run_linter",
     "run_tests",
     "seek_music",
-    "show_raphael_window",
+    "show_agent_window",
     "show_toast",
     "spawn_agent",
     "stop_audio",

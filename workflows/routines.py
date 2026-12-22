@@ -89,7 +89,7 @@ class RoutineEngine:
             ),
             Routine(
                 name="System Startup Check",
-                description="Runs system health check when Raphael starts",
+                description="Runs system health check when Agent starts",
                 trigger_type="event",
                 trigger_value="on_startup",
                 action_type="prompt",

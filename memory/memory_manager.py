@@ -1,5 +1,5 @@
 """
-Persistent long-term memory for Raphael.
+Persistent long-term memory for Agent.
 
 **Storage Backend: SQLite + FTS5** (as of task #3 enhancement)
   - Unlimited memory size (no 2200-char cap)
@@ -29,10 +29,12 @@ Stores categorized information in 6 categories:
 import json
 import logging
 from datetime import datetime
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
 import config
+from memory.profile_scope import ProfileResolutionRequired, resolve_profile_id
 
 # ── Storage backend selection ────────────────────────────────────────────────
 # SQLite is the default. JSON fallback is kept for environments where SQLite
@@ -118,38 +120,48 @@ def _migrate_legacy_memory_unlocked(data: dict) -> dict:
     return migrated
 
 
-def load_memory() -> dict:
+def load_memory(profile_id: str | None = None) -> dict:
     """Load memory from the active backend (SQLite or JSON fallback).
     
     Returns a nested dict matching the legacy format:
         {category: {key: {value: str, updated: str}}}
     """
+    profile_id = resolve_profile_id(profile_id)
     if _USE_SQLITE and _store is not None:
         try:
-            return _store.load_all()
+            return _store.load_all(profile_id=profile_id)
+        except ProfileResolutionRequired:
+            raise
         except Exception as e:
             logger.error("SQLite load failed: %s — falling back to JSON", e)
+    if profile_id != "default":
+        raise RuntimeError("Profile-scoped memory requires the SQLite backend.")
     return _load_memory_json()
 
 
-def save_memory(memory: dict) -> None:
+def save_memory(memory: dict, profile_id: str | None = None) -> None:
     """Save memory to the active backend.
     
     Accepts a nested dict of the form:
         {category: {key: {value: str, updated: str}}} 
     and persists it. Used for bulk replacement (consolidation).
     """
+    profile_id = resolve_profile_id(profile_id)
     if _USE_SQLITE and _store is not None:
         try:
-            _save_memory_sqlite(memory)
+            _save_memory_sqlite(memory, profile_id)
             try:
                 from orchestrator.memory_agent import _invalidate_context_cache
                 _invalidate_context_cache()
             except (ImportError, AttributeError):
                 pass
             return
+        except ProfileResolutionRequired:
+            raise
         except Exception as e:
             logger.error("SQLite save failed: %s — falling back to JSON", e)
+    if profile_id != "default":
+        raise RuntimeError("Profile-scoped memory requires the SQLite backend.")
     _save_memory_json(memory)
     try:
         from orchestrator.memory_agent import _invalidate_context_cache
@@ -158,7 +170,12 @@ def save_memory(memory: dict) -> None:
         pass
 
 
-def search_memory(query: str, category: str | None = None, limit: int = 20) -> list[dict]:
+def search_memory(
+    query: str,
+    category: str | None = None,
+    limit: int = 20,
+    profile_id: str | None = None,
+) -> list[dict]:
     """Search memory entries using FTS5 full-text search.
     
     NEW in SQLite backend — not available in JSON fallback.
@@ -171,36 +188,61 @@ def search_memory(query: str, category: str | None = None, limit: int = 20) -> l
     Returns:
         List of {category, key, value, updated, score} dicts.
     """
+    profile_id = resolve_profile_id(profile_id)
     if _USE_SQLITE and _store is not None:
         try:
-            return _store.search(query, category=category, limit=limit)
+            return _store.search(
+                query,
+                category=category,
+                limit=limit,
+                profile_id=profile_id,
+            )
+        except ProfileResolutionRequired:
+            raise
         except Exception as e:
             logger.error("Memory search failed: %s", e)
+    if profile_id != "default":
+        raise RuntimeError("Profile-scoped memory requires the SQLite backend.")
     return []
 
 
 def search_memory_hybrid(
-    query: str, category: str | None = None, limit: int = 20, rrf_k: int = 60
+    query: str,
+    category: str | None = None,
+    limit: int = 20,
+    rrf_k: int = 60,
+    profile_id: str | None = None,
 ) -> list[dict]:
     """Search memory entries using Native SIMD Vector + BM25 Hybrid Search.
     
     Combines FTS5 BM25 keyword matching with SIMD vector cosine similarity
     and Reciprocal Rank Fusion (RRF).
     """
+    profile_id = resolve_profile_id(profile_id)
     if _USE_SQLITE and _store is not None:
         try:
-            return _store.hybrid_search(query, category=category, limit=limit, rrf_k=rrf_k)
+            return _store.hybrid_search(
+                query,
+                category=category,
+                limit=limit,
+                rrf_k=rrf_k,
+                profile_id=profile_id,
+            )
+        except ProfileResolutionRequired:
+            raise
         except Exception as e:
             logger.error("Hybrid memory search failed: %s", e)
+    if profile_id != "default":
+        raise RuntimeError("Profile-scoped memory requires the SQLite backend.")
     return []
 
 
-def _save_memory_sqlite(memory: dict) -> None:
+def _save_memory_sqlite(memory: dict, profile_id: str) -> None:
     """Bulk-write all categories to SQLite — used by consolidation."""
     assert _store is not None
     if not isinstance(memory, dict):
         return
-    _store.replace_categories(memory)
+    _store.replace_categories(memory, profile_id=profile_id)
 
 
 # ── JSON fallback implementations ────────────────────────────────────────────
@@ -351,14 +393,15 @@ def _recursive_update(target: dict, updates: dict) -> bool:
 # ──────────────────────────────────────────────
 
 
-def update_memory(memory_update: dict) -> dict:
+def update_memory(memory_update: dict, profile_id: str | None = None) -> dict:
     """Apply a partial update and persist. Returns the full memory dict.
     
     SQLite path: upserts individual entries directly (fast, no full reload).
     JSON path: loads full dict, merges, saves.
     """
+    profile_id = resolve_profile_id(profile_id)
     if not isinstance(memory_update, dict) or not memory_update:
-        return load_memory()
+        return load_memory(profile_id=profile_id)
 
     if _USE_SQLITE and _store is not None:
         try:
@@ -374,14 +417,19 @@ def update_memory(memory_update: dict) -> dict:
                         value = entry
                     elif entry is None:
                         # Explicit delete
-                        _store.delete(category, key)
+                        _store.delete(category, key, profile_id=profile_id)
                         changed = True
                         continue
                     else:
                         value = json.dumps(entry, ensure_ascii=False)
 
                     if value and str(value).strip():
-                        _store.upsert(category, key, str(value)[:MAX_VALUE_LENGTH])
+                        _store.upsert(
+                            category,
+                            key,
+                            str(value)[:MAX_VALUE_LENGTH],
+                            profile_id=profile_id,
+                        )
                         changed = True
 
             if changed:
@@ -391,11 +439,15 @@ def update_memory(memory_update: dict) -> dict:
                 except ImportError:
                     pass
                 logger.info("Saved (SQLite): %s", list(memory_update.keys()))
-            return load_memory()
+            return load_memory(profile_id=profile_id)
+        except ProfileResolutionRequired:
+            raise
         except Exception as e:
             logger.error("SQLite update failed: %s — falling back to JSON", e)
 
     # JSON fallback
+    if profile_id != "default":
+        raise RuntimeError("Profile-scoped memory requires the SQLite backend.")
     memory = _load_memory_json()
     if _recursive_update(memory, memory_update):
         _save_memory_json(memory)
@@ -656,22 +708,32 @@ SESSION_SUMMARIES_PATH = config.ROAMING_DIR / "memory" / "session_summaries.json
 MAX_SESSION_SUMMARIES = 3
 
 
-def save_session_summary(summary: str) -> None:
+def _session_summaries_path(profile_id: str) -> Path:
+    if profile_id == "default":
+        return SESSION_SUMMARIES_PATH
+    import hashlib
+
+    suffix = hashlib.sha256(profile_id.encode("utf-8")).hexdigest()[:24]
+    return SESSION_SUMMARIES_PATH.parent / "session_summaries" / f"{suffix}.json"
+
+
+def save_session_summary(summary: str, profile_id: str | None = None) -> None:
     """Record a 1-2 sentence session summary; keep only the newest MAX_SESSION_SUMMARIES."""
     if not summary or not summary.strip():
         return
+    path = _session_summaries_path(resolve_profile_id(profile_id))
     # Read-modify-write is fully inside _lock so concurrent writers never
     # clobber each other's appends.
     with _lock:
         try:
-            summaries = _load_session_summaries()
+            summaries = _load_session_summaries(path)
             summaries.append(
                 {"date": datetime.now().strftime("%Y-%m-%d %H:%M"), "summary": summary.strip()}
             )
             # Keep the most recent entries (oldest first, so pop from the end gives newest).
             summaries = summaries[-MAX_SESSION_SUMMARIES:]
-            SESSION_SUMMARIES_PATH.parent.mkdir(parents=True, exist_ok=True)
-            SESSION_SUMMARIES_PATH.write_text(
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(
                 json.dumps(summaries, indent=2, ensure_ascii=False),
                 encoding="utf-8",
             )
@@ -679,21 +741,22 @@ def save_session_summary(summary: str) -> None:
             logger.error("Failed to save session summary: %s", e)
 
 
-def pop_last_session() -> str | None:
+def pop_last_session(profile_id: str | None = None) -> str | None:
     """Return the newest session summary AND delete it, so it never repeats.
 
     Mirrors Mark-XLVII's ``pop_last_session`` (return-and-consume). Returns
     None when there is nothing to surface.
     """
+    path = _session_summaries_path(resolve_profile_id(profile_id))
     # Read-modify-write is fully inside _lock so a concurrent save can never
     # interleave between the read and the delete.
     with _lock:
         try:
-            summaries = _load_session_summaries()
+            summaries = _load_session_summaries(path)
             if not summaries:
                 return None
             newest = summaries[-1]  # newest is last
-            SESSION_SUMMARIES_PATH.write_text(
+            path.write_text(
                 json.dumps(summaries[:-1], indent=2, ensure_ascii=False),
                 encoding="utf-8",
             )
@@ -703,10 +766,10 @@ def pop_last_session() -> str | None:
             return None
 
 
-def _load_session_summaries() -> list[dict]:
+def _load_session_summaries(path: Path | None = None) -> list[dict]:
     """Thread-safe read of the session summaries store (returns [] on any error)."""
     try:
-        content = SESSION_SUMMARIES_PATH.read_text(encoding="utf-8").strip()
+        content = (path or SESSION_SUMMARIES_PATH).read_text(encoding="utf-8").strip()
         if not content:
             return []
         data = json.loads(content)
@@ -715,5 +778,11 @@ def _load_session_summaries() -> list[dict]:
         return []
     except Exception:
         return []
+
+
+def delete_profile_session_summaries(profile_id: str) -> None:
+    path = _session_summaries_path(profile_id)
+    with _lock:
+        path.unlink(missing_ok=True)
 
 

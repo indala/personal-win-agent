@@ -14,7 +14,7 @@ def test_tool_audit_passes_without_initialized_mcp(monkeypatch):
 
 
 def test_reload_offloads_worker_from_calling_thread(monkeypatch):
-    from controller.raphael_controller import RaphaelController
+    from controller.agent_controller import AgentController
 
     controller = types.SimpleNamespace()
     controller._is_processing = lambda: False
@@ -30,14 +30,14 @@ def test_reload_offloads_worker_from_calling_thread(monkeypatch):
         return types.SimpleNamespace(start=lambda: None)
 
     monkeypatch.setattr(threading, "Thread", fake_thread)
-    RaphaelController._on_reload(controller)
+    AgentController._on_reload(controller)
 
-    assert captured["name"] == "raphael-reload"
+    assert captured["name"] == "agent-reload"
     assert captured["target"] is not None
 
 
 def test_phase2_starts_audio_detection_off_ui_thread(monkeypatch):
-    from controller.raphael_controller import RaphaelController
+    from controller.agent_controller import AgentController
 
     controller = types.SimpleNamespace()
     controller._init_phase3 = lambda: None
@@ -50,7 +50,7 @@ def test_phase2_starts_audio_detection_off_ui_thread(monkeypatch):
         lambda thread, *_args, **_kwargs: captured.setdefault("started", True),
     )
 
-    RaphaelController._init_phase2(controller)
+    AgentController._init_phase2(controller)
     assert captured["started"]
 
 

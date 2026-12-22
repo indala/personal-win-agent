@@ -131,7 +131,7 @@ def get_schemas() -> list[dict]:
                     "properties": {
                         "agent_name": {
                             "type": "string",
-                            "description": "Optional agent name to filter (e.g., 'raphael', 'analytics', 'researcher'). Omit for all.",
+                            "description": "Optional agent name to filter (e.g., 'agent', 'analytics', 'researcher'). Omit for all.",
                         }
                     },
                 },
@@ -240,7 +240,7 @@ def get_schemas() -> list[dict]:
             "type": "function",
             "function": {
                 "name": "process_kill",
-                "description": "Terminate a process by its PID. Refuses to kill protected processes such as Raphael's own process chain, terminals, or editors. Use when the user asks to end or kill a running program.",
+                "description": "Terminate a process by its PID. Refuses to kill protected processes such as Agent's own process chain, terminals, or editors. Use when the user asks to end or kill a running program.",
                 "parameters": {
                     "type": "object",
                     "properties": {

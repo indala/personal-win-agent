@@ -12,13 +12,13 @@
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
 | **Repo Imports (2)** | `audio/music_player.py`; `modules/tts_backends/edgetts_backend.py` |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `miniaudio.read_file` | `symbol` · Used directly in `raphael`.<br>**Used in:** `audio/music_player.py`, `modules/tts_backends/edgetts_backend.py` |
-| `miniaudio.wav_read_s16` | `symbol` · Used directly in `raphael`.<br>**Used in:** `audio/music_player.py` |
-| `miniaudio.wav_write_s16` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/tts_backends/edgetts_backend.py` |
+| `miniaudio.read_file` | `symbol` · Used directly in `agent`.<br>**Used in:** `audio/music_player.py`, `modules/tts_backends/edgetts_backend.py` |
+| `miniaudio.wav_read_s16` | `symbol` · Used directly in `agent`.<br>**Used in:** `audio/music_player.py` |
+| `miniaudio.wav_write_s16` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/tts_backends/edgetts_backend.py` |
 
 ## Public Functions, Classes & Variables
 

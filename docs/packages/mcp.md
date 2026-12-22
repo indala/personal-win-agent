@@ -1,6 +1,6 @@
 # `mcp` (>=2.0.0)
 
-> Model Context Protocol (MCP) Python SDK for `raphael_mcp_server.py` and stdio MCP client/server communication.
+> Model Context Protocol (MCP) Python SDK for `agent_mcp_server.py` and stdio MCP client/server communication.
 
 ## Package Metadata
 
@@ -10,24 +10,24 @@
 | **Version Constraint** | `>=2.0.0` |
 | **Installed Version** | `2.3.0` |
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
-| **Repo Imports (2)** | `orchestrator/mcp/client.py`; `raphael_mcp_server.py` |
+| **Repo Imports (2)** | `orchestrator/mcp/client.py`; `agent_mcp_server.py` |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `mcp.ClientSession` | `symbol` · Used directly in `raphael`.<br>**Used in:** `orchestrator/mcp/client.py` |
-| `mcp.StdioServerParameters` | `symbol` · Used directly in `raphael`.<br>**Used in:** `orchestrator/mcp/client.py` |
-| `mcp.client.stdio.stdio_client` | `symbol` · Used directly in `raphael`.<br>**Used in:** `orchestrator/mcp/client.py` |
-| `mcp.server.lowlevel.Server` | `symbol` · Used directly in `raphael`.<br>**Used in:** `raphael_mcp_server.py` |
-| `mcp.server.stdio.stdio_server` | `symbol` · Used directly in `raphael`.<br>**Used in:** `raphael_mcp_server.py` |
-| `mcp.types` | `symbol` · Used directly in `raphael`.<br>**Used in:** `raphael_mcp_server.py` |
-| `mcp.types.CallToolRequestParams` | `symbol` · Used directly in `raphael`.<br>**Used in:** `raphael_mcp_server.py` |
-| `mcp.types.CallToolResult` | `symbol` · Used directly in `raphael`.<br>**Used in:** `orchestrator/mcp/client.py`, `raphael_mcp_server.py` |
-| `mcp.types.ListToolsResult` | `symbol` · Used directly in `raphael`.<br>**Used in:** `raphael_mcp_server.py` |
-| `mcp.types.PaginatedRequestParams` | `symbol` · Used directly in `raphael`.<br>**Used in:** `raphael_mcp_server.py` |
-| `mcp.types.TextContent` | `symbol` · Used directly in `raphael`.<br>**Used in:** `orchestrator/mcp/client.py`, `raphael_mcp_server.py` |
-| `mcp.types.Tool` | `symbol` · Used directly in `raphael`.<br>**Used in:** `raphael_mcp_server.py` |
+| `mcp.ClientSession` | `symbol` · Used directly in `agent`.<br>**Used in:** `orchestrator/mcp/client.py` |
+| `mcp.StdioServerParameters` | `symbol` · Used directly in `agent`.<br>**Used in:** `orchestrator/mcp/client.py` |
+| `mcp.client.stdio.stdio_client` | `symbol` · Used directly in `agent`.<br>**Used in:** `orchestrator/mcp/client.py` |
+| `mcp.server.lowlevel.Server` | `symbol` · Used directly in `agent`.<br>**Used in:** `agent_mcp_server.py` |
+| `mcp.server.stdio.stdio_server` | `symbol` · Used directly in `agent`.<br>**Used in:** `agent_mcp_server.py` |
+| `mcp.types` | `symbol` · Used directly in `agent`.<br>**Used in:** `agent_mcp_server.py` |
+| `mcp.types.CallToolRequestParams` | `symbol` · Used directly in `agent`.<br>**Used in:** `agent_mcp_server.py` |
+| `mcp.types.CallToolResult` | `symbol` · Used directly in `agent`.<br>**Used in:** `orchestrator/mcp/client.py`, `agent_mcp_server.py` |
+| `mcp.types.ListToolsResult` | `symbol` · Used directly in `agent`.<br>**Used in:** `agent_mcp_server.py` |
+| `mcp.types.PaginatedRequestParams` | `symbol` · Used directly in `agent`.<br>**Used in:** `agent_mcp_server.py` |
+| `mcp.types.TextContent` | `symbol` · Used directly in `agent`.<br>**Used in:** `orchestrator/mcp/client.py`, `agent_mcp_server.py` |
+| `mcp.types.Tool` | `symbol` · Used directly in `agent`.<br>**Used in:** `agent_mcp_server.py` |
 
 ## Public Functions, Classes & Variables
 

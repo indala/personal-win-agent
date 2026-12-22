@@ -1,5 +1,5 @@
 """
-Tests for Raphael Playground Studio window and native tools.
+Tests for Agent Playground Studio window and native tools.
 """
 
 from unittest.mock import MagicMock, patch
@@ -37,7 +37,7 @@ def test_playground_window_methods():
 
     # Test clearing
     win.clear_playground()
-    assert "Raphael Interactive Playground Studio" in win._browser.toPlainText()
+    assert "Agent Interactive Playground Studio" in win._browser.toPlainText()
 
 
 def test_popup_window_manager_show_playground():

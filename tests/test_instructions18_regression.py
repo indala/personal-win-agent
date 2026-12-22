@@ -140,12 +140,12 @@ def test_agent_memory_concurrent_record_and_correction_updates_do_not_lose(tmp_p
     for index in range(20):
         threads.append(threading.Thread(
             target=agent_memory.record_interaction,
-            args=("raphael", f"interaction {index}", [], "completed"),
+            args=("agent", f"interaction {index}", [], "completed"),
         ))
     for index in range(10):
         threads.append(threading.Thread(
             target=agent_memory.process_correction,
-            args=("raphael", f"query {index}", "be concise"),
+            args=("agent", f"query {index}", "be concise"),
         ))
 
     for thread in threads:
@@ -154,7 +154,7 @@ def test_agent_memory_concurrent_record_and_correction_updates_do_not_lose(tmp_p
         thread.join(timeout=5)
 
     memory = agent_memory._load()
-    namespace = memory["raphael"]
+    namespace = memory["agent"]
     assert len(namespace["interactions"]) == 20
     assert namespace["total_interactions"] == 20
     assert len(namespace["corrections"]) == 10
@@ -165,7 +165,7 @@ def test_agent_memory_monotonic_counter_triggers_after_ring_buffer(monkeypatch):
         agent_memory,
         "_load",
         lambda: {
-            "raphael": {
+            "agent": {
                 "interactions": [{"query": "old"}] * 50,
                 "corrections": [],
                 "rules": [],
@@ -291,7 +291,7 @@ def test_failed_consolidation_returns_false_and_does_not_save(monkeypatch):
 
 
 def test_idle_consolidation_retry_state_clears_or_backoffs(monkeypatch):
-    from controller.raphael_controller import RaphaelController
+    from controller.agent_controller import AgentController
     from orchestrator.runtime_state import state
 
     controller = SimpleNamespace(
@@ -301,18 +301,18 @@ def test_idle_consolidation_retry_state_clears_or_backoffs(monkeypatch):
     )
 
     state.memory_needs_consolidation = True
-    RaphaelController._handle_consolidation_result(controller, False)
+    AgentController._handle_consolidation_result(controller, False)
     assert state.memory_needs_consolidation is True
     assert controller._consolidation_retry_count == 1
     assert controller._next_consolidation_retry_at > 0
 
-    RaphaelController._handle_consolidation_result(controller, False)
+    AgentController._handle_consolidation_result(controller, False)
     assert controller._consolidation_retry_count == 2
-    RaphaelController._handle_consolidation_result(controller, False)
+    AgentController._handle_consolidation_result(controller, False)
     assert controller._consolidation_retry_count == 3
     assert state.memory_needs_consolidation is False
 
     state.memory_needs_consolidation = True
-    RaphaelController._handle_consolidation_result(controller, True)
+    AgentController._handle_consolidation_result(controller, True)
     assert state.memory_needs_consolidation is False
     assert controller._consolidation_retry_count == 0

@@ -1,5 +1,5 @@
 """
-Typewriter-style activity log widget for Raphael HUD.
+Typewriter-style activity log widget for Agent HUD.
 Color-coded by tag: you, ai, err, file, sys.
 """
 

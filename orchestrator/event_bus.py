@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 """
-Lightweight thread-safe pub/sub event bus for Raphael.
+Lightweight thread-safe pub/sub event bus for Agent.
 
 Allows decoupled communication between components. Any component can
 publish events and any component can subscribe to events without

@@ -91,8 +91,11 @@ dev = [
 mws = [
     "mcp-win-stdio[all]>=0.5.7",
 ]
+speaker-id = [
+    "resemblyzer>=0.1.4",
+]
 
-# ── Entry points: raphael CLI & MCP commands ────────────────────────
+# ── Entry points: agent CLI & MCP commands ────────────────────────
 [project.scripts]
 personal-win-agent = "personal_win_agent.cli:main"
 pai = "personal_win_agent.cli:main"
@@ -101,8 +104,8 @@ pai-mcp = "personal_win_agent.server:main"
 
 # ── Maturin: Rust (PyO3) + Python package discovery ──────────────────
 [tool.maturin]
-manifest-path = "crates/raphael_core/Cargo.toml"
-module-name = "raphael_core"
+manifest-path = "crates/agent_core/Cargo.toml"
+module-name = "agent_core"
 python-packages = [
     "_user_settings",
     "actions",
@@ -123,7 +126,7 @@ python-packages = [
 include = [
     "config.py",
     "main.py",
-    "raphael_mcp_server.py",
+    "agent_mcp_server.py",
 ]
 
 # ── Ruff: linter + formatter ──────────────────────────────────────────

@@ -125,7 +125,7 @@ def _rate_limit_message(slug: str, raw_error: str) -> str:
     info = _PROVIDER_BILLING.get(slug)
     label = info[0] if info else (slug.replace("_", " ").title() or "The provider")
     return (
-        f"{label} rate limit reached. Raphael will retry automatically with backoff. "
+        f"{label} rate limit reached. Agent will retry automatically with backoff. "
         f"If this persists, check your plan limits."
     )
 
@@ -142,7 +142,7 @@ def _auth_message(slug: str, raw_error: str) -> str:
 def _context_overflow_message(raw_error: str) -> str:
     return (
         "The request exceeded the model's context window. "
-        "Raphael will try to compress the conversation and retry. "
+        "Agent will try to compress the conversation and retry. "
         f"Details: {raw_error[:120]}"
     )
 
@@ -251,7 +251,7 @@ def classify_api_error(
     if _SERVER_PATTERNS.search(low):
         return ClassifiedError(
             reason=FailoverReason.SERVER_ERROR,
-            message=f"The {backend or 'LLM'} server returned an error. Raphael will retry automatically.",
+            message=f"The {backend or 'LLM'} server returned an error. Agent will retry automatically.",
             is_retryable=True,
         )
 

@@ -1,4 +1,4 @@
-"""Compatibility module for Raphael's LLM client types.
+"""Compatibility module for Agent's LLM client types.
 
 The implementation remains in ``orchestrator.core`` for backward compatibility
 with existing monkeypatches and callers.  This module provides the new focused

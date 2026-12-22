@@ -8,7 +8,7 @@
 | :--- | :--- |
 | **Category** | External CLI & Binary |
 | **Install / Prerequisite** | `winget install --id Gyan.FFmpeg -e` |
-| **Used By (`raphael`)** | `actions/file_processor.py`, `audio/music_library.py`, `audio/music_player.py` |
+| **Used By (`agent`)** | `actions/file_processor.py`, `audio/music_library.py`, `audio/music_player.py` |
 
 ## Subcommands, Flags & Environment Variables
 

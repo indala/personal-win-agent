@@ -6,7 +6,7 @@ Pattern from hermes-agent/agent/background_review.py.
 After every conversation turn, spawns a silent daemon thread that re-reads
 the last exchange and asks two focused questions:
   1. Did the user reveal something worth remembering? (memory)
-  2. Did the user correct Raphael's behavior? (behavioral rule)
+  2. Did the user correct Agent's behavior? (behavioral rule)
 
 Unlike the broad memory organizer (which extracts facts for long-term memory),
 the reviewer specifically hunts for BEHAVIORAL SIGNALS — corrections, style
@@ -58,16 +58,16 @@ _APOLOGY_SIGNALS = re.compile(
 
 # ── Review prompt ─────────────────────────────────────────────────────────────
 _REVIEW_PROMPT = (
-    "Review this conversation exchange and determine if Raphael should learn anything.\n\n"
+    "Review this conversation exchange and determine if Agent should learn anything.\n\n"
     "Focus on TWO things only:\n"
-    "1. BEHAVIORAL CORRECTION — Did the user correct how Raphael responded, "
+    "1. BEHAVIORAL CORRECTION — Did the user correct how Agent responded, "
     "its style, format, approach, or workflow? Examples: 'stop using bullet points', "
     "'don\\'t open the browser for simple questions', 'always confirm before deleting'.\n"
     "2. USER FACT — Did the user reveal a durable personal fact, preference, or goal "
     "that should be remembered across sessions?\n\n"
     "Exchange:\n"
     "User: {user_text}\n"
-    "Raphael: {assistant_text}\n\n"
+    "Agent: {assistant_text}\n\n"
     "Output a JSON object with this exact structure:\n"
     "{{\n"
     '  "behavioral_correction": {{\n'
@@ -173,7 +173,7 @@ def _run_review(
             if rule:
                 try:
                     from memory.agent_memory import process_correction
-                    process_correction("raphael", condition or user_text[:200], rule)
+                    process_correction("agent", condition or user_text[:200], rule)
                     learned_items.append(f"behavior: {rule[:80]}")
                     logger.info("Background reviewer saved behavioral rule: %s", rule[:80])
                 except Exception as e:
@@ -220,7 +220,7 @@ def spawn_background_review(
 
     Args:
         user_text:      The user's message from this turn.
-        assistant_text: Raphael's response from this turn.
+        assistant_text: Agent's response from this turn.
         on_learned:     Optional callback called with a summary string when
                         something is saved. Use to show a UI notification.
 

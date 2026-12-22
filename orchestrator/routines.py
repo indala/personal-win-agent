@@ -1,9 +1,9 @@
 """
-Startup and recurring routines for Raphael.
+Startup and recurring routines for Agent.
 
 Routines are deliberately small: they describe what should run, when it should
 run, and which tool performs the work. The main app can call this module on
-launch without turning Raphael into a background daemon.
+launch without turning Agent into a background daemon.
 """
 
 from __future__ import annotations
@@ -125,7 +125,7 @@ def run_startup_routines_async(
     Submit all due startup routines to the background runner in parallel.
 
     Returns immediately — routines run concurrently in the thread pool and
-    fire on_done notifications when each completes. Raphael can begin
+    fire on_done notifications when each completes. Agent can begin
     listening for voice commands straight away without waiting for weather
     checks, stock lookups, etc.
 

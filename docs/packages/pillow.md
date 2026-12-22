@@ -12,19 +12,19 @@
 | **Declared / Referenced In** | `requirements.txt`, `pyproject.toml` |
 | **Repo Imports (4)** | `actions/file_processor.py`; `modules/clipboard.py`; `modules/screen.py`; `tests/test_screen_buffer.py` |
 
-## Symbols Used Directly in `raphael`
+## Symbols Used Directly in `agent`
 
 | Function Name / Variable | Attributes & Description |
 | :--- | :--- |
-| `PIL.Image` | `symbol` · Used directly in `raphael`.<br>**Used in:** `actions/file_processor.py`, `modules/clipboard.py`, `modules/screen.py`, `tests/test_screen_buffer.py` |
-| `PIL.Image.Image` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/screen.py` |
-| `PIL.Image.LANCZOS` | `symbol` · Used directly in `raphael`.<br>**Used in:** `actions/file_processor.py` |
-| `PIL.Image.Resampling` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/screen.py` |
-| `PIL.Image.frombytes` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/screen.py` |
-| `PIL.Image.new` | `symbol` · Used directly in `raphael`.<br>**Used in:** `tests/test_screen_buffer.py` |
-| `PIL.Image.open` | `symbol` · Used directly in `raphael`.<br>**Used in:** `actions/file_processor.py`, `modules/clipboard.py`, `modules/screen.py`, `tests/test_screen_buffer.py` |
-| `PIL.ImageGrab` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/screen.py` |
-| `PIL.ImageGrab.grab` | `symbol` · Used directly in `raphael`.<br>**Used in:** `modules/screen.py` |
+| `PIL.Image` | `symbol` · Used directly in `agent`.<br>**Used in:** `actions/file_processor.py`, `modules/clipboard.py`, `modules/screen.py`, `tests/test_screen_buffer.py` |
+| `PIL.Image.Image` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/screen.py` |
+| `PIL.Image.LANCZOS` | `symbol` · Used directly in `agent`.<br>**Used in:** `actions/file_processor.py` |
+| `PIL.Image.Resampling` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/screen.py` |
+| `PIL.Image.frombytes` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/screen.py` |
+| `PIL.Image.new` | `symbol` · Used directly in `agent`.<br>**Used in:** `tests/test_screen_buffer.py` |
+| `PIL.Image.open` | `symbol` · Used directly in `agent`.<br>**Used in:** `actions/file_processor.py`, `modules/clipboard.py`, `modules/screen.py`, `tests/test_screen_buffer.py` |
+| `PIL.ImageGrab` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/screen.py` |
+| `PIL.ImageGrab.grab` | `symbol` · Used directly in `agent`.<br>**Used in:** `modules/screen.py` |
 
 ## Public Functions, Classes & Variables
 

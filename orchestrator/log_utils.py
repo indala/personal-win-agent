@@ -1,5 +1,5 @@
 """
-Logging utilities for Raphael — request correlation IDs, structured events.
+Logging utilities for Agent — request correlation IDs, structured events.
 
 Provides:
   - RequestIDFilter: injects [req=<uuid>] [phase=user|proactive|background]
@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 # ── Log Prefix Constants ───────────────────────────────────────────
 # Stable per-subsystem prefixes (Task 1). Every subsystem logs through
-# these so lines are greppable: grep "[CACHE]" logs/raphael.log
+# these so lines are greppable: grep "[CACHE]" logs/agent.log
 LOG_PREFIX_CACHE = "[CACHE]"
 LOG_PREFIX_PARALLEL = "[PARALLEL]"
 LOG_PREFIX_INTENT = "[INTENT]"

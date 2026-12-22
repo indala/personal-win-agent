@@ -108,7 +108,7 @@ def delegate_to_agent(agent_name: str, query: str, context: dict | None = None) 
     EventBus().publish_typed(
         AGENT_DELEGATED,
         AgentDelegatedPayload(
-            from_agent="raphael", to_agent=agent_name, query=query, depth=new_depth
+            from_agent="agent", to_agent=agent_name, query=query, depth=new_depth
         ),
     )
     try:
@@ -122,7 +122,7 @@ def delegate_to_agent(agent_name: str, query: str, context: dict | None = None) 
         EventBus().publish_typed(
             TASK_COMPLETED,
             TaskCompletedPayload(
-                from_agent="raphael",
+                from_agent="agent",
                 agent=agent_name,
                 query=query,
                 result=response[:200],
@@ -140,7 +140,7 @@ def delegate_background(agent_name: str, query: str) -> str:
     """Delegate a task to run in background. Returns task_id immediately.
 
     Use check_task(task_id) to get the result later.
-    The agent runs asynchronously — Raphael can respond right away.
+    The agent runs asynchronously — Agent can respond right away.
     """
     from orchestrator.background import get_runner
     from orchestrator.startup import run_agent_task
@@ -306,7 +306,7 @@ def delegate_parallel(tasks: list[dict]) -> str:
         EventBus().publish_typed(
             AGENT_DELEGATED,
             AgentDelegatedPayload(
-                from_agent="raphael", to_agent=agent_name,
+                from_agent="agent", to_agent=agent_name,
                 query=query, depth=new_depth,
             ),
         )
@@ -317,7 +317,7 @@ def delegate_parallel(tasks: list[dict]) -> str:
             EventBus().publish_typed(
                 TASK_COMPLETED,
                 TaskCompletedPayload(
-                    from_agent="raphael", agent=agent_name,
+                    from_agent="agent", agent=agent_name,
                     query=query, result=response[:200],
                 ),
             )

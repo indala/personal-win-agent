@@ -25,10 +25,13 @@ def _copy_missing_tree(source: Path, destination: Path) -> None:
 
 
 def migrate_legacy_paths() -> None:
-    """Copy legacy Raphael settings/data into PAI paths without overwriting."""
+    """Copy legacy Agent settings/data into PAI paths without overwriting."""
     if any(
         os.environ.get(name)
         for name in (
+            "AGENT_CONFIG_DIR",
+            "AGENT_DATA_DIR",
+            "AGENT_ROAMING_DIR",
             "PAI_CONFIG_DIR",
             "RAPHAEL_CONFIG_DIR",
             "PAI_DATA_DIR",
@@ -40,7 +43,7 @@ def migrate_legacy_paths() -> None:
         return
 
     new_config = Path.home() / ".pai"
-    legacy_config = Path.home() / ".raphael"
+    legacy_config = Path.home() / ".agent"
     new_settings = new_config / "settings.toml"
     legacy_settings = legacy_config / "settings.toml"
     if not new_settings.exists() and legacy_settings.exists():
@@ -50,13 +53,13 @@ def migrate_legacy_paths() -> None:
     local_appdata = os.environ.get("LOCALAPPDATA")
     if local_appdata:
         _copy_missing_tree(
-            Path(local_appdata) / "Raphael",
+            Path(local_appdata) / "Agent",
             Path(local_appdata) / "PAI",
         )
 
     appdata = os.environ.get("APPDATA")
     if appdata:
-        legacy_roaming = Path(appdata) / "Raphael"
+        legacy_roaming = Path(appdata) / "Agent"
         new_roaming = Path(appdata) / "PAI"
         for name in ("memory", "goals"):
             _copy_missing_tree(
@@ -66,8 +69,12 @@ def migrate_legacy_paths() -> None:
 
 
 def get_config_dir() -> Path:
-    """Return the PAI config directory, honoring PAI/Raphael env overrides."""
-    override = os.environ.get("PAI_CONFIG_DIR") or os.environ.get("RAPHAEL_CONFIG_DIR")
+    """Return the config directory, honoring current and legacy environment overrides."""
+    override = (
+        os.environ.get("PAI_CONFIG_DIR")
+        or os.environ.get("AGENT_CONFIG_DIR")
+        or os.environ.get("RAPHAEL_CONFIG_DIR")
+    )
     path = Path(override) if override else Path.home() / ".pai"
     if not override:
         migrate_legacy_paths()
@@ -77,8 +84,12 @@ def get_config_dir() -> Path:
 
 
 def get_data_dir() -> Path:
-    """Return the PAI local data directory, honoring PAI/Raphael env overrides."""
-    override = os.environ.get("PAI_DATA_DIR") or os.environ.get("RAPHAEL_DATA_DIR")
+    """Return the local data directory, honoring current and legacy environment overrides."""
+    override = (
+        os.environ.get("PAI_DATA_DIR")
+        or os.environ.get("AGENT_DATA_DIR")
+        or os.environ.get("RAPHAEL_DATA_DIR")
+    )
     if override:
         path = Path(override)
     else:
@@ -95,8 +106,12 @@ def get_data_dir() -> Path:
 
 
 def get_roaming_dir() -> Path:
-    """Return the PAI roaming directory, honoring PAI/Raphael env overrides."""
-    override = os.environ.get("PAI_ROAMING_DIR") or os.environ.get("RAPHAEL_ROAMING_DIR")
+    """Return the roaming directory, honoring current and legacy environment overrides."""
+    override = (
+        os.environ.get("PAI_ROAMING_DIR")
+        or os.environ.get("AGENT_ROAMING_DIR")
+        or os.environ.get("RAPHAEL_ROAMING_DIR")
+    )
     if override:
         path = Path(override)
     else:

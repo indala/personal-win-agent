@@ -717,7 +717,7 @@ class PopupWindowManager:
         return win
 
     def show_playground(self):
-        """Show (or raise) the Raphael Playground Studio window."""
+        """Show (or raise) the Agent Playground Studio window."""
         from ui.playground_window import PlaygroundWindow
 
         key = "__playground__"

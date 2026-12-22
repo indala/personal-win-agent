@@ -1,5 +1,5 @@
 """
-Raphael Agent Configuration
+Agent Configuration
 
 Settings are loaded from ~/.pai/settings.toml.
 settings.toml is the ONLY source of configuration — no environment
@@ -53,15 +53,10 @@ STT_BACKEND = "sapi5"
 STT_PREFERRED_BACKENDS = ["sapi5"]
 
 AGENT_NAME = "PAI"
+AGENT_WAKE_WORD = ""
 STT_WAKE_WORD_REQUIRED = True
-STT_WAKE_WORDS = [
-    "hey raphael", "raphael", "hey rafael", "rafael", "hey raffael", "raffael",
-    "hej raphael", "hej rafael", "hej raffael", "rafal", "refael", "era feo",
-]
-_configured_agent_wake = str(AGENT_NAME or "").strip().lower()
-if _configured_agent_wake and _configured_agent_wake != "raphael":
-    if _configured_agent_wake not in STT_WAKE_WORDS:
-        STT_WAKE_WORDS.append(_configured_agent_wake)
+STT_WAKE_WORD_ALIASES: list[str] = []
+STT_WAKE_WORDS: list[str] = []
 STT_MUTED = False
 STT_AUDIO_INPUT_AVAILABLE = True
 STT_LOG_IGNORED = True
@@ -101,12 +96,40 @@ STT_WAKE_BACKEND = "sapi5"
 # Whisper-style endpoints only: language hint ("en", "hi", ...) or "" to auto-detect
 STT_LANGUAGE = ""
 # Whisper-style endpoints only: vocabulary hint so the name is spelled correctly
-STT_PROMPT = "Raphael. Hey Raphael."
+STT_PROMPT = f"{AGENT_NAME}. Hey {AGENT_NAME}."
 # Conversational follow-up window (seconds) where no wake word is needed after prior interaction
 STT_FOLLOWUP_WINDOW_SECONDS = 25
 
 # Cloud STT fallback keys
 # Cloud STT API keys are shared with LLM backend config above
+
+
+def build_agent_wake_words(
+    agent_name: str,
+    aliases: list[str] | None = None,
+    wake_word: str = "",
+) -> list[str]:
+    """Build normalized wake phrases from the configured name and user aliases."""
+    name = str(agent_name or "").strip().lower()
+    candidates = [name, f"hey {name}"] if name else []
+    configured = [wake_word, *(aliases or [])]
+    for raw_alias in configured:
+        alias = str(raw_alias or "").strip().lower()
+        if not alias:
+            continue
+        candidates.extend((alias, alias if alias.startswith("hey ") else f"hey {alias}"))
+    return list(dict.fromkeys(word for word in candidates if word))
+
+
+def refresh_agent_voice_settings() -> None:
+    """Rebuild name-dependent voice settings after config or settings.toml changes."""
+    global STT_WAKE_WORDS, STT_PROMPT
+    STT_WAKE_WORDS = build_agent_wake_words(
+        AGENT_NAME,
+        STT_WAKE_WORD_ALIASES,
+        AGENT_WAKE_WORD,
+    )
+    STT_PROMPT = f"{AGENT_NAME}. Hey {AGENT_NAME}."
 
 # ── Proactive Engine ──
 # After PROACTIVE_COOLDOWN seconds of inactivity, sends a read-only
@@ -183,7 +206,7 @@ ENDPOINT_HEALTH_CHECK = False
 # ============================================================
 # Prompt Caching (Anthropic)
 # ============================================================
-# When enabled, Raphael injects cache_control breakpoints into requests sent
+# When enabled, Agent injects cache_control breakpoints into requests sent
 # to Anthropic-compatible endpoints (claude-* models / api.anthropic.com).
 # Reduces cost by up to 90% on long sessions by caching the system prompt
 # and stable history. Opt-in because it modifies the message structure.
@@ -338,6 +361,7 @@ try:
     apply_to_config(sys.modules[__name__])
 except Exception:
     pass
+refresh_agent_voice_settings()
 
 # Drop retired backend choices from existing settings without retaining a
 # fallback chain; endpoint-backed engines must be explicitly configured.

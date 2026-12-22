@@ -1,5 +1,5 @@
 """
-Background task runner — sandboxed thread pool for Raphael.
+Background task runner — sandboxed thread pool for Agent.
 
 Allows long-running tools (web searches, file processing, browser automation,
 scheduled routines) to execute concurrently without blocking the main
@@ -97,7 +97,7 @@ _MAX_HISTORY = 50
 
 class BackgroundTaskRunner:
     """
-    Thread-pool sandbox for long-running Raphael tool calls.
+    Thread-pool sandbox for long-running Agent tool calls.
 
     Usage::
 
@@ -115,13 +115,13 @@ class BackgroundTaskRunner:
         max_workers = max_workers or getattr(config, "BACKGROUND_MAX_WORKERS", 4)
         self._pool = ThreadPoolExecutor(
             max_workers=max_workers,
-            thread_name_prefix="raphael-bg",
+            thread_name_prefix="agent-bg",
         )
         self._tasks: dict[str, BackgroundTask] = {}
         self._history: list[str] = []
         self._lock = threading.Lock()
         self._on_done = on_done
-        self._executor = None  # Set by RaphaelOrchestrator after init
+        self._executor = None  # Set by AgentOrchestrator after init
         self._thread_to_task: dict[int, str] = {}
         self._subscribe_to_events()
 

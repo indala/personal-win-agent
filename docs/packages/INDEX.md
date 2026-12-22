@@ -1,6 +1,6 @@
-﻿# `raphael` Packages Index (Agent Reference)
+﻿# `agent` Packages Index (Agent Reference)
 
-Master index of all **50** third-party PyPI packages, development/build tools, and external CLIs/system dependencies used across `raphael`. Click any package name to open its symbol-level reference (`Function Name / Variable` | `Attributes & Description`).
+Master index of all **50** third-party PyPI packages, development/build tools, and external CLIs/system dependencies used across `agent`. Click any package name to open its symbol-level reference (`Function Name / Variable` | `Attributes & Description`).
 
 > Also see [`docs/packages/README.md`](./README.md) for category summaries.
 
@@ -8,7 +8,7 @@ Master index of all **50** third-party PyPI packages, development/build tools, a
 
 ## 1. Master Index (All Packages & External Tools)
 
-| Package | Category | Version / Prerequisite | Used By (`raphael`) |
+| Package | Category | Version / Prerequisite | Used By (`agent`) |
 | :--- | :--- | :--- | :--- |
 | [`PySide6-Essentials`](./pyside6.md) | Runtime (PyPI) | `>=6.10.0` (`6.12.1`) | `controller`, `main.py`, `orchestrator`, `tests` |
 | [`mistune`](./mistune.md) | Runtime (PyPI) | `>=3.3.0` (`3.4.0`) | `ui` |
@@ -16,7 +16,7 @@ Master index of all **50** third-party PyPI packages, development/build tools, a
 | [`httpx`](./httpx.md) | Runtime (PyPI) | `>=0.28.0` (`0.29.0`) | `actions`, `orchestrator` |
 | [`h2`](./h2.md) | Runtime (PyPI) | `>=4.1.0` (`4.4.1`) | `pyproject.toml` / `requirements.txt` |
 | [`requests`](./requests.md) | Runtime (PyPI) | `>=2.32.0` (`2.34.2`) | `actions`, `market_profile_analyzer.py`, `modules`, `test_stt.py` |
-| [`mcp`](./mcp.md) | Runtime (PyPI) | `>=2.0.0` (`2.3.0`) | `orchestrator`, `raphael_mcp_server.py` |
+| [`mcp`](./mcp.md) | Runtime (PyPI) | `>=2.0.0` (`2.3.0`) | `orchestrator`, `agent_mcp_server.py` |
 | [`pywin32`](./pywin32.md) | Runtime (PyPI) | `>=306 (Windows only)` (`312`) | `controller`, `modules` |
 | [`pycaw`](./pycaw.md) | Runtime (PyPI) | `>=20260921 (Windows only)` (`20260927`) | `controller`, `hybrid`, `orchestrator`, `ui` |
 | [`comtypes`](./comtypes.md) | Runtime (PyPI) | `>=1.4.0 (Windows only)` (`1.5.0`) | `hybrid`, `ui` |
@@ -58,5 +58,5 @@ Master index of all **50** third-party PyPI packages, development/build tools, a
 | [`ffmpeg & ffprobe`](./ffmpeg.md) | External CLI | `winget install --id Gyan.FFmpeg -e` | `actions`, `audio` |
 | [`ollama (Ollama CLI / Local LLM)`](./ollama.md) | External CLI | `winget install --id Ollama.Ollama -e` | `orchestrator`, `ui` |
 | [`Rust & Cargo (`cargo`, `rustc`)`](./rust-cargo.md) | External CLI | `winget install --id Rustlang.Rustup -e` | `build_hybrid.py`, `crates`, `orchestrator` |
-| [`Inno Setup (`iscc`)`](./inno-setup.md) | External CLI | `winget install --id JRSoftware.InnoSetup -e` | `build_app.py`, `raphael.iss` |
+| [`Inno Setup (`iscc`)`](./inno-setup.md) | External CLI | `winget install --id JRSoftware.InnoSetup -e` | `build_app.py`, `agent.iss` |
 | [`Windows Shells (`powershell`, `cmd.exe`, `pip`)`](./windows-shells.md) | External CLI | `Built-in Windows / Python toolchain` | `config.py`, `modules`, `orchestrator` |
